@@ -1,9 +1,15 @@
 {
-  "source": "https://testnet.getbze.com/cosmos/bank/v1beta1/spendable_balances/bze1v7uw4xhrcv0vk7qp8jf9lu3hm5d8uu5yjp5qun",
+  "source": "https://testnet.getbze.com/cosmos/bank/v1beta1/spendable_balances/bze1v7uw4xhrcv0vk7qp8jf9lu3hm5d8uu5yjp5qun?pagination.count_total=false&pagination.key=&pagination.offset=0&pagination.limit=500&pagination.reverse=false",
   "recorded": "2026-10-11",
   "method": "GET",
   "path": "/cosmos/bank/v1beta1/spendable_balances/bze1v7uw4xhrcv0vk7qp8jf9lu3hm5d8uu5yjp5qun",
-  "query": {},
+  "query": {
+    "pagination.count_total": "false",
+    "pagination.key": "",
+    "pagination.offset": "0",
+    "pagination.limit": "500",
+    "pagination.reverse": "false"
+  },
   "status": 200,
   "body": {
     "balances": [
