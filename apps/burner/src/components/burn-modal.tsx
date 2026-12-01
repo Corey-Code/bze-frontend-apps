@@ -24,6 +24,9 @@ interface BurnModalProps {
     preselectedCoin?: string; // denom of preselected coin
 }
 
+// Chakra's 24rem list height, but never taller than the space left on screen.
+const COIN_LIST_MAX_HEIGHT = "min(24rem, var(--available-height, 24rem))";
+
 // A coin in the select list: its logo and "TICKER - balance".
 const SelectItemContent = ({ asset, label }: { asset: Asset; label: string }) => (
     <Flex align="center" gap="10px">
@@ -226,7 +229,10 @@ export const BurnModal = ({ isOpen, onClose, preselectedCoin }: BurnModalProps) 
                             </Select.IndicatorGroup>
                         </Select.Control>
                         <Select.Positioner>
-                            <Select.Content>
+                            {/* The dialog scrolls inside, so its positioner clips at the screen edge.
+                                Cap the list to the room the popper measured (--available-height)
+                                so it scrolls internally and the last coins stay reachable. */}
+                            <Select.Content maxH={COIN_LIST_MAX_HEIGHT}>
                                 {tokensCollection.items.map((item) => (
                                     <Select.Item key={item.value} item={item}>
                                         <Select.ItemText>
