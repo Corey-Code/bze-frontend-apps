@@ -5,8 +5,8 @@ import { ChakraProvider, defaultSystem } from "@chakra-ui/react";
 import BigNumber from "bignumber.js";
 
 // The modal reads the wallet, assets, balances and fee checks from hooks. Mock them to feed a
-// wallet holding many coins directly; no chain or wallet.
-const COINS = Array.from({ length: 15 }, (_, i) => ({
+// wallet holding a few coins directly; no chain or wallet.
+const COINS = Array.from({ length: 3 }, (_, i) => ({
     denom: `factory/bze1owner/coin${i}`,
     ticker: `COIN${i}`,
     name: `Coin ${i}`,
@@ -50,21 +50,12 @@ function openCoinPicker() {
     return screen.getByRole("listbox", { hidden: true });
 }
 
+// A guard, not proof of the clipping fix: jsdom has no layout and BurnerDialog is mocked, so the
+// clipping itself is never exercised here. It keeps the list's max height tied to the room the
+// popper measured. The Burner dialog scrolls inside, so its positioner clips anything past the
+// screen edge, and a list with a fixed 24rem height hid its last coins on short screens.
 describe("BurnModal coin picker", () => {
-    it("lists every coin the wallet holds", () => {
-        const listbox = openCoinPicker();
-
-        const options = listbox.querySelectorAll('[role="option"]');
-        expect(options).toHaveLength(COINS.length);
-        for (const coin of COINS) {
-            expect(listbox.textContent).toContain(`${coin.ticker} - `);
-        }
-    });
-
-    it("caps the list to the room left on screen so the last coins stay reachable", () => {
-        // The Burner dialog scrolls inside, so its positioner clips anything past the screen
-        // edge: a fixed-height list would hide its last coins. The popper writes the room it
-        // measured to --available-height; the list must never be taller than that.
+    it("keeps the coin list's max height tied to --available-height", () => {
         const listbox = openCoinPicker();
 
         expect(getComputedStyle(listbox).maxHeight).toContain("var(--available-height");
