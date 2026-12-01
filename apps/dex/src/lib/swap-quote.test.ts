@@ -295,7 +295,7 @@ describe("quoteExactOutput below the smallest swap the chain accepts", () => {
         const target = new BigNumber(100000);
         const quote = quoteExactOutput(dustRouter(), "uusdc", "uctl", target);
 
-        // ceil(100000 / 77.875) = 1285 buys 100068; 1284 buys only 99991.
+        // ceil(100000 / 77.875) = 1285 buys floor(100069.375) = 100069; 1284 buys only 99991.
         expect(quote!.amountIn.toFixed()).toBe("1285");
         expect(quote!.amountOut.gte(target)).toBe(true);
         expect(exactOutputOvershoot(quote!, target)).toBe(false);
@@ -307,6 +307,17 @@ describe("quoteExactOutput below the smallest swap the chain accepts", () => {
 
         expect(quote!.amountIn.toFixed()).toBe("500");
         expect(exactOutputOvershoot(quote!, target)).toBe(false);
+    });
+
+    it("needs the same smallest swap to buy exactly what it bought, so the form can take that amount", () => {
+        const router = createAmmRouter([usdcCtl]);
+        const first = quoteExactOutput(router, "uusdc", "uctl", new BigNumber(1000000))!;
+
+        const again = quoteExactOutput(router, "uusdc", "uctl", first.amountOut)!;
+
+        expect(again.amountIn.toFixed()).toBe(first.amountIn.toFixed());
+        expect(again.amountOut.toFixed()).toBe(first.amountOut.toFixed());
+        expect(exactOutputOvershoot(again, first.amountOut)).toBe(false);
     });
 
     it("does the same on the real router, with the fee floor of a 0.2 % pool", () => {
@@ -338,7 +349,7 @@ describe("quoteExactOutput below the smallest swap the chain accepts", () => {
 
 describe("exactOutputOvershoot", () => {
     const quote = (amountIn: string, amountOut: string) =>
-        ({ route: {} as never, amountIn: new BigNumber(amountIn), amountOut: new BigNumber(amountOut) });
+        ({ route: { pools: [] } as never, amountIn: new BigNumber(amountIn), amountOut: new BigNumber(amountOut) });
 
     it("is false for an exact match", () => {
         expect(exactOutputOvershoot(quote("1000", "77875"), new BigNumber(77875))).toBe(false);
@@ -379,6 +390,34 @@ describe("exactOutputOvershoot", () => {
         expect(q.route.route).toEqual(["1", "10"]);
         expect(q.amountOut.minus(target).gt(q.amountOut.dividedBy(q.amountIn).multipliedBy(2).plus(1))).toBe(true);
         expect(exactOutputOvershoot(q, target)).toBe(false);
+    });
+
+    it("is false on normal quotes through 5 % pools, the chain's highest fee, even on a coarse middle hop", () => {
+        const bzeUsdcHigh = pool("21", "ubze", "uusdc", "5000000000000", "1000000000", "0.05");
+        const usdcCtlHigh = pool("22", "uusdc", "uctl", "1000000000", "77875000000000", "0.05");
+        const router = createAmmRouter([bzeUsdcHigh, usdcCtlHigh]);
+        const cases: [string, string, BigNumber][] = [
+            ["ubze", "uctl", new BigNumber(100).shiftedBy(6)],
+            ["ubze", "uctl", new BigNumber(5).shiftedBy(6)],
+            ["uusdc", "uctl", new BigNumber(100).shiftedBy(6)],
+            ["uctl", "ubze", new BigNumber(1000).shiftedBy(6)],
+        ];
+        for (const [from, to, target] of cases) {
+            const q = quoteExactOutput(router, from, to, target)!;
+            expect(q.amountOut.gte(target)).toBe(true);
+            expect(exactOutputOvershoot(q, target)).toBe(false);
+        }
+    });
+
+    it("still catches the smallest swap of a 5 % pool buying far more than typed", () => {
+        // At 5 % the fee truncates to zero under 20 micros: 20 uusdc buy ~1.48 CTL.
+        const router = createAmmRouter([pool("22", "uusdc", "uctl", "1000000000", "77875000000000", "0.05")]);
+        const target = new BigNumber(100000); // 0.1 CTL
+
+        const q = quoteExactOutput(router, "uusdc", "uctl", target)!;
+
+        expect(q.amountIn.toFixed()).toBe("20");
+        expect(exactOutputOvershoot(q, target)).toBe(true);
     });
 
     it("is true when the smallest swap buys far more than the target", () => {
