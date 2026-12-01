@@ -145,3 +145,23 @@ export function quoteExactOutput(
     const route = router.findOptimalRoute(fromDenom, toDenom, high, SWAP_MAX_HOPS);
     return route ? { route, amountIn: high, amountOut: route.expectedOutput } : null;
 }
+
+/**
+ * Whether an exact-output quote buys clearly more than the typed `desiredOut` (micro units).
+ *
+ * The search picks the smallest whole-micro input that reaches the target, so the output
+ * normally overshoots by at most what one micro of input buys. That step is bounded by twice the
+ * quote's average rate (an AMM's marginal rate never beats its spot price, and the average only
+ * trails the spot by the pool fee), plus a micro for the chain's truncation. A larger excess means
+ * no smaller input had a route at all: the router refuses dust inputs (a hop whose truncated
+ * fee would be zero), so the cheapest swap the chain accepts can buy far more than was typed.
+ */
+export function exactOutputOvershoot(quote: SwapQuote, desiredOut: BigNumber): boolean {
+    const target = desiredOut.integerValue(BigNumber.ROUND_CEIL);
+    if (!target.isFinite() || target.lte(0) || quote.amountIn.lte(0)) {
+        return false;
+    }
+    const excess = quote.amountOut.minus(target);
+    const oneInputStep = quote.amountOut.dividedBy(quote.amountIn).integerValue(BigNumber.ROUND_CEIL);
+    return excess.gt(oneInputStep.multipliedBy(2).plus(1));
+}
