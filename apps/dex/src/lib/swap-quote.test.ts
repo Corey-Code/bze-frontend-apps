@@ -368,6 +368,19 @@ describe("exactOutputOvershoot", () => {
         }
     });
 
+    it("is false for the coarse steps of a multi-hop route through an asset worth more per micro than both ends", () => {
+        // BZE -> USDC -> CTL: ~5,000 ubze make one uusdc, which buys ~77,875 uctl, so the output
+        // moves in steps of ~77,875 uctl while the average rate is only ~15 uctl per ubze.
+        const router = createAmmRouter([bzeUsdc, usdcCtl]);
+        const target = new BigNumber(100).shiftedBy(6); // 100 CTL
+
+        const q = quoteExactOutput(router, "ubze", "uctl", target)!;
+
+        expect(q.route.route).toEqual(["1", "10"]);
+        expect(q.amountOut.minus(target).gt(q.amountOut.dividedBy(q.amountIn).multipliedBy(2).plus(1))).toBe(true);
+        expect(exactOutputOvershoot(q, target)).toBe(false);
+    });
+
     it("is true when the smallest swap buys far more than the target", () => {
         expect(exactOutputOvershoot(quote("500", "38937"), new BigNumber(1000))).toBe(true);
         expect(exactOutputOvershoot(quote("500", "38940000"), new BigNumber(1000000))).toBe(true);

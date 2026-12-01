@@ -147,14 +147,23 @@ export function quoteExactOutput(
 }
 
 /**
+ * The share of the typed amount a quote may exceed it by and still count as rounding. A one-micro
+ * step of a hop's input moves its output by at most about that hop's fee rate (a fee-bearing hop
+ * needs at least 1/fee micros in), so 1 % sits above every pool fee.
+ */
+const OVERSHOOT_SHARE = new BigNumber("0.01");
+
+/**
  * Whether an exact-output quote buys clearly more than the typed `desiredOut` (micro units).
  *
  * The search picks the smallest whole-micro input that reaches the target, so the output
- * normally overshoots by at most what one micro of input buys. That step is bounded by twice the
- * quote's average rate (an AMM's marginal rate never beats its spot price, and the average only
- * trails the spot by the pool fee), plus a micro for the chain's truncation. A larger excess means
- * no smaller input had a route at all: the router refuses dust inputs (a hop whose truncated
- * fee would be zero), so the cheapest swap the chain accepts can buy far more than was typed.
+ * normally overshoots by what one micro step of the route buys. On one hop that step is bounded
+ * by twice the quote's average rate (an AMM's marginal rate never beats its spot price, and the
+ * average only trails the spot by the pool fee), plus a micro for the chain's truncation. Through
+ * a middle asset worth more per micro than both ends the step is coarser, but never more than
+ * about a pool fee of the output, hence the second, relative bound. An excess above both means no
+ * smaller input had a route at all: the router refuses dust inputs (a hop whose truncated fee
+ * would be zero), so the cheapest swap the chain accepts can buy far more than was typed.
  */
 export function exactOutputOvershoot(quote: SwapQuote, desiredOut: BigNumber): boolean {
     const target = desiredOut.integerValue(BigNumber.ROUND_CEIL);
@@ -163,5 +172,5 @@ export function exactOutputOvershoot(quote: SwapQuote, desiredOut: BigNumber): b
     }
     const excess = quote.amountOut.minus(target);
     const oneInputStep = quote.amountOut.dividedBy(quote.amountIn).integerValue(BigNumber.ROUND_CEIL);
-    return excess.gt(oneInputStep.multipliedBy(2).plus(1));
+    return excess.gt(oneInputStep.multipliedBy(2).plus(1)) && excess.gt(target.multipliedBy(OVERSHOOT_SHARE));
 }
