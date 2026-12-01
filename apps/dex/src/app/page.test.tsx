@@ -5,8 +5,8 @@ import { ChakraProvider, defaultSystem } from "@chakra-ui/react";
 import BigNumber from "bignumber.js";
 import type { Asset } from "@bze/bze-ui-kit";
 import type { LiquidityPoolSDKType } from "@bze/bzejs/bze/tradebin/store";
-import { createAmmRouter, setInLocalStorage } from "@bze/bze-ui-kit";
-import { quoteExactInput, quoteExactOutput } from "@/lib/swap-quote";
+import { createAmmRouter, prettyAmount, setInLocalStorage } from "@bze/bze-ui-kit";
+import { exactOutputOvershoot, quoteExactInput, quoteExactOutput } from "@/lib/swap-quote";
 import { rulesFor } from "@/test-support/css-rules";
 
 // The swap page reads its assets, balances and the shared gas engine through ui-kit hooks.
@@ -486,6 +486,171 @@ describe("Swap page quoting", () => {
         expect(msg.value.minOutput.amount).toBe(chainOut.multipliedBy(0.995).integerValue(BigNumber.ROUND_FLOOR).toFixed());
         expect(fromInput().value).toBe("");
         expect(toInput().value).toBe("");
+    });
+
+    describe("when the typed bought amount is below the smallest swap the chain accepts", () => {
+        /**
+         * 1,000 USDC against 77,875,000 CTL at a 0.2 % fee: inputs under 500 uusdc truncate the fee
+         * to zero, so the cheapest swap the chain takes is 0.0005 USDC, which buys ~38.9 CTL.
+         */
+        const dustPool = () => ({ ...pool("1", "uusdc", "uctl", "1000000000", "77875000000000"), fee: "0.002" });
+        const ONE_CTL = new BigNumber(1).shiftedBy(6);
+        const dustQuote = () => quoteExactOutput(createAmmRouter([dustPool()]), "uusdc", "uctl", ONE_CTL)!;
+        const realCtl = () => dustQuote().amountOut.shiftedBy(-6).toFixed(6);
+        const note = () => screen.queryByTestId("to-overshoot-note");
+        const liveNote = () => `Smallest swap that reaches this is 0.0005 USDC, you will receive ~${prettyAmount(realCtl())} CTL`;
+        const usdLines = () => screen.queryAllByText((_, el) => el?.tagName === "SPAN" && /^≈ \$.* USD$/.test(el.textContent ?? ""));
+
+        /**
+         * The form starts by selling the first funded asset, alphabetically: CTL when both are
+         * funded, so CTL's balance is left empty when USDC is to be sold first.
+         */
+        function setupUsdcCtl(sold: "uusdc" | "uctl" = "uusdc") {
+            mocks.liquidAssets = [makeAsset("USDC", "uusdc"), makeAsset("CTL", "uctl")];
+            mocks.pools = [dustPool()];
+            mocks.balances.set("uusdc", new BigNumber(5).shiftedBy(6));
+            mocks.balances.set("uctl", new BigNumber(sold === "uctl" ? 10_000 : 0).shiftedBy(6));
+            mocks.useMaxSpendable.mockImplementation((denom: string) =>
+                denom === "uusdc" ? spendable("5", "0") : spendable("10000", "0"),
+            );
+        }
+
+        /** Types `value` into To the way a user does: focus, type, leave. */
+        function typeTo(value: string) {
+            fireEvent.focus(toInput());
+            fireEvent.change(toInput(), { target: { value } });
+            fireEvent.blur(toInput());
+        }
+
+        it("is the case the fix is for: the cheapest quote overshoots 1 CTL by far", () => {
+            const quote = dustQuote();
+            expect(quote.amountIn.toFixed()).toBe("500");
+            expect(quote.amountOut.gt(new BigNumber(38).shiftedBy(6))).toBe(true);
+            expect(exactOutputOvershoot(quote, ONE_CTL)).toBe(true);
+        });
+
+        it("keeps the user's own text while they type, with a note on what the swap really buys", () => {
+            setupUsdcCtl();
+            renderSwap();
+
+            fireEvent.focus(toInput());
+            fireEvent.change(toInput(), { target: { value: "1" } });
+
+            // No rewrite under the cursor; the note already says what the swap buys.
+            expect(toInput().value).toBe("1");
+            expect(fromInput().value).toBe("0.000500");
+            expect(note()!.textContent).toBe(liveNote());
+        });
+
+        it("takes what the swap really buys as the bought amount once the user leaves the field", () => {
+            setupUsdcCtl();
+            renderSwap();
+
+            typeTo("1");
+
+            expect(toInput().value).toBe(realCtl());
+            // The same smallest swap: re-quoting the real amount needs exactly the same input.
+            expect(fromInput().value).toBe("0.000500");
+            expect(note()!.textContent).toBe("Raised from 1 CTL: the smallest swap is 0.0005 USDC");
+        });
+
+        it("does not change an already corrected field when the user comes back to it", () => {
+            setupUsdcCtl();
+            renderSwap();
+            typeTo("1");
+            const shown = toInput().value;
+
+            fireEvent.focus(toInput());
+
+            expect(toInput().value).toBe(shown);
+            expect(fromInput().value).toBe("0.000500");
+        });
+
+        it("drops the note once the user edits the corrected amount", () => {
+            setupUsdcCtl();
+            renderSwap();
+            typeTo("1");
+
+            fireEvent.focus(toInput());
+            fireEvent.change(toInput(), { target: { value: "100" } });
+
+            expect(toInput().value).toBe("100");
+            expect(note()).toBeNull();
+        });
+
+        it("prices the USD line under To from what the swap buys, also while the typed text is shown", () => {
+            setupUsdcCtl();
+            mocks.usdPrices.set("uctl", new BigNumber("0.0128"));
+            renderSwap();
+            const realUsd = () => `≈ $${prettyAmount(new BigNumber(realCtl()).multipliedBy("0.0128"))} USD`;
+
+            fireEvent.focus(toInput());
+            fireEvent.change(toInput(), { target: { value: "1" } });
+
+            // Only CTL has a price, so the one USD line is the one under To.
+            expect(usdLines()[0].textContent).toBe(realUsd());
+            expect(usdLines()[0].textContent).not.toBe("≈ $0.012800 USD");
+
+            fireEvent.blur(toInput());
+            expect(usdLines()[0].textContent).toBe(realUsd());
+        });
+
+        it("ends corrected after flipping a sold 1 CTL onto the bought side, the way users hit it", () => {
+            setupUsdcCtl("uctl");
+            renderSwap();
+            fireEvent.change(fromInput(), { target: { value: "1" } });
+            expect(note()).toBeNull();
+
+            fireEvent.click(screen.getByRole("button", { name: "Switch assets" }));
+
+            expect(fromInput().value).toBe("0.000500");
+            expect(toInput().value).toBe(realCtl());
+            expect(note()!.textContent).toBe("Raised from 1 CTL: the smallest swap is 0.0005 USDC");
+
+            // Flipping back sells the CTL amount the field showed.
+            fireEvent.click(screen.getByRole("button", { name: "Switch assets" }));
+            expect(fromInput().value).toBe(realCtl());
+            expect(note()).toBeNull();
+        });
+
+        it("flips the amount the To field showed, not the one typed before it was corrected", () => {
+            setupUsdcCtl();
+            renderSwap();
+            typeTo("1");
+            const shown = toInput().value;
+
+            fireEvent.click(screen.getByRole("button", { name: "Switch assets" }));
+
+            expect(fromInput().value).toBe(shown);
+            expect(fromInput().value).not.toBe("1");
+        });
+
+        it("still submits the smallest swap with the minimum output taken from what it buys", async () => {
+            setupUsdcCtl();
+            mocks.tx.mockImplementation(async (_msgs: unknown[], opts: { onSuccess?: () => void }) => opts.onSuccess?.());
+            renderSwap();
+            typeTo("1");
+
+            fireEvent.click(screen.getByRole("button", { name: "Swap" }));
+            await screen.findByRole("button", { name: "Enter Amount" });
+
+            const [msg] = mocks.tx.mock.calls[0][0] as { value: { input: { denom: string; amount: string }; minOutput: { denom: string; amount: string } } }[];
+            expect(msg.value.input).toEqual({ denom: "uusdc", amount: "500" });
+            expect(msg.value.minOutput).toEqual({
+                denom: "uctl",
+                amount: dustQuote().amountOut.multipliedBy(0.995).integerValue(BigNumber.ROUND_FLOOR).toFixed(),
+            });
+        });
+
+        it("shows no note and keeps the typed amount once it is above what the smallest swap buys", () => {
+            setupUsdcCtl();
+            renderSwap();
+
+            typeTo("100");
+
+            expect(toInput().value).toBe("100");
+            expect(note()).toBeNull();
+        });
     });
 });
 

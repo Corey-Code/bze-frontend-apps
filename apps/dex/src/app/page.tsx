@@ -22,7 +22,7 @@ import {
 import { useState, useMemo, memo, useEffect, useCallback, useId, type ComponentProps, type ReactNode } from 'react';
 import NextLink from "next/link";
 import {useAssets, useBalances, prettyAmount, uAmountToBigNumberAmount, amountToBigNumberUAmount, toBigNumber, uAmountToAmount, createAmmRouter, useToast, useBZETx, getChainName, useAssetsValue, HighlightText, sanitizeNumberInput, getAddressSwapHistory, SwapHistory, addDebounce, useLiquidityPools, TokenLogo, Tooltip, FeeEstimateRow, useTradingFees, useMaxSpendable, useGasFeeEstimate, useFeeEstimate, useCanAffordTx, useHaltedDenoms, useMarkets, useAssetPrice, getChainNativeAssetDenom, createMarketId, formatUsdAmount, shortNumberFormat, LPTokenLogo, PageContainer, HeroGlow, Eyebrow, GradientText, HgCard, StatCard, StatStrip, Notice, hgVariant} from "@bze/bze-ui-kit";
-import {parseAmountInput, quoteSwap, swapRates, SwapInput, SwapQuote} from "@/lib/swap-quote";
+import {exactOutputOvershoot, parseAmountInput, quoteSwap, swapRates, SwapInput, SwapQuote} from "@/lib/swap-quote";
 import {SLIPPAGE_PRESETS, isSlippagePreset, minimumSwapOutput, parseCustomSlippage} from "@/lib/slippage";
 import {AMM_SLIPPAGE_KEY, createLocalSlippageStore} from "@/lib/slippage-store";
 import {sortPools} from "@/lib/pool-list";
@@ -271,6 +271,16 @@ const SwapSide = ({label, balance, selector, input, children}: {
   );
 };
 
+/** A bought amount the form raised to what the smallest swap reaching it really buys. */
+interface ToCorrection {
+  /** What the user had typed. */
+  typed: string;
+  /** The amount the field took instead. */
+  value: string;
+  fromDenom: string;
+  toDenom: string;
+}
+
 /** The big amount field of a swap side. */
 const AmountInput = (props: ComponentProps<typeof chakra.input>) => (
     <chakra.input
@@ -434,6 +444,9 @@ export default function SwapPage() {
   // belongs to. The other field, the route and the submit payload are all derived from the
   // quote, so there is no second copy of the amount that could drift out of sync.
   const [input, setInput] = useState<SwapInput>({side: 'from', value: ''});
+  // The last bought amount the form raised to what the smallest swap really buys, for the note
+  // under "To"; it applies only while the field still holds that value for that pair.
+  const [toCorrection, setToCorrection] = useState<ToCorrection | null>(null);
   // The slippage editor sits inside the summary, so it is visible where the user reads the
   // minimum output (a panel at the top of the form would open out of view once scrolled).
   const [showSlippageEditor, setShowSlippageEditor] = useState(false);
@@ -513,12 +526,52 @@ export default function SwapPage() {
   const fromAmount = input.side === 'from'
     ? input.value
     : quote && fromAsset ? uAmountToBigNumberAmount(quote.amountIn, fromAsset.decimals).toFixed(fromAsset.decimals) : '';
-  const toAmount = input.side === 'to'
-    ? input.value
-    : quote && toAsset ? uAmountToBigNumberAmount(quote.amountOut, toAsset.decimals).toFixed(toAsset.decimals) : '';
+  const quotedToAmount = quote && toAsset ? uAmountToBigNumberAmount(quote.amountOut, toAsset.decimals).toFixed(toAsset.decimals) : '';
+  // A typed bought amount below the smallest swap the chain accepts is quoted with that smallest
+  // swap, which buys far more than typed. While the user types, the field keeps their text (a
+  // rewrite under the cursor would fight every keystroke) and the note says what they get; once
+  // they leave the field, or flip a sold amount onto it, the form takes the real amount as the
+  // typed one, so what the field shows is what flips, refocuses and gets edited.
+  const typedOut = input.side === 'to' ? parseAmountInput(input.value) : null;
+  const toOvershoot = Boolean(quote && toAsset && typedOut
+    && exactOutputOvershoot(quote, amountToBigNumberUAmount(typedOut, toAsset.decimals)));
+  const toAmount = input.side === 'to' ? input.value : quotedToAmount;
+  // What the USD line under "To" prices: always what the swap buys.
+  const toValueAmount = toOvershoot ? quotedToAmount : toAmount;
+  const activeToCorrection = input.side === 'to' && toCorrection && fromAsset && toAsset
+    && toCorrection.value === input.value && toCorrection.fromDenom === fromAsset.denom && toCorrection.toDenom === toAsset.denom
+    ? toCorrection : null;
+
+  // What a bought amount typed for (sold, bought) becomes: the amount the smallest swap reaching
+  // it really buys when that overshoots it, else null (the typed amount stands).
+  const settleBoughtAmount = (value: string, sold: AssetWithBalance | null, bought: AssetWithBalance | null): ToCorrection | null => {
+    const amount = parseAmountInput(value);
+    if (!amount || !sold || !bought) return null;
+    const target = amountToBigNumberUAmount(amount, bought.decimals);
+    try {
+      const settled = quoteSwap(router, {fromDenom: sold.denom, toDenom: bought.denom, side: 'to', amount: target});
+      if (!settled || !exactOutputOvershoot(settled, target)) return null;
+      return {
+        typed: value,
+        value: uAmountToBigNumberAmount(settled.amountOut, bought.decimals).toFixed(bought.decimals),
+        fromDenom: sold.denom,
+        toDenom: bought.denom,
+      };
+    } catch (error) {
+      console.error('Error calculating swap route:', error);
+      return null;
+    }
+  };
 
   const handleFromAmountChange = (value: string) => setInput({side: 'from', value});
   const handleToAmountChange = (value: string) => setInput({side: 'to', value});
+  const handleToAmountBlur = () => {
+    if (input.side !== 'to') return;
+    const correction = settleBoughtAmount(input.value, fromAsset, toAsset);
+    if (!correction) return;
+    setToCorrection(correction);
+    setInput({side: 'to', value: correction.value});
+  };
 
   // Check if user has sufficient balance
   const hasInsufficientBalance = useMemo(() => {
@@ -577,7 +630,14 @@ export default function SwapPage() {
   const handleSwapAssets = () => {
     setFromDenom(toDenom);
     setToDenom(fromDenom);
-    setInput({side: input.side === 'from' ? 'to' : 'from', value: input.value});
+    if (input.side === 'from') {
+      // The sold amount becomes the bought one; settle it like a bought amount the user left.
+      const correction = settleBoughtAmount(input.value, toAsset, fromAsset);
+      setToCorrection(correction);
+      setInput({side: 'to', value: correction?.value ?? input.value});
+    } else {
+      setInput({side: 'from', value: input.value});
+    }
   };
 
   const handleSlippagePreset = (value: number) => {
@@ -1092,10 +1152,18 @@ export default function SwapPage() {
                           id={id}
                           value={toAmount}
                           onChange={(e) => handleToAmountChange(sanitizeNumberInput(e.target.value))}
+                          onBlur={handleToAmountBlur}
                         />
                       )}
                     >
-                      {usdLine(toAmount, toAsset)}
+                      {usdLine(toValueAmount, toAsset)}
+                      {(toOvershoot || activeToCorrection) && quote && fromAsset && toAsset && (
+                        <chakra.span data-testid="to-overshoot-note" role="status" alignSelf="flex-end" textAlign="right" fontSize="13px" color="hg.warning.text">
+                          {toOvershoot
+                            ? <>Smallest swap that reaches this is {uAmountToBigNumberAmount(quote.amountIn, fromAsset.decimals).toFixed()} {fromAsset.ticker}, you will receive ~{prettyAmount(quotedToAmount)} {toAsset.ticker}</>
+                            : <>Raised from {activeToCorrection?.typed} {toAsset.ticker}: the smallest swap is {uAmountToBigNumberAmount(quote.amountIn, fromAsset.decimals).toFixed()} {fromAsset.ticker}</>}
+                        </chakra.span>
+                      )}
                     </SwapSide>
 
                     {/* Minimum Output & Price Impact */}

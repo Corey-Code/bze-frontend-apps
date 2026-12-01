@@ -3,6 +3,7 @@ import BigNumber from "bignumber.js";
 import { createAmmRouter } from "@bze/bze-ui-kit";
 import type { LiquidityPoolSDKType } from "@bze/bzejs/bze/tradebin/store";
 import {
+    exactOutputOvershoot,
     parseAmountInput,
     quoteExactInput,
     quoteExactOutput,
@@ -260,5 +261,172 @@ describe("swapRates", () => {
         const noInput = swapRates(quote("0", "1000000"), 6, 6);
         expect(noInput.perSold).toBeNull();
         expect(noInput.perBought!.toFixed()).toBe("0");
+    });
+});
+
+/**
+ * A router like the chain's on a 0.2 % pool: inputs under 500 micro truncate the fee to zero, so
+ * there is no route for them; above that, each micro of input buys 77.875 micro (rounded down).
+ */
+function dustRouter(): SwapRouter {
+    return {
+        findOptimalRoute: vi.fn((_f: string, _t: string, amountIn: BigNumber) => amountIn.lt(500) ? null : {
+            route: ["1"], path: ["uusdc", "uctl"], pools: [], priceImpact: new BigNumber(0), totalFees: new BigNumber(0), feesPerHop: [],
+            expectedOutput: amountIn.multipliedBy("77.875").integerValue(BigNumber.ROUND_FLOOR),
+        }),
+    };
+}
+
+// 1,000 USDC against 77,875,000 CTL (~77.875 CTL per USDC), and a 1:1 USDC/MID pool, all at 0.2 %.
+const usdcCtl = pool("10", "uusdc", "uctl", "1000000000", "77875000000000", "0.002");
+const usdcMid = pool("11", "uusdc", "umid", "1000000000", "1000000000", "0.002");
+const midCtl = pool("12", "umid", "uctl", "1000000000", "77875000000000", "0.002");
+
+describe("quoteExactOutput below the smallest swap the chain accepts", () => {
+    it("buys a tiny target with the smallest routable input, which buys far more than the target", () => {
+        const quote = quoteExactOutput(dustRouter(), "uusdc", "uctl", new BigNumber(1000));
+
+        expect(quote!.amountIn.toFixed()).toBe("500");
+        expect(quote!.amountOut.toFixed()).toBe("38937");
+        expect(exactOutputOvershoot(quote!, new BigNumber(1000))).toBe(true);
+    });
+
+    it("has no extra overshoot for a target above what the smallest swap buys", () => {
+        const target = new BigNumber(100000);
+        const quote = quoteExactOutput(dustRouter(), "uusdc", "uctl", target);
+
+        // ceil(100000 / 77.875) = 1285 buys floor(100069.375) = 100069; 1284 buys only 99991.
+        expect(quote!.amountIn.toFixed()).toBe("1285");
+        expect(quote!.amountOut.gte(target)).toBe(true);
+        expect(exactOutputOvershoot(quote!, target)).toBe(false);
+    });
+
+    it("still needs the smallest swap for a target just under what it buys, which is no overshoot", () => {
+        const target = new BigNumber(38900);
+        const quote = quoteExactOutput(dustRouter(), "uusdc", "uctl", target);
+
+        expect(quote!.amountIn.toFixed()).toBe("500");
+        expect(exactOutputOvershoot(quote!, target)).toBe(false);
+    });
+
+    it("needs the same smallest swap to buy exactly what it bought, so the form can take that amount", () => {
+        const router = createAmmRouter([usdcCtl]);
+        const first = quoteExactOutput(router, "uusdc", "uctl", new BigNumber(1000000))!;
+
+        const again = quoteExactOutput(router, "uusdc", "uctl", first.amountOut)!;
+
+        expect(again.amountIn.toFixed()).toBe(first.amountIn.toFixed());
+        expect(again.amountOut.toFixed()).toBe(first.amountOut.toFixed());
+        expect(exactOutputOvershoot(again, first.amountOut)).toBe(false);
+    });
+
+    it("does the same on the real router, with the fee floor of a 0.2 % pool", () => {
+        const router = createAmmRouter([usdcCtl]);
+        const target = new BigNumber(1000000); // 1 CTL
+
+        const quote = quoteExactOutput(router, "uusdc", "uctl", target);
+
+        expect(quote!.amountIn.toFixed()).toBe("500");
+        expect(quote!.amountOut.gt(new BigNumber(38).shiftedBy(6))).toBe(true);
+        expect(router.findOptimalRoute("uusdc", "uctl", new BigNumber(499), SWAP_MAX_HOPS)).toBeNull();
+        expect(exactOutputOvershoot(quote!, target)).toBe(true);
+    });
+
+    it("overshoots on a multi-hop route whose second hop needs a larger input", () => {
+        const router = createAmmRouter([usdcMid, midCtl]);
+        const target = new BigNumber(1000000); // 1 CTL
+
+        const quote = quoteExactOutput(router, "uusdc", "uctl", target);
+
+        expect(quote!.route.route).toEqual(["11", "12"]);
+        // 500 uusdc buys 498 umid, too little for the second hop's fee, so more is needed.
+        expect(quote!.amountIn.gt(500)).toBe(true);
+        expect(quoteExactInput(router, "uusdc", "uctl", quote!.amountIn.minus(1))).toBeNull();
+        expect(quote!.amountOut.gt(new BigNumber(38).shiftedBy(6))).toBe(true);
+        expect(exactOutputOvershoot(quote!, target)).toBe(true);
+    });
+});
+
+describe("exactOutputOvershoot", () => {
+    const quote = (amountIn: string, amountOut: string) =>
+        ({ route: { pools: [] } as never, amountIn: new BigNumber(amountIn), amountOut: new BigNumber(amountOut) });
+
+    it("is false for an exact match", () => {
+        expect(exactOutputOvershoot(quote("1000", "77875"), new BigNumber(77875))).toBe(false);
+    });
+
+    it("is false for an excess within what one micro of input buys", () => {
+        // ~78 out per micro in: an excess up to two steps plus a micro is rounding.
+        expect(exactOutputOvershoot(quote("1000", "77875"), new BigNumber(77875 - 1))).toBe(false);
+        expect(exactOutputOvershoot(quote("1000", "77875"), new BigNumber(77875 - 77))).toBe(false);
+        expect(exactOutputOvershoot(quote("1000", "77875"), new BigNumber(77875 - 157))).toBe(false);
+        // A fractional target is rounded up first, like the search does.
+        expect(exactOutputOvershoot(quote("1000", "77875"), new BigNumber("77874.2"))).toBe(false);
+    });
+
+    it("is false on real quotes, including the 5000:1 direction where one input micro buys ~5000", () => {
+        const router = createAmmRouter([bzeUsdc, usdcAtom]);
+        const cases: [string, string, BigNumber][] = [
+            ["uusdc", "ubze", new BigNumber(1000).shiftedBy(6)],
+            ["ubze", "uusdc", new BigNumber(100000)],
+            ["ubze", "uatom", new BigNumber(1000000)],
+            ["uatom", "ubze", new BigNumber(100).shiftedBy(6)],
+        ];
+        for (const [from, to, target] of cases) {
+            const q = quoteExactOutput(router, from, to, target)!;
+            expect(q.amountOut.gt(target) || q.amountOut.eq(target)).toBe(true);
+            expect(exactOutputOvershoot(q, target)).toBe(false);
+        }
+    });
+
+    it("is false for the coarse steps of a multi-hop route through an asset worth more per micro than both ends", () => {
+        // BZE -> USDC -> CTL: ~5,000 ubze make one uusdc, which buys ~77,875 uctl, so the output
+        // moves in steps of ~77,875 uctl while the average rate is only ~15 uctl per ubze.
+        const router = createAmmRouter([bzeUsdc, usdcCtl]);
+        const target = new BigNumber(100).shiftedBy(6); // 100 CTL
+
+        const q = quoteExactOutput(router, "ubze", "uctl", target)!;
+
+        expect(q.route.route).toEqual(["1", "10"]);
+        expect(q.amountOut.minus(target).gt(q.amountOut.dividedBy(q.amountIn).multipliedBy(2).plus(1))).toBe(true);
+        expect(exactOutputOvershoot(q, target)).toBe(false);
+    });
+
+    it("is false on normal quotes through 5 % pools, the chain's highest fee, even on a coarse middle hop", () => {
+        const bzeUsdcHigh = pool("21", "ubze", "uusdc", "5000000000000", "1000000000", "0.05");
+        const usdcCtlHigh = pool("22", "uusdc", "uctl", "1000000000", "77875000000000", "0.05");
+        const router = createAmmRouter([bzeUsdcHigh, usdcCtlHigh]);
+        const cases: [string, string, BigNumber][] = [
+            ["ubze", "uctl", new BigNumber(100).shiftedBy(6)],
+            ["ubze", "uctl", new BigNumber(5).shiftedBy(6)],
+            ["uusdc", "uctl", new BigNumber(100).shiftedBy(6)],
+            ["uctl", "ubze", new BigNumber(1000).shiftedBy(6)],
+        ];
+        for (const [from, to, target] of cases) {
+            const q = quoteExactOutput(router, from, to, target)!;
+            expect(q.amountOut.gte(target)).toBe(true);
+            expect(exactOutputOvershoot(q, target)).toBe(false);
+        }
+    });
+
+    it("still catches the smallest swap of a 5 % pool buying far more than typed", () => {
+        // At 5 % the fee truncates to zero under 20 micros: 20 uusdc buy ~1.48 CTL.
+        const router = createAmmRouter([pool("22", "uusdc", "uctl", "1000000000", "77875000000000", "0.05")]);
+        const target = new BigNumber(100000); // 0.1 CTL
+
+        const q = quoteExactOutput(router, "uusdc", "uctl", target)!;
+
+        expect(q.amountIn.toFixed()).toBe("20");
+        expect(exactOutputOvershoot(q, target)).toBe(true);
+    });
+
+    it("is true when the smallest swap buys far more than the target", () => {
+        expect(exactOutputOvershoot(quote("500", "38937"), new BigNumber(1000))).toBe(true);
+        expect(exactOutputOvershoot(quote("500", "38940000"), new BigNumber(1000000))).toBe(true);
+    });
+
+    it("is false for a non-positive target or input", () => {
+        expect(exactOutputOvershoot(quote("500", "38937"), new BigNumber(0))).toBe(false);
+        expect(exactOutputOvershoot(quote("0", "38937"), new BigNumber(1))).toBe(false);
     });
 });

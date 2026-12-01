@@ -145,3 +145,34 @@ export function quoteExactOutput(
     const route = router.findOptimalRoute(fromDenom, toDenom, high, SWAP_MAX_HOPS);
     return route ? { route, amountIn: high, amountOut: route.expectedOutput } : null;
 }
+
+/**
+ * Whether an exact-output quote buys clearly more than the typed `desiredOut` (micro units).
+ *
+ * The search picks the smallest whole-micro input that reaches the target, so the output
+ * normally exceeds it by what one more micro of input buys. Two bounds cover that step:
+ *
+ * - On one hop it is at most twice the quote's average rate (an AMM's marginal rate never beats
+ *   its spot price, and the average only trails the spot by the pool fee), plus a micro for the
+ *   chain's truncation.
+ * - Through a middle asset worth more per micro than both ends, one more sold micro can move a
+ *   later hop's input by a whole micro, a far coarser step. The router only routes a hop whose
+ *   truncated fee is at least one micro, so every hop takes at least 1/fee micros in, and a
+ *   one-micro change of a hop's input moves the route's output by at most about that hop's fee
+ *   rate of it. Summed over the hops and doubled for the rounding, the step stays under
+ *   `2 × Σ fee × amountOut` (the chain caps a pool fee at 5 %, so at most 30 % on three hops).
+ *
+ * An excess above both bounds means no smaller input had a route at all: the router refuses dust
+ * inputs, so the cheapest swap the chain accepts can buy far more than was typed.
+ */
+export function exactOutputOvershoot(quote: SwapQuote, desiredOut: BigNumber): boolean {
+    const target = desiredOut.integerValue(BigNumber.ROUND_CEIL);
+    if (!target.isFinite() || target.lte(0) || quote.amountIn.lte(0)) {
+        return false;
+    }
+    const excess = quote.amountOut.minus(target);
+    const oneInputStep = quote.amountOut.dividedBy(quote.amountIn).integerValue(BigNumber.ROUND_CEIL);
+    const routeFees = quote.route.pools.reduce((sum, pool) => sum.plus(pool.fee), new BigNumber(0));
+    return excess.gt(oneInputStep.multipliedBy(2).plus(1))
+        && excess.gt(quote.amountOut.multipliedBy(routeFees).multipliedBy(2));
+}
