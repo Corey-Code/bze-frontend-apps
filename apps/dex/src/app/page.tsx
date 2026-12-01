@@ -22,10 +22,11 @@ import {
 import { useState, useMemo, memo, useEffect, useCallback, useId, type ComponentProps, type ReactNode } from 'react';
 import NextLink from "next/link";
 import {useAssets, useBalances, prettyAmount, uAmountToBigNumberAmount, amountToBigNumberUAmount, toBigNumber, uAmountToAmount, createAmmRouter, useToast, useBZETx, getChainName, useAssetsValue, HighlightText, sanitizeNumberInput, getAddressSwapHistory, SwapHistory, addDebounce, useLiquidityPools, TokenLogo, Tooltip, FeeEstimateRow, useTradingFees, useMaxSpendable, useGasFeeEstimate, useFeeEstimate, useCanAffordTx, useHaltedDenoms, useMarkets, useAssetPrice, getChainNativeAssetDenom, createMarketId, formatUsdAmount, shortNumberFormat, LPTokenLogo, PageContainer, HeroGlow, Eyebrow, GradientText, HgCard, StatCard, StatStrip, Notice, hgVariant} from "@bze/bze-ui-kit";
-import {exactOutputOvershoot, parseAmountInput, quoteSwap, swapRates, SwapInput, SwapQuote} from "@/lib/swap-quote";
+import {parseAmountInput, quoteSwap, swapRates, SwapInput, SwapQuote} from "@/lib/swap-quote";
 import {SLIPPAGE_PRESETS, isSlippagePreset, minimumSwapOutput, parseCustomSlippage} from "@/lib/slippage";
 import {AMM_SLIPPAGE_KEY, createLocalSlippageStore} from "@/lib/slippage-store";
 import {sortPools} from "@/lib/pool-list";
+import {exactOutputOvershoot} from "@/lib/swap-quote";
 import {sortMarkets} from "@/lib/market-list";
 import {useStoredSlippage} from "@/hooks/useStoredSlippage";
 import {marketPagePath} from "@/hooks/useNavigation";
