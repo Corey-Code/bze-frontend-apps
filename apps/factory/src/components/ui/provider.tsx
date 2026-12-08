@@ -10,9 +10,8 @@ import { ChainProvider } from "@interchain-kit/react"
 import { beePocketWallet } from "@bze/beepocket-connector";
 import { keplrWallet } from "@interchain-kit/keplr-extension";
 import { leapWallet } from "@interchain-kit/leap-extension";
-import { WCWallet } from "@interchain-kit/core";
 
-import {getAssetLists, getWalletChainsNames, EvmProvider, createEvmConfig, createHiveGlowSystem, splitComingSoonWallets, WalletPickModal} from "@bze/bze-ui-kit";
+import {getAssetLists, getWalletChainsNames, EvmProvider, createEvmConfig, createHiveGlowSystem, createWalletConnectWallet, splitComingSoonWallets, WalletPickModal} from "@bze/bze-ui-kit";
 
 const evmConfig = createEvmConfig({
     projectId: '7e8510ae772ef527bd711c9bc02f0cb7',
@@ -21,20 +20,17 @@ const evmConfig = createEvmConfig({
     appIcon: 'https://factory.getbze.com/images/app-icon-512.png',
 });
 
-const walletConnect = new WCWallet(
-    undefined,
-    {
-        projectId: '7e8510ae772ef527bd711c9bc02f0cb7',
-        metadata: {
-            name: "BeeZee Factory",
-            description: "Create tokens, markets, liquidity pools and rewards on the BeeZee blockchain",
-            url: "https://factory.getbze.com",
-            icons: [
-                "https://factory.getbze.com/images/app-icon-512.png",
-            ],
-        },
-    }
-);
+const walletConnect = createWalletConnectWallet({
+    projectId: '7e8510ae772ef527bd711c9bc02f0cb7',
+    metadata: {
+        name: "BeeZee Factory",
+        description: "Create tokens, markets, liquidity pools and rewards on the BeeZee blockchain",
+        url: "https://factory.getbze.com",
+        icons: [
+            "https://factory.getbze.com/images/app-icon-512.png",
+        ],
+    },
+});
 
 // BeePocket stays "Coming soon" (listed, not connectable) unless NEXT_PUBLIC_BEEPOCKET_ENABLED=true.
 const {wallets, comingSoon} = splitComingSoonWallets([beePocketWallet, keplrWallet, leapWallet, walletConnect])
