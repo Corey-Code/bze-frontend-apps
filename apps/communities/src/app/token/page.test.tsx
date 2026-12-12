@@ -175,7 +175,8 @@ describe("Communities token page", () => {
         const {unmount} = renderPage("factory/bze1owner/ufees");
 
         await screen.findByRole("heading", {level: 1, name: "Brand Token"});
-        expect(updatePreferredFeeDenom).toHaveBeenLastCalledWith("factory/bze1owner/ufees");
+        // the fee mode is set from an effect after the page commits: wait for it
+        await waitFor(() => expect(updatePreferredFeeDenom).toHaveBeenLastCalledWith("factory/bze1owner/ufees"));
 
         unmount();
         expect(updatePreferredFeeDenom).toHaveBeenLastCalledWith(undefined);
