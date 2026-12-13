@@ -14,12 +14,19 @@ const SETTLED_TEXT: Partial<Record<DaoProposalStatus, string>> = {
     EXPIRED: 'Marked as expired.',
 };
 
+/** A retry's result: the actions ran this time, or failed again. Any other status reads as a settle's. */
+const RETRIED_TEXT: Partial<Record<DaoProposalStatus, string>> = {
+    EXECUTED: 'Retried: the actions ran.',
+    EXECUTION_FAILED: 'Retried: the actions failed again. They can be retried until the deadline.',
+};
+
 /** What a confirmed transaction did, from what was sent and the proposal's status after it. */
 function sentText(kind: ActionKind, status: DaoProposalStatus, batches: number): string {
     switch (kind) {
         case 'vote': return 'Your vote is recorded.';
         case 'vote-settle': return `Vote recorded. ${SETTLED_TEXT[status] ?? 'Settled.'}`;
         case 'settle': return SETTLED_TEXT[status] ?? 'Settled.';
+        case 'retry': return RETRIED_TEXT[status] ?? SETTLED_TEXT[status] ?? 'Retried.';
         case 'cancel': return 'The proposal is cancelled.';
         case 'cleanup': return `Cleaned up in ${batches} ${batches === 1 ? 'batch' : 'batches'}.`;
         default: return 'Sent.';
@@ -133,11 +140,12 @@ export const TxPanel = ({state, progress, status, executionError, onRecheck}: Pr
             );
         case 'sent': {
             // the settle landed, but the actions it ran failed: on chain, yet not a success (a failed retry too)
-            const failed = (state.kind === 'settle' || state.kind === 'vote-settle') && status === 'EXECUTION_FAILED' && state.reread !== 'failed';
+            const failed = (state.kind === 'settle' || state.kind === 'vote-settle' || state.kind === 'retry') && status === 'EXECUTION_FAILED' && state.reread !== 'failed';
+            const retried = state.kind === 'retry' && !!RETRIED_TEXT[status];
             if (failed) {
                 const why = describeExecutionError(executionError);
                 return (
-                    <Panel tone="warning" icon={<LuTriangleAlert size={22} />} eyebrow="Settled" title="The actions failed" testId="action-sent" kind="execution-failed">
+                    <Panel tone="warning" icon={<LuTriangleAlert size={22} />} eyebrow={retried ? 'Retried' : 'Settled'} title="The actions failed" testId="action-sent" kind="execution-failed">
                         <span>{sentText(state.kind, status, state.batches)}</span>
                         {why && <span data-testid="execution-failed-reason">{`Last recorded reason: ${why}.`}</span>}
                         <chakra.span fontSize="13px" color="hg.text.faint">The tally and your ballot are re-read from the chain.</chakra.span>
@@ -146,7 +154,7 @@ export const TxPanel = ({state, progress, status, executionError, onRecheck}: Pr
                 );
             }
             return (
-                <Panel tone="success" icon={<LuCheck size={22} />} eyebrow="Done" title="Confirmed" testId="action-sent">
+                <Panel tone="success" icon={<LuCheck size={22} />} eyebrow={retried ? 'Retried' : 'Done'} title="Confirmed" testId="action-sent">
                     <span>{sentText(state.kind, status, state.batches)}</span>
                     {state.reread === 'failed'
                         ? <><span>It is on chain, but the proposal could not be read again, so the page may be out of date.</span><LinkButton onClick={onRecheck} testId="action-recheck">Read it again</LinkButton></>

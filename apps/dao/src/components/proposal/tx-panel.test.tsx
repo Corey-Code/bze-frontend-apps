@@ -110,4 +110,47 @@ describe("TxPanel (the transaction states)", () => {
             }
         });
     });
+
+    describe("a retry says it was a retry", () => {
+        it("a retry that ran: RETRIED, the actions ran, still the green Confirmed", () => {
+            renderPanel({phase: "sent", kind: "retry", txHash: "H1", reread: "ok", batches: 0}, "EXECUTED");
+            const panel = screen.getByTestId("action-sent");
+            expect(panel).toHaveAttribute("data-tone", "success");
+            expect(panel).toHaveTextContent("Retried");
+            expect(panel).toHaveTextContent("Retried: the actions ran.");
+            expect(panel).not.toHaveTextContent("Settled");
+        });
+
+        it("a retry that failed again: RETRIED in the warning tone, retryable until the deadline, the reason", () => {
+            renderPanel({phase: "sent", kind: "retry", txHash: "H1", reread: "ok", batches: 0}, "EXECUTION_FAILED", "message failed: insufficient funds");
+            const panel = screen.getByTestId("action-sent");
+            expect(panel).toHaveAttribute("data-tone", "warning");
+            expect(panel).toHaveAttribute("data-kind", "execution-failed");
+            expect(panel).toHaveTextContent("Retried");
+            expect(panel).toHaveTextContent("The actions failed");
+            expect(panel).toHaveTextContent("Retried: the actions failed again. They can be retried until the deadline.");
+            expect(panel).not.toHaveTextContent("Settled");
+            expect(screen.getByTestId("execution-failed-reason")).toBeInTheDocument();
+        });
+
+        it("a retry the chain turned into an expiry (sent at the deadline) reads as one", () => {
+            renderPanel({phase: "sent", kind: "retry", txHash: "H1", reread: "ok", batches: 0}, "EXPIRED");
+            const panel = screen.getByTestId("action-sent");
+            expect(panel).toHaveTextContent("Marked as expired.");
+            expect(panel).not.toHaveTextContent("Retried");
+        });
+
+        it("a plain settle still says Settled", () => {
+            for (const [status, text] of [["EXECUTED", "Settled: the proposal passed and its actions ran."], ["EXECUTION_FAILED", "Settled: it passed, but its actions failed. They can be retried."]] as const) {
+                const {unmount} = render(
+                    <ChakraProvider value={defaultSystem}>
+                        <TxPanel state={{phase: "sent", kind: "settle", txHash: "H1", reread: "ok", batches: 0}} progress="" status={status} onRecheck={vi.fn()} />
+                    </ChakraProvider>,
+                );
+                expect(screen.getByTestId("action-sent")).toHaveTextContent(text);
+                expect(screen.getByTestId("action-sent")).not.toHaveTextContent("Retried");
+                unmount();
+            }
+        });
+    });
 });
