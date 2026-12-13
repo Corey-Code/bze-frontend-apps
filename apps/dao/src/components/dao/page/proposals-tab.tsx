@@ -255,7 +255,8 @@ const CheckedNewProposal = ({daoId, eligibility}: {daoId: string; eligibility: P
                 <LuPlus size={16} aria-hidden />New proposal
             </Button>
             <chakra.p id={reasonId} m="0" fontSize="13px" lineHeight="1.5" color="fg.muted" textAlign={{base: 'start', md: 'end'}} data-testid="new-proposal-blocked" data-cause={block.cause}>
-                <chakra.strong color="fg">{block.title}</chakra.strong>{`. ${block.message}`}
+                {/* one string, so the visible reason and the button's accessible description read the same */}
+                {`${block.title}. ${block.message}`}
             </chakra.p>
         </Flex>
     );
