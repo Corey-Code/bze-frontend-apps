@@ -88,6 +88,8 @@ export interface ProposalActionsInput {
     lookupTx?: (hash: string) => Promise<TxLanding>;
     /** Set when a retry would fail the same way: Retry is off with this reason. */
     retryOff?: string;
+    /** Called when a vote dialog opens (vote, vote and settle): the page re-reads the wallet's voting power. */
+    onVoteOpen?: () => void;
 }
 
 const myVoteState = (wallet: string | null, mine: AsyncValue<MyVote>): MyVoteState => {
@@ -102,7 +104,7 @@ const myVoteState = (wallet: string | null, mine: AsyncValue<MyVote>): MyVoteSta
  * cancel (the proposer) and clean up. What is offered comes from `proposalActions`; every transaction goes through
  * one `useActionFlow` (its lock is what keeps a transaction from being sent twice) with `daoTxOptions`.
  */
-export function useProposalActions({deps, data, wallet, nowMs, mine, refresh, fingerprint, lookupTx = getTxLanding, retryOff}: ProposalActionsInput): ProposalActions {
+export function useProposalActions({deps, data, wallet, nowMs, mine, refresh, fingerprint, lookupTx = getTxLanding, retryOff, onVoteOpen}: ProposalActionsInput): ProposalActions {
     const {model} = data;
     const {tx, progressTrack} = useSDKTx();
     const {feeDenom} = useSettings();
@@ -136,7 +138,10 @@ export function useProposalActions({deps, data, wallet, nowMs, mine, refresh, fi
         dialog: dialog?.open ?? null,
         head: dialog?.head ?? null,
         stateAtOpen: dialog?.at ?? null,
-        open: (next) => setDialog({open: next, at: flow.state, head: dialogHead(next, view, model)}),
+        open: (next) => {
+            if (next.kind === 'vote' || next.kind === 'vote-settle') onVoteOpen?.();
+            setDialog({open: next, at: flow.state, head: dialogHead(next, view, model)});
+        },
         close: () => setDialog(null),
         vote: (option) => {
             // "Only vote yes" sends a plain vote from the vote-and-settle dialog: from then on it is the vote's dialog

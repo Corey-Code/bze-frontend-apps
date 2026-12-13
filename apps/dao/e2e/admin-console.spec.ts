@@ -78,8 +78,8 @@ test.describe("who gets the console", () => {
         await expect(page.getByTestId("treasury-panel")).toHaveCount(0);
         // the board's three cards, full width
         await expect(page.getByTestId("execute-panel")).toContainText("Run actions as the DAO");
-        await expect(page.getByTestId("hand-over-card")).toContainText("Hand over");
-        await expect(page.getByTestId("handover-panel")).toContainText("Hand the DAO to its voters");
+        await expect(page.getByTestId("hand-over-card")).toContainText("Change admin");
+        await expect(page.getByTestId("handover-panel")).toContainText("Change admin to its own voters");
 
         await page.getByTestId("dao-tab-history").click();
         await expect(page).toHaveURL(/\/dao\/2\?tab=history$/);
@@ -328,4 +328,11 @@ test("nominate, then accept as the nominee: two wallets, each stopping before th
     await page.getByTestId("accept-understood").check();
     await page.getByTestId("accept-submit").click();
     await expect(page.getByTestId("action-error")).toBeVisible({timeout: 20_000});
+});
+
+test("a DAO that does not exist shows the not found card", async ({page}) => {
+    await page.goto("/dao/9/admin");
+    await expect(page.getByTestId("not-found-card")).toContainText("DAO not found");
+    await expect(page.getByTestId("not-found-card")).toContainText("We couldn't find one for this link. It may be on mainnet or testnet only.");
+    await expect(page.getByTestId("not-found-card").getByRole("link", {name: "All DAOs"})).toHaveAttribute("href", "/");
 });

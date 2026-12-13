@@ -33,14 +33,22 @@ export const governedByText = (type: string): string => (type === 'DAO_TYPE_STAK
 /** Typed text meant as a BZE address (pasted or being typed): `bze1` and bech32 characters only. A name such as "team1000" is not one. */
 const looksLikeAddress = (text: string): boolean => /^bze1[02-9ac-hj-np-z]{10,}$/i.test(text.trim());
 
+const defaultPickedNote = (dao: FoundDao) => `${dao.name} is a DAO: its voters would run this one.`;
+
 const short = (a: string) => (a.length > 18 ? `${a.slice(0, 10)}…${a.slice(-4)}` : a);
 
 /**
  * The admin field of the Create-DAO flow: typing a name lists DAOs (name, "Governed by …", short address);
  * picking one, or pasting the address of one, shows its name and address with a clear button. Pasting any
- * address still works. The value kept is the address, never the typed name.
+ * address still works. The value kept is the address, never the typed name. `pickedNote` words the line
+ * under a picked DAO (null leaves it out, for hosts that describe the DAO themselves).
  */
-export const DaoNameField = ({value, onChange, search}: {value: string; onChange: (address: string) => void; search: DaoNameSearch}) => {
+export const DaoNameField = ({value, onChange, search, pickedNote = defaultPickedNote}: {
+    value: string;
+    onChange: (address: string) => void;
+    search: DaoNameSearch;
+    pickedNote?: ((dao: FoundDao) => string) | null;
+}) => {
     const [typed, setTyped] = useState(value);
     const searchSeq = useRef(0);
     const [results, setResults] = useState<DaoNameSearchAnswer | undefined>();
@@ -99,7 +107,7 @@ export const DaoNameField = ({value, onChange, search}: {value: string; onChange
                     </Flex>
                     <CloseButton size="sm" aria-label="Clear the admin" onClick={clear} data-testid="admin-clear"/>
                 </Flex>
-                <chakra.span fontSize="13px" color="hg.text.secondary" data-testid="admin-dao-line">{`${picked.name} is a DAO: its voters would run this one.`}</chakra.span>
+                {pickedNote && <chakra.span fontSize="13px" color="hg.text.secondary" data-testid="admin-dao-line">{pickedNote(picked)}</chakra.span>}
             </Flex>
         );
     }

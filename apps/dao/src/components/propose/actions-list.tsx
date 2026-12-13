@@ -162,7 +162,7 @@ const ActionRow = ({index, count, draft, composed, ctx, formatCoin, onChange, on
 
     // an untouched form is not an error yet
     const dirty = JSON.stringify(draft.fields) !== JSON.stringify(entry.initialFields(ctx));
-    const read = composed?.msg ? tryDescribe(composed.msg, ctx.dao, formatCoin, ctx.subDaos) : null;
+    const read = composed?.msg ? tryDescribe(composed.msg, ctx.dao, formatCoin, ctx.subDaos, ctx.ticker) : null;
 
     return (
         <chakra.li listStyleType="none" borderWidth="1px" borderColor="app.border" borderRadius="14px" p="14px" data-testid="action-row">

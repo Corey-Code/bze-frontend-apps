@@ -2,12 +2,13 @@ import {useState} from "react";
 import {describe, expect, it, vi} from "vitest";
 import {fireEvent, render, screen, waitFor, within} from "@testing-library/react";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
-import {ctxWith, DAO, OTHER, SUB_DAO, THIRD, WALLET} from "@/test/composer-fixtures";
+import {ctxWith, DAO, OTHER, STAKE_DAO, SUB_DAO, THIRD, WALLET} from "@/test/composer-fixtures";
 import type {ActionContext, ActionDraft} from "@/lib/actions/types";
 import {composeAction} from "@/lib/actions/compose-action";
 import {findAction} from "@/lib/actions/registry";
 import {shortAddress} from "@/lib/format";
 import type {StaleNomination} from "@/lib/propose/relations";
+import {TOKEN_ICONS} from "@/components/proposal/what-it-does";
 import {ActionsList, type ListWording} from "./actions-list";
 
 vi.mock("@bze/bze-ui-kit", async (importOriginal) => ({
@@ -59,7 +60,8 @@ describe("the staged list: a form card first, the list only on Add to proposal",
         await choose("add-pay");
         const editor = screen.getByTestId("action-editor");
         expect(editor).toHaveTextContent("Pay from the treasury");
-        expect(editor).toHaveTextContent("cosmos.bank MsgSend from the DAO's address");
+        expect(editor).toHaveTextContent("Paid from the DAO's address");
+        expect(editor).not.toHaveTextContent(/Msg|cosmos\.bank/);
         type("pay-amount", "1.5");
         type("pay-to", OTHER);
         // nothing is in the list until it is added
@@ -254,6 +256,36 @@ describe("the staged list's wording", () => {
     });
 });
 
+describe("one name per action: the registry's label in the picker, the form heading and the card", () => {
+    const pending = ctxWith({dao: {...DAO, pending_admin: OTHER}});
+    const cases: [string, ActionContext, string, string | null][] = [
+        ["update-metadata", pending, "Edit DAO", null],
+        ["update-members", pending, "Change the members", "Member lists only"],
+        ["update-electorate", ctxWith({dao: STAKE_DAO}), "Change who votes", "Stakers DAOs only"],
+        ["nominate-admin", pending, "Change admin", "Only while it governs itself"],
+        ["withdraw-nomination", pending, "Withdraw the pending admin nomination", null],
+        ["update-rules", pending, "Change the voting rules", "Replaces all the rules"],
+    ];
+
+    it.each(cases)("%s", async (id, ctx, name, tag) => {
+        expect(findAction(id)?.label).toBe(name);
+        const {unmount} = render(<Harness ctx={ctx} />);
+        const picker = await openPicker();
+        expect(within(picker).getByTestId(`add-${id}`)).toHaveTextContent(new RegExp(`^${name}`));
+        fireEvent.click(within(picker).getByTestId(`add-${id}`));
+        await pickerGone();
+        const editor = screen.getByTestId("action-editor");
+        expect(within(editor).getByRole("heading", {level: 2})).toHaveTextContent(new RegExp(`^${name}$`));
+        if (tag) expect(editor).toHaveTextContent(tag);
+        // plain words only: the message's type name stays in the review's JSON
+        expect(editor).not.toHaveTextContent(/Msg/);
+        unmount();
+
+        render(<Harness ctx={ctx} start={[{key: "a1", type: id, fields: findAction(id)?.initialFields(ctx) ?? {}}]} />);
+        expect(screen.getByTestId("action-card-title")).toHaveTextContent(new RegExp(`^${name}$`));
+    });
+});
+
 describe("the picker dialog", () => {
     it("says which DAO, its type and who governs it", async () => {
         render(<Harness ctx={ctxWith()} />);
@@ -270,12 +302,12 @@ describe("the picker dialog", () => {
         expect(picker).not.toHaveTextContent(/text only/i);
     });
 
-    it("hides Withdraw while nothing is pending, and Nominate an admin has no line under it", async () => {
+    it("hides Withdraw while nothing is pending, and Change admin has no line under it", async () => {
         render(<Harness ctx={ctxWith()} />);
         const picker = await openPicker();
         expect(within(picker).queryByTestId("withdraw-nothing-pending")).toBeNull();
         expect(within(picker).queryByTestId("add-withdraw-nomination")).toBeNull();
-        expect(within(picker).getByTestId("add-nominate-admin")).toHaveTextContent(/^Nominate an admin$/);
+        expect(within(picker).getByTestId("add-nominate-admin")).toHaveTextContent(/^Change admin$/);
         expect(picker).not.toHaveTextContent("Only while the DAO governs itself.");
     });
 
@@ -427,5 +459,36 @@ describe("Clear all", () => {
     it("is not offered in a list without the proposal header (the admin console)", () => {
         render(<Harness ctx={ctxWith()} wording={{header: false}} start={[pay("a1", "1"), pay("a2", "2")]} />);
         expect(screen.queryByTestId("actions-clear-all")).toBeNull();
+    });
+});
+
+describe("a token message typed as a custom message", () => {
+    it("its card reads it back in words, with the JSON under it", () => {
+        const honey = `factory/${DAO.address}/honey`;
+        const json = JSON.stringify({"@type": "/bze.tokenfactory.MsgMint", creator: DAO.address, coins: `5000${honey}`});
+        render(<Harness ctx={ctxWith()} start={[{key: "a1", type: "custom", fields: {json}}]} />);
+        const row = screen.getByTestId("action-row");
+        expect(within(row).getByTestId("action-card-title")).toHaveTextContent(`Mint 5000 ${honey} to ${DAO.name}`);
+        expect(within(row).getByTestId("action-card-title")).not.toHaveTextContent("Custom message");
+        expect(within(row).getByTestId("action-json")).toHaveTextContent(json);
+    });
+
+    it("its card has the proposal page's icon, not the custom message's", () => {
+        const honey = `factory/${DAO.address}/honey`;
+        const mint = JSON.stringify({"@type": "/bze.tokenfactory.MsgMint", creator: DAO.address, coins: `5${honey}`});
+        const send = JSON.stringify({"@type": "/cosmos.bank.v1beta1.MsgSend", from_address: DAO.address, to_address: OTHER, amount: [{denom: "ubze", amount: "1"}]});
+        const {container: token} = render(<Harness ctx={ctxWith()} start={[{key: "a1", type: "custom", fields: {json: mint}}]} />);
+        const tokenIcon = within(token).getByTestId("action-row").querySelector("svg")?.innerHTML;
+        const {container: other} = render(<Harness ctx={ctxWith()} start={[{key: "a1", type: "custom", fields: {json: send}}]} />);
+        const customIcon = within(other).getByTestId("action-row").querySelector("svg")?.innerHTML;
+        const {container: page} = render(<ChakraProvider value={defaultSystem}>{TOKEN_ICONS.token_mint}</ChakraProvider>);
+        expect(tokenIcon).toBe(page.querySelector("svg")?.innerHTML);
+        expect(tokenIcon).not.toBe(customIcon);
+    });
+
+    it("a custom message that is not a token message keeps the custom card title", () => {
+        const json = JSON.stringify({"@type": "/cosmos.bank.v1beta1.MsgSend", from_address: DAO.address, to_address: OTHER, amount: [{denom: "ubze", amount: "1"}]});
+        render(<Harness ctx={ctxWith()} start={[{key: "a1", type: "custom", fields: {json}}]} />);
+        expect(screen.getByTestId("action-card-title")).toHaveTextContent(/Custom message/);
     });
 });

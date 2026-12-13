@@ -77,7 +77,7 @@ describe("RewardsStakingActionModal DAO notice", () => {
         open("stake");
 
         expect(await screen.findByTestId(NOTICE)).toHaveTextContent(
-            "This program's stake votes in DAO Club. Stake you add now won't count on its 2 open proposals, and a top-up makes your whole stake here stop counting on them. Vote first, then add.",
+            "This program's stake votes in DAO Club. Stake you add now won't count on its 2 open proposals; the stake you already have here still counts, before or after you vote.",
         );
         expect(scan.sources).toEqual([`sr/${reward.reward_id}`]);
         // it never blocks the action
@@ -88,7 +88,7 @@ describe("RewardsStakingActionModal DAO notice", () => {
         withOpenProposals(1);
         open("stake", STAKE);
 
-        expect(await screen.findByTestId(NOTICE)).toHaveTextContent("won't count on its 1 open proposal,");
+        expect(await screen.findByTestId(NOTICE)).toHaveTextContent("won't count on its 1 open proposal;");
     });
 
     it("shows one muted line when no proposal is open", async () => {

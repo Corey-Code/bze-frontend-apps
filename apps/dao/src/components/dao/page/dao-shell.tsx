@@ -49,7 +49,7 @@ export interface DaoTabsProps {
 }
 
 /**
- * Overview · Proposals · History, plus the Admin console for its admin and nominee. Each tab is a real link
+ * Overview · Proposals · History · Treasury, plus the Admin console for its admin and nominee. Each tab is a real link
  * to its URL (`daoTabHref`); on the DAO page a plain click replaces the URL, so switching tabs adds no history
  * entry, while leaving the page (to or from the Admin console) pushes one.
  */
@@ -59,6 +59,7 @@ export const DaoTabs = ({dao, active, wallet, counter}: DaoTabsProps) => {
         {tab: 'overview', label: 'Overview', testId: 'dao-tab-overview'},
         {tab: 'proposals', label: 'Proposals', testId: 'dao-tab-proposals'},
         {tab: 'history', label: 'History', testId: 'dao-tab-history'},
+        {tab: 'treasury', label: 'Treasury', testId: 'dao-tab-treasury'},
     ];
     if (showsAdminTab(dao, wallet)) tabs.push({tab: 'admin', label: 'Admin console', testId: 'admin-console-link'});
 

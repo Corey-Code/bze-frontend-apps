@@ -140,8 +140,9 @@ describe("Transfer admin dialog and DAOs", () => {
     );
     const dialog = async () => within(await screen.findByRole("dialog", { name: "Transfer admin of HONEY" }));
     const enter = async (d: ReturnType<typeof within>, address: string) => {
-        await userEvent.type(d.getByPlaceholderText("bze1…"), address);
+        await userEvent.type(adminField(d), address);
     };
+    const adminField = (d: ReturnType<typeof within>) => d.getByRole("textbox", { name: "Admin DAO or address" });
     const sentMsgs = () => m.tx.mock.calls[0][0] as { typeUrl: string; value: Record<string, unknown> }[];
 
     it("a DAO address shows its name, id, type and controller, then the extra review line; still one MsgChangeAdmin", async () => {
@@ -158,7 +159,9 @@ describe("Transfer admin dialog and DAOs", () => {
         expect(m.controller).toHaveBeenCalledWith("7");
 
         await userEvent.click(d.getByRole("button", { name: "Continue" }));
-        expect(d.getByTestId("dao-handover-note")).toHaveTextContent("From now on, changes to HONEY need this DAO: a proposal its voters pass, or its admin.");
+        expect(d.getByTestId("transfer-new-admin")).toHaveTextContent("DAO Honey Guild (#7)");
+        expect(d.getByTestId("transfer-new-admin")).toHaveAttribute("title", DAO_ADDRESS);
+        expect(d.getByTestId("dao-handover-note")).toHaveTextContent(/^From now on, changes to HONEY need this DAO: a proposal its voters pass\.$/);
 
         await userEvent.click(d.getByRole("button", { name: "Transfer admin" }));
         expect(sentMsgs()).toEqual([{
@@ -169,7 +172,7 @@ describe("Transfer admin dialog and DAOs", () => {
 
     it.each([
         ["SELF_OWNED", DAO_ADDRESS, "Controlled by its voters"],
-        ["ACCOUNT", PLAIN, "Controlled by bze1z3…qwg3l"],
+        ["ACCOUNT", PLAIN, "Controlled by bze1z3…qwg3l, which can act without this DAO's vote."],
         ["CYCLE", PLAIN, "Controlled by DAO bze1z3…qwg3l (its admins form a loop)"],
         ["DEPTH_CAP", PLAIN, "Controlled through a chain of more than 16 DAOs"],
     ] as const)("controller end reason %s", async (end_reason, who, line) => {
@@ -178,6 +181,106 @@ describe("Transfer admin dialog and DAOs", () => {
         renderDialog(DAO_ADDRESS);
         const d = await dialog();
         expect(await d.findByTestId("dao-admin-controller")).toHaveTextContent(line);
+    });
+
+    it("a DAO under another DAO names it and warns, also through a chain of several DAOs", async () => {
+        const alpha = dao({ id: "1", name: "BZE Alpha Team", address: PLAIN, admin: PLAIN });
+        m.byAddress.mockImplementation(async (a: string) => (a === DAO_ADDRESS ? dao({ admin: PLAIN }) : a === PLAIN ? alpha : null));
+        m.controller.mockResolvedValue(controller({ end_reason: "SELF_OWNED", controller: PLAIN, path: [DAO_ADDRESS, OWNER, PLAIN] }));
+        renderDialog(DAO_ADDRESS);
+        const d = await dialog();
+        expect(await d.findByTestId("dao-admin-controller")).toHaveTextContent("Controlled by DAO BZE Alpha Team (#1), which can act without this DAO's vote.");
+        expect(m.byAddress).toHaveBeenCalledWith(PLAIN);
+    });
+
+    it("a failed name lookup of the controlling DAO shows its short address", async () => {
+        m.byAddress.mockImplementation(async (a: string) => {
+            if (a === DAO_ADDRESS) return dao({ admin: PLAIN });
+            throw new Error("network");
+        });
+        m.controller.mockResolvedValue(controller({ end_reason: "SELF_OWNED", controller: PLAIN, path: [DAO_ADDRESS, PLAIN] }));
+        renderDialog(DAO_ADDRESS);
+        const d = await dialog();
+        expect(await d.findByTestId("dao-admin-controller")).toHaveTextContent("Controlled by DAO bze1z3…qwg3l, which can act without this DAO's vote.");
+    });
+
+    it("the handover note names the admin above the DAO: Continue waits for its name, so no short address shows first", async () => {
+        const alpha = dao({ id: "1", name: "BZE Alpha Team", address: PLAIN, admin: PLAIN });
+        let releaseAlpha: (d: Dao | null) => void = () => {};
+        const alphaAnswer = new Promise<Dao | null>((r) => { releaseAlpha = r; });
+        m.byAddress.mockImplementation((a: string) => (a === DAO_ADDRESS ? Promise.resolve(dao({ admin: PLAIN })) : a === PLAIN ? alphaAnswer : Promise.resolve(null)));
+        m.controller.mockResolvedValue(controller({ end_reason: "SELF_OWNED", controller: PLAIN, path: [DAO_ADDRESS, PLAIN] }));
+        renderDialog(DAO_ADDRESS);
+        const d = await dialog();
+        expect(await d.findByTestId("dao-admin-summary")).toBeInTheDocument();
+        await waitFor(() => expect(m.byAddress).toHaveBeenCalledWith(PLAIN));
+        expect(d.getByRole("button", { name: "Continue" })).toBeDisabled();
+
+        releaseAlpha(alpha);
+        await waitFor(() => expect(d.getByRole("button", { name: "Continue" })).toBeEnabled());
+        await userEvent.click(d.getByRole("button", { name: "Continue" }));
+        expect(d.getByTestId("dao-handover-note")).toHaveTextContent(
+            "From now on, changes to HONEY need this DAO: a proposal its voters pass, or its admin, DAO BZE Alpha Team (#1).",
+        );
+        expect(d.getByTestId("dao-handover-note")).not.toHaveTextContent("bze1z3");
+    });
+
+    it("in a chain A → B → C the note names B, the direct admin, and the controller line names C", async () => {
+        const C = "bze13gzq40che93tgfm9kzmkpjamah5nj0j73pyhqk";
+        const b = dao({ id: "2", name: "Middle Guild", address: PLAIN, admin: C });
+        const c = dao({ id: "1", name: "BZE Alpha Team", address: C, admin: C });
+        m.byAddress.mockImplementation(async (a: string) => (a === DAO_ADDRESS ? dao({ admin: PLAIN }) : a === PLAIN ? b : a === C ? c : null));
+        m.controller.mockResolvedValue(controller({ end_reason: "SELF_OWNED", controller: C, path: [DAO_ADDRESS, PLAIN, C] }));
+        renderDialog(DAO_ADDRESS);
+        const d = await dialog();
+        expect(await d.findByTestId("dao-admin-controller")).toHaveTextContent("Controlled by DAO BZE Alpha Team (#1), which can act without this DAO's vote.");
+        await waitFor(() => expect(d.getByRole("button", { name: "Continue" })).toBeEnabled());
+        await userEvent.click(d.getByRole("button", { name: "Continue" }));
+        expect(d.getByTestId("dao-handover-note")).toHaveTextContent(
+            "From now on, changes to HONEY need this DAO: a proposal its voters pass, or its admin, DAO Middle Guild (#2).",
+        );
+    });
+
+    it("a typed DAO name that was not picked is no admin: no review, no Transfer", async () => {
+        const search = {
+            search: vi.fn(async () => ({ state: "ok" as const, items: [{ id: "7", name: "Honey Guild", address: DAO_ADDRESS, governed: "Governed by a member list" }] })),
+            byAddress: vi.fn(async () => null),
+        };
+        render(
+            <TransferAdminDialog asset={asset} open onClose={onClose} onTransferred={vi.fn()} daoSearch={search} />,
+            { wrapper: wrap },
+        );
+        const d = await dialog();
+        await userEvent.type(adminField(d), "Honey");
+        expect(await d.findByTestId("admin-result-7")).toBeInTheDocument();
+        await userEvent.click(d.getByRole("button", { name: "Continue" }));
+        expect(d.getByText("Enter the new admin address.")).toBeInTheDocument();
+        expect(d.getByRole("button", { name: "Continue" })).toBeDisabled();
+        expect(d.queryByRole("button", { name: "Transfer admin" })).not.toBeInTheDocument();
+        expect(m.tx).not.toHaveBeenCalled();
+    });
+
+    it("a DAO can be found by name, and the field keeps its address", async () => {
+        const search = {
+            search: vi.fn(async () => ({ state: "ok" as const, items: [{ id: "7", name: "Honey Guild", address: DAO_ADDRESS, governed: "Governed by a member list" }] })),
+            byAddress: vi.fn(async (a: string) => (a === DAO_ADDRESS ? { id: "7", name: "Honey Guild", address: DAO_ADDRESS, governed: "Governed by a member list" } : null)),
+        };
+        m.byAddress.mockResolvedValue(dao());
+        render(
+            <TransferAdminDialog asset={asset} open onClose={onClose} onTransferred={vi.fn()} daoSearch={search} />,
+            { wrapper: wrap },
+        );
+        const d = await dialog();
+        await userEvent.type(adminField(d), "Honey");
+        await userEvent.click(await d.findByTestId("admin-result-7"));
+        expect(search.search).toHaveBeenCalledWith("Honey");
+        expect(await d.findByTestId("admin-picked-name")).toHaveTextContent("Honey Guild");
+        expect(d.queryByTestId("admin-dao-line")).not.toBeInTheDocument();
+        expect(await d.findByTestId("dao-admin-summary")).toHaveTextContent("DAO Honey Guild (#7)");
+        await waitFor(() => expect(d.getByRole("button", { name: "Continue" })).toBeEnabled());
+        await userEvent.click(d.getByRole("button", { name: "Continue" }));
+        await userEvent.click(d.getByRole("button", { name: "Transfer admin" }));
+        expect(sentMsgs()[0].value).toEqual({ creator: OWNER, denom: DENOM, newAdmin: DAO_ADDRESS });
     });
 
     it("a failed controller lookup just omits the line", async () => {
@@ -212,7 +315,7 @@ describe("Transfer admin dialog and DAOs", () => {
         m.byAddress.mockImplementation((a: string) => a === DAO_ADDRESS ? new Promise<Dao | null>((r) => { resolveA = r; }) : Promise.resolve(null));
         renderDialog();
         const d = await dialog();
-        const input = d.getByPlaceholderText("bze1…");
+        const input = adminField(d);
         await userEvent.type(input, DAO_ADDRESS);
         await userEvent.clear(input);
         await userEvent.type(input, PLAIN);
@@ -227,14 +330,14 @@ describe("Transfer admin dialog and DAOs", () => {
         m.byAddress.mockResolvedValue(dao());
         renderDialog(DAO_ADDRESS);
         const d = await dialog();
-        expect(d.getByPlaceholderText("bze1…")).toHaveValue(DAO_ADDRESS);
+        expect(await d.findByTestId("admin-picked-name")).toHaveTextContent("Honey Guild");
         expect(await d.findByTestId("dao-admin-summary")).toHaveTextContent("Honey Guild");
     });
 
     it("a plain address keeps the old flow, with the hint to paste a DAO's address", async () => {
         renderDialog();
         const d = await dialog();
-        expect(await d.findByTestId("dao-address-hint")).toHaveTextContent("Hand HONEY to a DAO: paste the DAO's address.");
+        expect(await d.findByTestId("dao-address-hint")).toHaveTextContent("Hand HONEY to a DAO: search it by name or paste its address.");
         const create = d.getByTestId("create-dao-link");
         expect(create).toHaveTextContent("Create a DAO for HONEY");
         expect(create.getAttribute("href")).toContain(`/dao/new?denom=${encodeURIComponent(DENOM)}`);

@@ -18,6 +18,8 @@ export interface ProposalPage {
     refresh: () => Promise<'ok' | 'gone' | 'failed'>;
     /** Changes after every refresh: parts that read the wallet's own state key on it. */
     version: number;
+    /** Counts the polls that answered: the wallet's own reads are re-read in the background with each one. */
+    polls: number;
     /** What is shown right now, including a re-read that has not rendered yet. */
     peek: () => ProposalPageData | null;
 }
@@ -31,6 +33,7 @@ export function useProposalPage(deps: ProposalDeps, id: string, pollMs = PROPOSA
     const key = `${id}:${reloads}`;
     const load = useAsync(key, () => loadProposal(deps, id));
     const [polled, setPolled] = useState<{key: string; data: ProposalPageData} | null>(null);
+    const [polls, setPolls] = useState(0);
 
     const loaded = load.data?.state === 'ok' ? load.data.data : null;
     const data = polled && polled.key === key ? polled.data : loaded;
@@ -48,7 +51,9 @@ export function useProposalPage(deps: ProposalDeps, id: string, pollMs = PROPOSA
             const {data: current, deps: currentDeps, key: currentKey} = latest.current;
             if (!current) return;
             refreshProposal(currentDeps, current).then((next) => {
-                if (latest.current.key === currentKey) setPolled({key: currentKey, data: next});
+                if (latest.current.key !== currentKey) return;
+                setPolled({key: currentKey, data: next});
+                setPolls((n) => n + 1);
             });
         }, pollMs);
         return () => clearInterval(timer);
@@ -75,5 +80,5 @@ export function useProposalPage(deps: ProposalDeps, id: string, pollMs = PROPOSA
         }
     }, []);
     const peek = useCallback(() => latest.current.data, []);
-    return {load, data, reload, refresh, version, peek};
+    return {load, data, reload, refresh, version, polls, peek};
 }

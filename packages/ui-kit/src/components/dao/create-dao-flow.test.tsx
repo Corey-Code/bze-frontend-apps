@@ -110,6 +110,23 @@ describe('CreateDaoFlow with a locked type and staking token', () => {
         expect(screen.getByTestId('preset-token-community').getAttribute('data-checked')).toBe('')
         next('Continue to review')
         expect((await screen.findByTestId('review-proposal deposit')).textContent).toContain('1,000 HONEY')
+        // a stakers DAO settles an expedited vote early only after the params' minimum delay (1 day)
+        expect(screen.getByTestId('review-rules').textContent).toContain('settles it early, at the earliest 1 day after submission.')
+    })
+
+    it('the rules step refuses an expedited duration shorter than the minimum expedite delay', async () => {
+        renderFlow({preset, locked: {type: true, stakingDenom: HONEY}})
+        await screen.findByTestId('create-dao-flow')
+        next(); await screen.findByTestId('source-picker')
+        next(); next()
+        await waitFor(() => expect(current()).toBe('step-rules'))
+
+        fireEvent.change(screen.getByTestId('rules-expeditedDays-input'), {target: {value: '12'}})
+        fireEvent.change(screen.getByTestId('rules-expeditedDays-unit'), {target: {value: 'hours'}})
+        expect(screen.getByTestId('step-error').textContent).toBe('Fix 1 field to continue.')
+        expect(screen.getByTestId('rules-expeditedDays').textContent).toContain('At least 1 day: a stakers DAO settles an expedited vote early')
+        next('Continue to review')
+        expect(current()).toBe('step-rules')
     })
 
     it('a supply that loads after the deposit was filled fills it, and nothing reads as edited', async () => {

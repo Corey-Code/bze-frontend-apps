@@ -150,7 +150,7 @@ describe("Transfer admin dialog", () => {
     it("validates the address: required, bech32, never your own", async () => {
         renderSection(props());
         const dialog = await open();
-        const input = dialog.getByPlaceholderText("bze1…");
+        const input = dialog.getByRole("textbox", { name: "Admin DAO or address" });
 
         await userEvent.click(dialog.getByRole("button", { name: "Continue" }));
         expect(dialog.getByText("Enter the new admin address.")).toBeInTheDocument();
@@ -170,7 +170,7 @@ describe("Transfer admin dialog", () => {
         renderSection(props({ refreshAdmins }));
         const dialog = await open();
 
-        await userEvent.type(dialog.getByPlaceholderText("bze1…"), `  ${OTHER} `);
+        await userEvent.type(dialog.getByRole("textbox", { name: "Admin DAO or address" }), `  ${OTHER} `);
         await userEvent.click(dialog.getByRole("button", { name: "Continue" }));
 
         const rows = dialog.getAllByTestId("transfer-review-row").map(r => r.textContent);
@@ -195,10 +195,10 @@ describe("Transfer admin dialog", () => {
     it("Edit goes back to the address", async () => {
         renderSection(props());
         const dialog = await open();
-        await userEvent.type(dialog.getByPlaceholderText("bze1…"), OTHER);
+        await userEvent.type(dialog.getByRole("textbox", { name: "Admin DAO or address" }), OTHER);
         await userEvent.click(dialog.getByRole("button", { name: "Continue" }));
         await userEvent.click(dialog.getByRole("button", { name: /Edit/ }));
-        expect(dialog.getByPlaceholderText("bze1…")).toHaveValue(OTHER);
+        expect(dialog.getByRole("textbox", { name: "Admin DAO or address" })).toHaveValue(OTHER);
     });
 
     it("keeps the TxPanel in the dialog when the wallet declines", async () => {
@@ -209,7 +209,7 @@ describe("Transfer admin dialog", () => {
         const refreshAdmins = vi.fn(async () => {});
         renderSection(props({ refreshAdmins }));
         const dialog = await open();
-        await userEvent.type(dialog.getByPlaceholderText("bze1…"), OTHER);
+        await userEvent.type(dialog.getByRole("textbox", { name: "Admin DAO or address" }), OTHER);
         await userEvent.click(dialog.getByRole("button", { name: "Continue" }));
         await userEvent.click(dialog.getByRole("button", { name: "Transfer admin" }));
 

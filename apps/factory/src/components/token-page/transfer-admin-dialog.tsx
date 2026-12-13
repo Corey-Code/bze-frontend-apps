@@ -2,22 +2,23 @@
 
 import React, { useEffect, useState } from 'react'
 import NextLink from 'next/link'
-import { Box, Button, chakra, Field, HStack, Input, Text, VStack } from '@chakra-ui/react'
+import { Box, Button, chakra, Field, HStack, Text, VStack } from '@chakra-ui/react'
 import { bze } from '@bze/bzejs'
 import { LuPencil, LuTriangleAlert } from 'react-icons/lu'
-import { Asset, getChainName, hgVariant, prettyAmount, truncateAddress, useGasFeeEstimate, useToast } from '@bze/bze-ui-kit'
+import { Asset, type DaoNameSearch, getChainName, hgVariant, prettyAmount, truncateAddress, useGasFeeEstimate, useToast } from '@bze/bze-ui-kit'
 import { useChain } from '@interchain-kit/react'
 import { FactoryDialog } from '@/components/ui/factory-dialog'
 import { TxPanel } from '@/components/guided/tx-panel'
 import { WarningNote } from '@/components/guided/notes'
 import { useWizardTx } from '@/hooks/useWizardTx'
 import { adminTxHref, transferAdminError } from '@/lib/permissions'
-import { daoAddressHint, daoHandoverNote } from '@/lib/dao-admin'
+import { daoAddressHint, daoHandoverNote, daoLabel } from '@/lib/dao-admin'
 import { tokenDaoHref } from '@/lib/token-dao'
 import { tokenPageReturn } from '@/lib/workspace'
 import { withReturn } from '@/components/guided/return-to'
 import { useDaoAdmin, useDaoModuleSupported } from '@/hooks/useDaoAdmin'
 import { DaoAdminSummary } from '@/components/dao-admin/dao-admin-summary'
+import { AdminAddressField } from '@/components/dao-admin/admin-address-field'
 
 const { changeAdmin } = bze.tokenfactory.MessageComposer.withTypeUrl
 
@@ -60,10 +61,12 @@ interface TransferAdminDialogProps {
     onTransferred: () => void;
     /** An address to start with (the create-a-DAO flow opens the dialog with the new DAO's address). */
     initialAddress?: string;
+    /** The admin field's DAO name search; the Factory's by default. */
+    daoSearch?: DaoNameSearch;
 }
 
 /** The dialog's body: mounted only while open, so the address starts empty every time. */
-function TransferAdminContent({ asset, open, onClose, onTransferred, initialAddress = '' }: TransferAdminDialogProps) {
+function TransferAdminContent({ asset, open, onClose, onTransferred, initialAddress = '', daoSearch }: TransferAdminDialogProps) {
     const ticker = asset.ticker
     const { address } = useChain(getChainName())
     const { toast } = useToast()
@@ -78,8 +81,12 @@ function TransferAdminContent({ asset, open, onClose, onTransferred, initialAddr
     // The lookup only informs: it never blocks the transfer, and a failed one reads as a plain address.
     const daoSupported = useDaoModuleSupported()
     const { dao, lookup, isLoading: isCheckingDao } = useDaoAdmin(error === '' ? newAdmin : undefined)
-    // Continue and Transfer wait for the lookup of this exact address, so the DAO warning can't be skipped.
-    const checking = error === '' && isCheckingDao
+    // A DAO with an admin above it: the handover note names that admin.
+    const { dao: adminDao, isLoading: isCheckingAdmin } = useDaoAdmin(dao && dao.admin !== dao.address ? dao.admin : undefined)
+    // Continue and Transfer wait for the lookup of this exact address (and of the admin above a DAO), so
+    // the DAO warning can't be skipped and the handover note names that admin from the start. Both
+    // lookups always settle (a failed one reads as no DAO).
+    const checking = error === '' && (isCheckingDao || isCheckingAdmin)
 
     const buildMsgs = () => {
         if (!address || error) return undefined
@@ -118,15 +125,11 @@ function TransferAdminContent({ asset, open, onClose, onTransferred, initialAddr
                 <StepLabel number={1} title="New admin address" />
                 <Field.Root invalid={touched && error !== ''}>
                     <Field.Label fontSize="14px" fontWeight="600">New admin address</Field.Label>
-                    <Input
-                        placeholder="bze1…"
-                        h="46px"
-                        borderRadius="12px"
-                        fontFamily="mono"
-                        autoComplete="off"
+                    <AdminAddressField
                         value={recipient}
-                        onChange={(e) => setRecipient(e.target.value)}
+                        onChange={setRecipient}
                         onBlur={() => setTouched(true)}
+                        search={daoSearch}
                     />
                     <Field.ErrorText>{error}</Field.ErrorText>
                     {dao ? (
@@ -157,7 +160,7 @@ function TransferAdminContent({ asset, open, onClose, onTransferred, initialAddr
                 <HStack justify="space-between" gap="10px" flexWrap="wrap" px="14px" py="10px" borderRadius="12px" borderWidth="1px" borderColor="hg.divider">
                     <Text fontSize="13px" minW={0} overflowWrap="anywhere">
                         <Text as="span" color="fg.muted">New admin </Text>
-                        <Text as="span" fontFamily="mono" title={newAdmin} data-testid="transfer-new-admin">{truncateAddress(newAdmin)}</Text>
+                        <Text as="span" fontFamily={dao ? undefined : 'mono'} title={newAdmin} data-testid="transfer-new-admin">{dao ? daoLabel(dao) : truncateAddress(newAdmin)}</Text>
                     </Text>
                     <Button variant="ghost" size="xs" color="hg.link" onClick={() => setStep('address')}>
                         <LuPencil /> Edit
@@ -171,7 +174,7 @@ function TransferAdminContent({ asset, open, onClose, onTransferred, initialAddr
                 {dao && (
                     <>
                         <DaoAdminSummary dao={dao} showController />
-                        <Text fontSize="13px" data-testid="dao-handover-note">{daoHandoverNote(ticker)}</Text>
+                        <Text fontSize="13px" data-testid="dao-handover-note">{daoHandoverNote(ticker, dao, adminDao)}</Text>
                     </>
                 )}
                 <WarningNote>Triple-check the address.</WarningNote>

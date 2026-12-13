@@ -4,7 +4,7 @@ import React, { useState } from 'react'
 import { Box, Button, Grid, Text, VStack } from '@chakra-ui/react'
 import type BigNumber from 'bignumber.js'
 import { LuRefreshCw } from 'react-icons/lu'
-import { AppLink, Shimmer, formatTimeRemainingFromEpochs, getBurnerApp, isLpDenom, useEpochs } from '@bze/bze-ui-kit'
+import { AppLink, RAFFLE_ENTRY_PRICE_LABEL, Shimmer, formatTimeRemainingFromEpochs, getBurnerApp, isLpDenom, useEpochs } from '@bze/bze-ui-kit'
 import { softButton } from '@/components/ui/soft-button'
 import { useTokenRaffle } from '@/hooks/useTokenRaffle'
 import { burnerCoinHref, displayAmount, oneInFromChances, percentFromRatio, raffleHref } from '@/lib/raffle-new'
@@ -40,7 +40,7 @@ function RaffleItem({ asset, back, burnerHref }: Pick<GroupProps, 'asset' | 'bac
             >
                 <Grid templateColumns={{ base: 'repeat(2, minmax(0, 1fr))', md: 'repeat(3, minmax(0, 1fr))' }} gap="8px" data-testid="raffle-running">
                     <RaffleFact label="Pot" value={amount(raffle.raffle.pot)} />
-                    <RaffleFact label="Ticket price" value={amount(raffle.raffle.ticket_price)} />
+                    <RaffleFact label={RAFFLE_ENTRY_PRICE_LABEL} value={amount(raffle.raffle.ticket_price)} />
                     <RaffleFact label="Win chance" value={`1 in ${oneInFromChances(raffle.raffle.chances).toLocaleString('en-US')}`} />
                     <RaffleFact label="A winner gets" value={`${percentFromRatio(raffle.raffle.ratio)} % of the pot`} />
                     <RaffleFact

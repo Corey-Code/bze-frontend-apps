@@ -30,6 +30,7 @@ import {
 
 import {scanKeys, scanRetry, stakingProgramsKey} from "./queries";
 import {useScanClient} from "./scan-client";
+import {useLiveTokenActivity} from "./useLiveTokenActivity";
 
 export interface TokenActivityOptions {
     /** Rows wanted at first, and how many more each `loadMore` asks for. */
@@ -154,7 +155,8 @@ async function readStakeExits(client: ScanClient, from: ExitCursors | null, sign
  * The token's Activity: one row per transaction (see lib/token-activity/rows.ts), newest first.
  * Each row's transaction is read for its fee, signer and message count; the row shows at once
  * and fills in when it arrives. The token's unstakes (lib/token-activity/stake-exits.ts) are
- * merged in by height; reading them failing leaves them out and nothing else.
+ * merged in by height; reading them failing leaves them out and nothing else. While mounted,
+ * transactions touching the token refetch the list (`useLiveTokenActivity`).
  */
 export function useTokenActivity(
     token: ActivityToken | undefined,
@@ -162,6 +164,7 @@ export function useTokenActivity(
 ): TokenActivity {
     const client = useScanClient();
     const denom = token?.denom ?? "";
+    useLiveTokenActivity(denom);
     const [wanted, setWanted] = useState(step);
 
     const transfers = useInfiniteQuery({

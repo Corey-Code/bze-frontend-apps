@@ -10,6 +10,7 @@ import {
     DaoType,
 } from "../../types/dao";
 import {prettyAmount, uAmountToBigNumberAmount} from "../amount";
+import {durationText, parseDurationSeconds} from "../duration";
 import type {Asset} from "../../types/asset";
 import {
     buildCreateDaoMsg,
@@ -27,7 +28,6 @@ import {
 } from "./create-sources";
 import {
     canonicalAddress,
-    formatPeriod,
     validateDaoConfig,
     validateDaoDescription,
     validateDaoElectorate,
@@ -49,13 +49,22 @@ export type DaoAdminChoice = 'voters' | 'me' | 'other';
  */
 export type DaoRulePresetId = 'small-council' | 'simple-majority' | 'token-community' | 'custom';
 
-/** The rules form: every field as the user types it (percentages, days, display-unit amounts). */
+/** The unit a duration field of the rules form is typed in. */
+export type DaoDurationUnit = 'hours' | 'days';
+
+/**
+ * The rules form: every field as the user types it (percentages, durations, display-unit amounts). The two
+ * durations (`votingDays`, `expeditedDays`) are numbers in their own unit (`votingUnit`, `expeditedUnit`), days
+ * when the unit is not set.
+ */
 export interface DaoRulesDraft {
     quorumPct: string;
     thresholdPct: string;
     votingDays: string;
+    votingUnit?: DaoDurationUnit;
     allowExpedite: boolean;
     expeditedDays: string;
+    expeditedUnit?: DaoDurationUnit;
     expediteQuorumPct: string;
     expediteThresholdPct: string;
     openSubmission: boolean;
@@ -297,7 +306,51 @@ export interface DaoRulesContext {
     params: DaoParams;
     nativeDenom: string;
     decimalsOf: (denom: string) => number | null;
+    /**
+     * A stakers DAO: it settles an expedited vote early at the earliest `params.min_expedite_delay` after
+     * submission, so with expedite on the expedited period must be at least that long. A member list has no delay.
+     */
+    stake?: boolean;
+    /**
+     * The rules the DAO has today (changing an existing DAO's rules). The stakers delay is then only checked when the
+     * expedite switch or the expedited period (as a length of time) differs from them, so a DAO that already has a
+     * shorter expedited period can still change its other rules. Without them (a new DAO) it is always checked.
+     */
+    currentRules?: DaoRulesDraft;
 }
+
+/** The seconds a duration field says, in its unit (days when none); undefined when it is not a number. */
+export const durationFieldSeconds = (value: string, unit?: DaoDurationUnit): number | undefined => {
+    if (!NUMBER.test(value.trim())) return undefined;
+    const n = Number(value.trim());
+    return unit === 'hours' ? secondsFromDaysHours({hours: n}) : secondsFromDaysHours({days: n});
+};
+
+/** The unit a duration is shown in: days for whole days, hours otherwise (1 hour → hours, 7 days → days). */
+const durationFieldUnit = (seconds: number): DaoDurationUnit => (seconds % 86_400 === 0 ? 'days' : 'hours');
+
+/** A duration as a field shows it: its number in the unit that fits it. */
+const durationField = (seconds: number): {value: string; unit: DaoDurationUnit} => {
+    const unit = durationFieldUnit(seconds);
+    return {value: trimNumber(seconds / (unit === 'days' ? 86_400 : 3600)), unit};
+};
+
+/**
+ * The stakers rule of an expedited period (see `DaoRulesContext.stake`): the minimum expedite delay as text when
+ * `seconds` is shorter than it, else undefined (also for a member list, or a delay that is unreadable or zero).
+ */
+const expediteDelayShortfall = (seconds: number, rules: DaoRulesDraft, ctx: Pick<DaoRulesContext, 'params' | 'stake' | 'currentRules'>): string | undefined => {
+    if (!ctx.stake || !rules.allowExpedite) return undefined;
+    const current = ctx.currentRules;
+    if (current && current.allowExpedite && sameDuration(rules.expeditedDays, rules.expeditedUnit, current.expeditedDays, current.expeditedUnit)) return undefined;
+    const delay = parseDurationSeconds(ctx.params.min_expedite_delay);
+    if (delay === null || delay <= 0 || seconds >= delay) return undefined;
+    return durationText(delay);
+};
+
+/** Why a stakers DAO needs an expedited period of at least `delay`. */
+const expediteDelayReason = (delay: string): string =>
+    `a stakers DAO settles an expedited vote early at the earliest ${delay} after it is submitted, so a shorter one could never settle early.`;
 
 /** The message of an amount in a coin whose exponent is not known yet. */
 export const COIN_NOT_LOADED = "This coin's details haven't loaded yet.";
@@ -312,7 +365,9 @@ export const rulesToConfig = (
     const follow = (value: string, visible: string) => (hidden && !NUMBER.test(value.trim()) ? visible : value);
     const expediteQuorumPct = follow(rules.expediteQuorumPct, rules.quorumPct);
     const expediteThresholdPct = follow(rules.expediteThresholdPct, rules.thresholdPct);
-    const expeditedDays = follow(rules.expeditedDays, rules.votingDays);
+    const followVoting = hidden && !NUMBER.test(rules.expeditedDays.trim());
+    const expeditedDays = followVoting ? rules.votingDays : rules.expeditedDays;
+    const expeditedUnit = followVoting ? rules.votingUnit : rules.expeditedUnit;
     const fields = [
         percent('The quorum', rules.quorumPct),
         percent('The threshold', rules.thresholdPct),
@@ -322,9 +377,12 @@ export const rulesToConfig = (
     for (const f of fields) if (f instanceof Error) return {error: f.message};
     const [min_quorum, threshold, expedite_quorum, expedite_threshold] = fields as string[];
 
-    for (const [label, days] of [['The voting period', rules.votingDays], ['The expedited period', expeditedDays]] as const) {
-        if (!NUMBER.test(days.trim())) return {error: `${label} must be a number of days.`};
-    }
+    const votingSeconds = durationFieldSeconds(rules.votingDays, rules.votingUnit);
+    if (votingSeconds === undefined) return {error: `The voting period must be a number of ${rules.votingUnit ?? 'days'}.`};
+    const expeditedSeconds = durationFieldSeconds(expeditedDays, expeditedUnit);
+    if (expeditedSeconds === undefined) return {error: `The expedited period must be a number of ${expeditedUnit ?? 'days'}.`};
+    const delay = expediteDelayShortfall(expeditedSeconds, rules, ctx);
+    if (delay) return {error: `The expedited period must be at least ${delay}: ${expediteDelayReason(delay)}`};
 
     const coin = (label: string, amount: string, denom: string): DaoCoin | null | Error => {
         const d = denom || ctx.nativeDenom;
@@ -342,9 +400,9 @@ export const rulesToConfig = (
     const config: DaoConfig = alignHiddenRules({
         min_quorum,
         threshold,
-        voting_period: durationString(secondsFromDaysHours({days: Number(rules.votingDays)})),
+        voting_period: durationString(votingSeconds),
         allow_expedite: rules.allowExpedite,
-        expedited_period: durationString(secondsFromDaysHours({days: Number(expeditedDays)})),
+        expedited_period: durationString(expeditedSeconds),
         expedite_quorum,
         expedite_threshold,
         open_submission: rules.openSubmission,
@@ -398,12 +456,16 @@ const trimNumber = (n: number): string => new BigNumber(n).decimalPlaces(8).toFi
 /** The rules form of an existing config (a preset a host brings). */
 export const rulesFromConfig = (config: DaoConfig, decimalsOf: (denom: string) => number): DaoRulesDraft => {
     const amount = (c?: DaoCoin | null) => (c ? uAmountToBigNumberAmount(c.amount, decimalsOf(c.denom)).toFixed() : '');
+    const voting = durationField(durationSeconds(config.voting_period));
+    const expedited = durationField(durationSeconds(config.expedited_period));
     return {
         quorumPct: trimNumber(percentFromRatio(config.min_quorum)),
         thresholdPct: trimNumber(percentFromRatio(config.threshold)),
-        votingDays: trimNumber(durationSeconds(config.voting_period) / 86_400),
+        votingDays: voting.value,
+        votingUnit: voting.unit,
         allowExpedite: config.allow_expedite,
-        expeditedDays: trimNumber(durationSeconds(config.expedited_period) / 86_400),
+        expeditedDays: expedited.value,
+        expeditedUnit: expedited.unit,
         expediteQuorumPct: trimNumber(percentFromRatio(config.expedite_quorum)),
         expediteThresholdPct: trimNumber(percentFromRatio(config.expedite_threshold)),
         openSubmission: config.open_submission,
@@ -569,7 +631,7 @@ export const validateCreateDaoStep = (step: CreateDaoStep, draft: CreateDaoDraft
             }
             return liveElectorateError(draft, ctx);
         case 'rules': {
-            const r = rulesToConfig(draft.rules, ctx);
+            const r = rulesToConfig(draft.rules, {...ctx, stake: draft.type === 'DAO_TYPE_STAKE'});
             return 'error' in r ? r.error : undefined;
         }
         case 'review':
@@ -589,9 +651,9 @@ export const adminOf = (draft: CreateDaoDraft, creator: string): string =>
 export const buildCreateDaoFromDraft = (draft: CreateDaoDraft, ctx: CreateDaoContext): {msg: EncodeObject} | {error: string} => {
     const error = validateCreateDaoStep('review', draft, ctx);
     if (error) return {error};
-    const rules = rulesToConfig(draft.rules, ctx);
-    if ('error' in rules) return {error: rules.error};
     const stake = draft.type === 'DAO_TYPE_STAKE';
+    const rules = rulesToConfig(draft.rules, {...ctx, stake});
+    if ('error' in rules) return {error: rules.error};
     return {
         msg: buildCreateDaoMsg({
             creator: ctx.creator,
@@ -644,15 +706,22 @@ export const daoCreationFeeText = (input: {
     };
 }
 
-/** The sentence under the rules form, rebuilt from the numbers. */
-export const rulesSentence = (config: DaoConfig, voters: string): string => {
-    const days = durationSeconds(config.voting_period) / 86_400;
-    const period = days >= 1 ? `${trimNumber(days)} day${days === 1 ? '' : 's'}` : `${trimNumber(days * 24)} hours`;
+/**
+ * The sentence under the rules form, rebuilt from the numbers. A stakers DAO (`stake.minExpediteDelay`, the params'
+ * `min_expedite_delay`) settles an expedited vote early at the earliest that long after submission; a member list
+ * settles it right away.
+ */
+export const rulesSentence = (config: DaoConfig, voters: string, stake?: {minExpediteDelay: string}): string => {
+    const period = durationText(durationSeconds(config.voting_period));
     const q = trimNumber(percentFromRatio(config.min_quorum));
     const t = trimNumber(percentFromRatio(config.threshold));
     const base = `A proposal passes when at least ${q} % of all ${voters} vote and more than ${t} % of the yes and no votes are yes, after ${period}.`;
     if (!config.allow_expedite) return `${base} No expedited voting.`;
-    return `${base} With expedite, more than ${trimNumber(percentFromRatio(config.expedite_threshold))} % of ALL ${voters} voting yes settles it right away.`;
+    const yes = `With expedite, more than ${trimNumber(percentFromRatio(config.expedite_threshold))} % of ALL ${voters} voting yes`;
+    if (!stake) return `${base} ${yes} settles it right away.`;
+    const delay = parseDurationSeconds(stake.minExpediteDelay);
+    if (delay === 0) return `${base} ${yes} settles it right away.`;
+    return `${base} ${yes} settles it early, at the earliest ${delay === null ? 'the minimum expedite delay' : durationText(delay)} after submission.`;
 }
 
 /** What a proposal costs and what must be put down with it, in words, from the config that is signed. */
@@ -734,9 +803,9 @@ export const subDaoArgsFromDraft = (draft: CreateDaoDraft, ctx: CreateDaoContext
     const error = validateSubDaoStep('review', draft, ctx);
     if (error) return {error};
     const sent = subDaoSent(draft);
-    const rules = rulesToConfig(sent.rules, ctx);
-    if ('error' in rules) return {error: rules.error};
     const stake = sent.type === 'DAO_TYPE_STAKE';
+    const rules = rulesToConfig(sent.rules, {...ctx, stake});
+    if ('error' in rules) return {error: rules.error};
     return {
         args: {
             creator: ctx.creator,
@@ -860,6 +929,13 @@ const sameCoin = (amountA: string, denomA: string, amountB: string, denomB: stri
     return sameNumber(amountA, amountB) && (denomA || nativeDenom) === (denomB || nativeDenom);
 };
 
+/** Two durations as the same length of time (168 hours = 7 days); text that is not a number compared as text. */
+const sameDuration = (a: string, unitA: DaoDurationUnit | undefined, b: string, unitB: DaoDurationUnit | undefined): boolean => {
+    const x = durationFieldSeconds(a, unitA);
+    const y = durationFieldSeconds(b, unitB);
+    return x !== undefined && y !== undefined ? x === y : a.trim() === b.trim() && (unitA ?? 'days') === (unitB ?? 'days');
+};
+
 /** Whether one field says the same in both rules (numbers compared as numbers, no coin = no coin, '' = the native coin). */
 export const sameRulesField = (field: DaoRulesField, a: DaoRulesDraft, b: DaoRulesDraft, nativeDenom: string): boolean => {
     switch (field) {
@@ -867,6 +943,10 @@ export const sameRulesField = (field: DaoRulesField, a: DaoRulesDraft, b: DaoRul
             return sameCoin(a.costAmount, a.costDenom, b.costAmount, b.costDenom, nativeDenom);
         case 'deposit':
             return sameCoin(a.depositAmount, a.depositDenom, b.depositAmount, b.depositDenom, nativeDenom);
+        case 'votingDays':
+            return sameDuration(a.votingDays, a.votingUnit, b.votingDays, b.votingUnit);
+        case 'expeditedDays':
+            return sameDuration(a.expeditedDays, a.expeditedUnit, b.expeditedDays, b.expeditedUnit);
         case 'allowExpedite':
         case 'openSubmission':
         case 'refundPolicy':
@@ -912,9 +992,6 @@ export const rulesPresetLabel = (presetId: DaoRulePresetId, rules: DaoRulesDraft
     return isRulesEdited(id, rules, ctx) ? `${name}, edited` : name;
 };
 
-/** A number of days as the form's messages write it: "7 days", "1 day". */
-const daysText = (days: string): string => `${days.trim()} day${new BigNumber(days.trim()).isEqualTo(1) ? '' : 's'}`;
-
 /**
  * The problem of each field the form shows, in field words, so the message can sit under its field. A hidden field
  * never has one: it follows the visible ones (see `alignHiddenRules`).
@@ -925,7 +1002,6 @@ export const rulesFieldErrors = (
 ): Partial<Record<DaoRulesField, string>> => {
     const errors: Partial<Record<DaoRulesField, string>> = {};
     const pct = (value: string): BigNumber | undefined => (NUMBER.test(value.trim()) ? new BigNumber(value.trim()) : undefined);
-    const seconds = (days: string): number | undefined => (NUMBER.test(days.trim()) ? secondsFromDaysHours({days: Number(days.trim())}) : undefined);
     let min: number | undefined;
     let max: number | undefined;
     try {
@@ -941,15 +1017,24 @@ export const rulesFieldErrors = (
     const threshold = pct(rules.thresholdPct);
     if (!threshold) errors.thresholdPct = 'Enter a percentage.';
     else if (!threshold.isGreaterThan(0) || !threshold.isLessThan(100)) errors.thresholdPct = 'Above 0 % and below 100 %.';
-    const voting = seconds(rules.votingDays);
-    if (voting === undefined) errors.votingDays = 'Enter a number of days.';
-    else if (min !== undefined && max !== undefined && (voting < min || voting > max)) errors.votingDays = `Between ${formatPeriod(min)} and ${formatPeriod(max)}.`;
+    const voting = durationFieldSeconds(rules.votingDays, rules.votingUnit);
+    if (voting === undefined) errors.votingDays = `Enter a number of ${rules.votingUnit ?? 'days'}.`;
+    else if (min !== undefined && max !== undefined && (voting < min || voting > max)) errors.votingDays = `Between ${durationText(min)} and ${durationText(max)}.`;
 
     if (rules.allowExpedite) {
-        const expedited = seconds(rules.expeditedDays);
-        if (expedited === undefined) errors.expeditedDays = 'Enter a number of days.';
-        else if (voting !== undefined && expedited > voting) errors.expeditedDays = `At most the voting duration (${daysText(rules.votingDays)}).`;
-        else if (min !== undefined && expedited < min) errors.expeditedDays = `At least ${formatPeriod(min)}.`;
+        const expedited = durationFieldSeconds(rules.expeditedDays, rules.expeditedUnit);
+        if (expedited === undefined) errors.expeditedDays = `Enter a number of ${rules.expeditedUnit ?? 'days'}.`;
+        else {
+            // a voting time shorter than the stakers delay leaves no expedited voting time that fits: say why
+            const noFit = voting !== undefined ? expediteDelayShortfall(voting, rules, ctx) : undefined;
+            const delay = expediteDelayShortfall(expedited, rules, ctx);
+            if (noFit && (delay || expedited > voting!)) {
+                errors.expeditedDays = `No expedited voting time fits: it must be at most the voting time (${durationText(voting!)}) and at least ${noFit}, because ${expediteDelayReason(noFit)} Make the voting time at least ${noFit}, or turn expedited proposals off.`;
+            }
+            else if (voting !== undefined && expedited > voting) errors.expeditedDays = `At most the voting duration (${durationText(voting)}).`;
+            else if (min !== undefined && expedited < min) errors.expeditedDays = `At least ${durationText(min)}.`;
+            else if (delay) errors.expeditedDays = `At least ${delay}: ${expediteDelayReason(delay)}`;
+        }
         const eq = pct(rules.expediteQuorumPct);
         if (!eq) errors.expediteQuorumPct = 'Enter a percentage.';
         else if (!eq.isGreaterThan(0) || eq.isGreaterThan(100)) errors.expediteQuorumPct = 'Above 0 % and at most 100 %.';

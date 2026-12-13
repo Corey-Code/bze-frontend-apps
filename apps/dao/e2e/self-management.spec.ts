@@ -55,7 +55,7 @@ test.describe("members", () => {
         await openComposer(page);
         await add(page, "update-members");
 
-        await expect(page.getByTestId("action-editor")).toContainText("MsgUpdateMembers · member lists only");
+        await expect(page.getByTestId("action-editor")).toContainText("Member lists only");
         // one row to start with, set to Add
         await expect(page.getByTestId(/^member-row-\d+$/)).toHaveCount(1);
         await expect(page.getByTestId("member-row-kind-0")).toHaveValue("add");
@@ -77,7 +77,7 @@ test.describe("members", () => {
         await commit(page);
 
         const row = page.getByTestId("action-row");
-        await expect(row.getByTestId("action-card-title")).toHaveText("Add or remove members");
+        await expect(row.getByTestId("action-card-title")).toHaveText("Change the members");
         await expect(row.getByTestId("action-preview")).toContainText("Add bze1");
         await expect(page.getByTestId("actions-header")).toHaveText("Actions");
         await expect(page.getByTestId("actions-editor")).not.toContainText("in this order");
@@ -180,7 +180,7 @@ test.describe("the admin", () => {
 
         await page.getByTestId("nominee").fill(STRANGER);
         await expect(page.getByTestId("action-error")).toHaveCount(0);
-        await expect(page.getByTestId("action-editor")).toContainText("Hand over this DAO");
+        await expect(page.getByTestId("action-editor")).toContainText("Change admin");
         await expect(page.getByTestId("action-editor")).toContainText("they become a superuser");
         await expect(page.getByTestId("action-warning")).toContainText("spending the whole treasury");
         await commit(page);

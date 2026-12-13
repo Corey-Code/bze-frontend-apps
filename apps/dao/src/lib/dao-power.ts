@@ -21,6 +21,8 @@ export interface PowerLine {
     /** "#21 Fund the liquidity push", or "Proposal #21" without a title. */
     label: string;
     value: PowerOnProposal;
+    /** Its `voting_end` has passed but it is not settled yet: still listed, its weights matter until the settle. */
+    votingEnded: boolean;
 }
 
 export interface PowerView {
@@ -32,8 +34,8 @@ export interface PowerView {
     /** The small lines under the list: on which proposal only part of the stake counts. */
     notes: string[];
     /**
-     * The open proposals on which a staker's eligible weight is 0 because they joined or added to their
-     * stake after it started: each gets D3's blue "Eligible weight 0" note.
+     * The open proposals on which a staker's eligible weight is 0 because they joined (or re-joined) after it
+     * started: each gets D3's blue "Eligible weight 0" note. A top-up never gives 0: the stake held before counts.
      */
     zeroWeight: PowerLine[];
 }
@@ -50,15 +52,18 @@ const less = (a: string, b: string): boolean => {
 /**
  * The wallet's voting power in a DAO, shaped as the "Your voting power" card. `current` is the stake in the
  * DAO's current sources (1 / 0 in a member list); each open proposal has its own `eligible_weight`, counted
- * against the sources it pinned, so a wallet without power now can still count on an older proposal, and a
- * wallet that joined or added stake after a proposal started counts for less (or nothing) on it.
- * `titleOf` names a proposal; `votedOn` is the wallet's option on a proposal (null: no vote, undefined: unknown).
+ * against the sources it pinned, so a wallet without power now can still count on an older proposal. Stake added
+ * after a proposal started (a top-up) does not count on it, so only part counts; a wallet that joined after it
+ * started counts nothing on it.
+ * `titleOf` names a proposal; `votedOn` is the wallet's option on a proposal (null: no vote, undefined: unknown);
+ * `votingEnded` says whether a proposal's voting end has passed (it is still in voting until it is settled).
  */
 export function describeVotingPower(
     type: DaoType,
     power: DaoVotingPowerResponse,
     titleOf: (proposalId: string) => string | undefined,
     votedOn: (proposalId: string) => string | null | undefined = () => undefined,
+    votingEnded: (proposalId: string) => boolean = () => false,
 ): PowerView {
     const stake = type === 'DAO_TYPE_STAKE';
     const hasPower = positive(power.current);
@@ -73,21 +78,22 @@ export function describeVotingPower(
         const label = name ? `#${p.proposal_id} ${name}` : `Proposal #${p.proposal_id}`;
         const ref = `#${p.proposal_id}`;
         const counts = positive(p.eligible_weight);
+        const ended = votingEnded(p.proposal_id);
         if (stake) {
             if (!counts) {
-                const line: PowerLine = {proposalId: p.proposal_id, label, value: {kind: 'none'}};
+                const line: PowerLine = {proposalId: p.proposal_id, label, value: {kind: 'none'}, votingEnded: ended};
                 if (hasPower) zeroWeight.push(line);
                 return line;
             }
             const partial = hasPower && less(p.eligible_weight, power.current);
-            if (partial) notes.push(`On ${ref} only part of your stake counts: you joined or added to it after ${ref} started.`);
-            return {proposalId: p.proposal_id, label, value: {kind: 'weight', amount: p.eligible_weight, of: partial ? power.current : null}};
+            if (partial) notes.push(`On ${ref} only part of your stake counts: the rest was added after it started.`);
+            return {proposalId: p.proposal_id, label, value: {kind: 'weight', amount: p.eligible_weight, of: partial ? power.current : null}, votingEnded: ended};
         }
         if (!counts) {
             if (hasPower) notes.push(`You were added after ${ref} started, so you can't vote on it.`);
-            return {proposalId: p.proposal_id, label, value: {kind: 'none'}};
+            return {proposalId: p.proposal_id, label, value: {kind: 'none'}, votingEnded: ended};
         }
-        return {proposalId: p.proposal_id, label, value: {kind: 'member', voted: votedOn(p.proposal_id)}};
+        return {proposalId: p.proposal_id, label, value: {kind: 'member', voted: votedOn(p.proposal_id)}, votingEnded: ended};
     });
 
     return {role, current: power.current, stake, lines, notes, zeroWeight};
