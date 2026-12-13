@@ -29,6 +29,14 @@ describe("treasuryView", () => {
         expect(view.partial).toBe(false);
         expect(treasuryView([], info({})).total).toBe("");
     });
+
+    it("each row carries its token's logo, empty when unknown (the letter badge stays its fallback)", () => {
+        const logos: Record<string, string> = {ubze: "https://logos.example/bze.svg"};
+        const view = treasuryView([{denom: "ubze", amount: "1"}, {denom: "unew", amount: "1"}], {...info({}), logo: (denom) => logos[denom]});
+        expect(view.rows.map((r) => r.logo)).toEqual(["https://logos.example/bze.svg", ""]);
+        expect(view.rows[1].badge.letter).toBe("N");
+        expect(treasuryView([{denom: "ubze", amount: "1"}], info({})).rows[0].logo).toBe("");
+    });
 });
 
 describe("formatUsd", () => {

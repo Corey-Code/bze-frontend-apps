@@ -8,6 +8,7 @@ import {useChain} from '@interchain-kit/react';
 import {getChainName, HeroGlow, NotFoundCard, PageContainer, PageState, Shimmer} from '@bze/bze-ui-kit';
 import {useAsync} from '@/hooks/useAsync';
 import {useDaoExtras} from '@/hooks/useDaoExtras';
+import {useLiveTreasury} from '@/hooks/useLiveTreasury';
 import {liveDaoViewDeps, liveNominationChain, liveProposalDeps, liveRelationDeps, liveSubDaoDeps, liveTreasuryScan} from '@/lib/dao-chain';
 import {actionsFor, DAO_FEATURES} from '@/lib/dao-actions';
 import type {NominationNoticeDeps} from '@/lib/dao-nominations';
@@ -43,6 +44,7 @@ const Body = ({deps, proposalDeps, subDaoDeps, nominationDeps, treasuryScan, vie
     const {dao} = view;
     const tab = parseDaoTab(useSearchParams()?.get('tab'));
     const extras = useDaoExtras(deps, dao.id);
+    const treasury = useLiveTreasury(deps, dao.address, view.treasury);
 
     // Names Scan knows (creator, admin, controller, the DAO) and the DAOs of the admin chain.
     const labels = new Map<string, string>();
@@ -92,7 +94,7 @@ const Body = ({deps, proposalDeps, subDaoDeps, nominationDeps, treasuryScan, vie
                             </Box>
                         )}
                         <Box minW="0" order={{base: 3, lg: 0}}>
-                            <TreasuryPanel treasury={view.treasury} />
+                            <TreasuryPanel treasury={treasury} sendTo={wallet ? dao.address : undefined} />
                         </Box>
                     </Flex>
                 </chakra.div>

@@ -1,8 +1,22 @@
 import {beforeEach, describe, expect, it, vi} from "vitest";
-import {render, screen} from "@testing-library/react";
+import {act, render, screen, waitFor} from "@testing-library/react";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
 import BigNumber from "bignumber.js";
 import type {Dao} from "@bze/bze-ui-kit";
+
+// The chain feed's NewBlock subscription, captured so a test can deliver blocks.
+const feed = vi.hoisted(() => {
+    const state = {onBlock: null as ((result: unknown) => void) | null};
+    return Object.assign(state, {
+        api: {
+            subscribe: (_query: string, onBlock: (result: unknown) => void) => {
+                state.onBlock = onBlock;
+                return () => { state.onBlock = null; };
+            },
+            onStatus: () => () => {},
+        },
+    });
+});
 
 const nav = vi.hoisted(() => ({search: "", push: vi.fn(), replace: vi.fn(), address: undefined as string | undefined}));
 
@@ -20,6 +34,10 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => ({
         denomTicker: (denom: string) => (denom === "ubze" ? "BZE" : denom),
     }),
     useAssetsValue: () => ({denomUsdValue: () => new BigNumber(0)}),
+    useBalances: () => ({assetsBalances: [], isLoading: false}),
+    WalletSendForm: ({defaultRecipient}: {defaultRecipient?: string}) => <div data-testid="send-form" data-recipient={defaultRecipient} />,
+    getSettings: () => ({endpoints: {rpcEndpoint: "wss://rpc.example"}}),
+    getChainFeed: () => feed.api,
 }));
 vi.mock("@/lib/dao-chain", () => ({liveDaoViewDeps: {}, liveProposalDeps: {}, liveSubDaoDeps: {}, liveRelationDeps: {}, liveNominationChain: {}, liveTreasuryScan: {}}));
 
@@ -30,6 +48,8 @@ import type {SubDaoDeps} from "@/lib/dao-subdaos";
 import type {ScanDaoDetail} from "@/lib/dao-types";
 import type {DaoViewDeps} from "@/lib/dao-view-loader";
 import type {ProposalDeps} from "@/lib/proposal-loader";
+import {AddressWatchProvider, createAddressWatchRegistry, useAddressWatchRegistry, type AddressWatchRegistry} from "@/contexts/address-watch";
+import {useBlockchainListener} from "@/hooks/useBlockchainListener";
 import type {TreasuryScan} from "@/lib/treasury-activity";
 import {DaoPage} from "./dao-page";
 
@@ -280,5 +300,129 @@ describe("an unknown DAO", () => {
         release(null);
         expect(await screen.findByTestId("not-found-card")).toBeInTheDocument();
         expect(screen.queryByTestId("dao-loading")).toBeNull();
+    });
+});
+
+describe("Send to treasury (W11)", () => {
+    it("is on the Treasury card for a connected wallet, with the DAO's address for the send form", async () => {
+        const dao = pageDao();
+        renderPage(dao, {address: WALLET});
+        const send = await screen.findByTestId("treasury-send");
+        expect(send).toHaveTextContent("Send to treasury");
+        act(() => send.click());
+        expect(await screen.findByTestId("send-form")).toHaveAttribute("data-recipient", dao.address);
+    });
+
+    it("is not there without a wallet", async () => {
+        renderPage(pageDao());
+        expect(await screen.findByTestId("treasury-panel")).toBeInTheDocument();
+        expect(screen.queryByTestId("treasury-send")).toBeNull();
+    });
+});
+
+describe("the live treasury (W10): the chain listener re-reads it when coins move to or from the DAO", () => {
+    const OUTSIDER = "bze1outsiderxxxxxxxxxxxxxxxxxxxxxxxxxxxxx";
+    const STRANGER = "bze1strangerxxxxxxxxxxxxxxxxxxxxxxxxxxxxx";
+    const transfer = (sender: string, recipient: string) => ({
+        type: "transfer",
+        attributes: [{key: "recipient", value: recipient}, {key: "sender", value: sender}, {key: "amount", value: "2000000ubze"}],
+    });
+    /** A block whose transfer is in a tx (a payment) or in the block's own events (a proposal payout at settle). */
+    const block = (event: ReturnType<typeof transfer>, where: "tx" | "block") => ({
+        data: {value: {result_finalize_block: where === "block" ? {events: [event], tx_results: []} : {events: [], tx_results: [{events: [event]}]}}},
+    });
+
+    const Listener = () => {
+        useBlockchainListener(useAddressWatchRegistry());
+        return null;
+    };
+
+    function renderLive(dao: Dao, registry: AddressWatchRegistry) {
+        const d = deps(dao);
+        const getBalances = vi.fn()
+            .mockResolvedValueOnce([{denom: "ubze", amount: "5000000"}])
+            .mockResolvedValue([{denom: "ubze", amount: "7000000"}]);
+        d.chain.getBalances = getBalances;
+        nav.search = "";
+        nav.address = undefined;
+        const page = (withPage: boolean) => (
+            <ChakraProvider value={defaultSystem}>
+                <AddressWatchProvider registry={registry}>
+                    <Listener />
+                    {withPage && <DaoPage id={dao.id} deps={d} proposalDeps={proposalDeps} subDaoDeps={subDaoDeps} nominationDeps={noNominations} treasuryScan={treasuryScan} />}
+                </AddressWatchProvider>
+            </ChakraProvider>
+        );
+        const view = render(page(true));
+        return {getBalances, hidePage: () => view.rerender(page(false))};
+    }
+
+    const shownAmount = () => screen.getByTestId("treasury-amount").textContent;
+
+    it("a payment into the treasury, from anyone, re-reads it", async () => {
+        const dao = pageDao();
+        const {getBalances} = renderLive(dao, createAddressWatchRegistry());
+        await waitFor(() => expect(shownAmount()).toBe("5"));
+        act(() => feed.onBlock!(block(transfer(OUTSIDER, dao.address), "tx")));
+        await waitFor(() => expect(shownAmount()).toBe("7"));
+        expect(getBalances).toHaveBeenCalledTimes(2);
+        expect(getBalances).toHaveBeenLastCalledWith(dao.address);
+    });
+
+    it("a proposal payout out of the treasury (the block's own events) re-reads it", async () => {
+        const dao = pageDao();
+        const {getBalances} = renderLive(dao, createAddressWatchRegistry());
+        await waitFor(() => expect(shownAmount()).toBe("5"));
+        act(() => feed.onBlock!(block(transfer(dao.address, OUTSIDER), "block")));
+        await waitFor(() => expect(shownAmount()).toBe("7"));
+        expect(getBalances).toHaveBeenCalledTimes(2);
+    });
+
+    it("a block that does not touch the DAO's address reads nothing", async () => {
+        const dao = pageDao();
+        const {getBalances} = renderLive(dao, createAddressWatchRegistry());
+        await waitFor(() => expect(shownAmount()).toBe("5"));
+        await act(async () => feed.onBlock!(block(transfer(OUTSIDER, STRANGER), "tx")));
+        expect(getBalances).toHaveBeenCalledTimes(1);
+        expect(shownAmount()).toBe("5");
+    });
+
+    it("an older re-read that answers last never replaces the newer one", async () => {
+        const dao = pageDao();
+        const {getBalances} = renderLive(dao, createAddressWatchRegistry());
+        await waitFor(() => expect(shownAmount()).toBe("5"));
+        let answerOld: (coins: {denom: string; amount: string}[]) => void = () => {};
+        getBalances
+            .mockReturnValueOnce(new Promise((resolve) => { answerOld = resolve; }))
+            .mockResolvedValueOnce([{denom: "ubze", amount: "9000000"}]);
+        act(() => feed.onBlock!(block(transfer(OUTSIDER, dao.address), "tx")));
+        act(() => feed.onBlock!(block(transfer(dao.address, OUTSIDER), "block")));
+        await waitFor(() => expect(shownAmount()).toBe("9"));
+        await act(async () => answerOld([{denom: "ubze", amount: "6000000"}]));
+        expect(getBalances).toHaveBeenCalledTimes(3);
+        expect(shownAmount()).toBe("9");
+    });
+
+    it("a re-read that fails keeps the treasury shown", async () => {
+        const dao = pageDao();
+        const {getBalances} = renderLive(dao, createAddressWatchRegistry());
+        await waitFor(() => expect(shownAmount()).toBe("5"));
+        getBalances.mockRejectedValueOnce(new Error("node down"));
+        await act(async () => feed.onBlock!(block(transfer(OUTSIDER, dao.address), "tx")));
+        expect(getBalances).toHaveBeenCalledTimes(2);
+        expect(shownAmount()).toBe("5");
+        expect(screen.getByTestId("treasury-panel")).not.toHaveTextContent("could not be read");
+    });
+
+    it("stops watching when the DAO page goes away", async () => {
+        const dao = pageDao();
+        const registry = createAddressWatchRegistry();
+        const {getBalances, hidePage} = renderLive(dao, registry);
+        await waitFor(() => expect(shownAmount()).toBe("5"));
+        expect(registry.addresses()).toEqual([dao.address]);
+        hidePage();
+        expect(registry.addresses()).toEqual([]);
+        await act(async () => feed.onBlock!(block(transfer(OUTSIDER, dao.address), "tx")));
+        expect(getBalances).toHaveBeenCalledTimes(1);
     });
 });
