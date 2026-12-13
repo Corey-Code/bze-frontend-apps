@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { ReactNode } from "react";
 import { render, screen, fireEvent } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { ChakraProvider, defaultSystem } from "@chakra-ui/react";
 import BigNumber from "bignumber.js";
 import type { Asset } from "@bze/bze-ui-kit";
@@ -274,6 +275,65 @@ describe("Swap page Max button", () => {
 
         fireEvent.click(screen.getByRole("button", { name: "Max" }));
         expect(fromInput().value).toBe("9.9955");
+    });
+});
+
+describe("Swap page asset picker keyboard", () => {
+    // BZE and USDC are held (so BZE is "from", USDC "to"); VDL is listed but not held.
+    beforeEach(() => {
+        setupBzeUsdc();
+        mocks.liquidAssets = [...mocks.liquidAssets, makeAsset("VDL", "uvdl")];
+    });
+
+    /** The "from" picker's trigger: it shows the picked ticker. */
+    const fromTrigger = () => screen.getAllByRole("combobox")[0];
+    async function openFromPicker() {
+        const user = userEvent.setup();
+        renderSwap();
+        expect(fromTrigger()).toHaveTextContent("BZE");
+        await user.click(fromTrigger());
+        return { user, search: await screen.findByRole("textbox", { name: "Search assets" }) };
+    }
+
+    it("highlights the first match while typing, and Enter picks it", async () => {
+        const { user, search } = await openFromPicker();
+
+        await user.type(search, "VDL");
+        expect(screen.getByRole("option", { name: /VDL/ })).toHaveAttribute("data-highlighted");
+        await user.keyboard("{Enter}");
+
+        expect(fromTrigger()).toHaveTextContent("VDL");
+    });
+
+    it("moves the highlight with the arrows before Enter", async () => {
+        const { user, search } = await openFromPicker();
+
+        // "token" matches all three, in the list order BZE, USDC, VDL.
+        await user.type(search, "token");
+        expect(screen.getByRole("option", { name: /BZE/ })).toHaveAttribute("data-highlighted");
+        await user.keyboard("{ArrowDown}{ArrowDown}{Enter}");
+
+        expect(fromTrigger()).toHaveTextContent("VDL");
+    });
+
+    it("does nothing on Enter when no row matches", async () => {
+        const { user, search } = await openFromPicker();
+
+        await user.type(search, "zzz");
+        expect(screen.getByText("No assets found")).toBeInTheDocument();
+        await user.keyboard("{Enter}");
+
+        expect(screen.getByRole("textbox", { name: "Search assets" })).toBeInTheDocument();
+        expect(fromTrigger()).toHaveTextContent("BZE");
+    });
+
+    it("types a space into the search instead of picking a row", async () => {
+        const { user, search } = await openFromPicker();
+
+        await user.type(search, "VDL ");
+
+        expect(search).toHaveValue("VDL ");
+        expect(fromTrigger()).toHaveTextContent("BZE");
     });
 });
 

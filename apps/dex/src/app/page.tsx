@@ -19,7 +19,7 @@ import {
   LuArrowRight,
   LuSearch,
 } from 'react-icons/lu';
-import { useState, useMemo, memo, useEffect, useCallback, useId, type ComponentProps, type ReactNode } from 'react';
+import { useState, useMemo, memo, useEffect, useCallback, useId, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react';
 import NextLink from "next/link";
 import {useAssets, useBalances, prettyAmount, uAmountToBigNumberAmount, amountToBigNumberUAmount, toBigNumber, uAmountToAmount, createAmmRouter, useToast, useBZETx, getChainName, useAssetsValue, HighlightText, sanitizeNumberInput, getAddressSwapHistory, SwapHistory, addDebounce, useLiquidityPools, TokenLogo, Tooltip, FeeEstimateRow, useTradingFees, useMaxSpendable, useGasFeeEstimate, useFeeEstimate, useCanAffordTx, useHaltedDenoms, useMarkets, useAssetPrice, getChainNativeAssetDenom, createMarketId, formatUsdAmount, shortNumberFormat, LPTokenLogo, PageContainer, HeroGlow, Eyebrow, GradientText, HgCard, StatCard, StatStrip, Notice, hgVariant, usePausedMessages, PausedActionNotice, dateTimeText, dateText, timeText} from "@bze/bze-ui-kit";
 import {exactOutputOvershoot, parseAmountInput, quoteSwap, swapRates, SwapInput, SwapQuote} from "@/lib/swap-quote";
@@ -54,6 +54,20 @@ type AssetWithBalance = {
   supply: bigint;
 };
 
+/** The rows the asset picker lists for a search: the first 10 without one, else up to 20 matches. */
+const filterAssets = (assets: AssetWithBalance[], searchTerm: string): AssetWithBalance[] => {
+  if (!searchTerm) {
+    // Show only first 10 by default (already sorted)
+    return assets.slice(0, 10);
+  }
+
+  // When searching, filter and show up to 20 results
+  const term = searchTerm.toLowerCase();
+  return assets
+      .filter((a) => a.ticker.toLowerCase().includes(term) || a.name.toLowerCase().includes(term))
+      .slice(0, 20);
+};
+
 // Memoized AssetSelector component to prevent unnecessary re-renders
 const AssetSelector = memo(({
   asset,
@@ -69,22 +83,33 @@ const AssetSelector = memo(({
   // Local search state to avoid parent re-renders
   const [searchTerm, setSearchTerm] = useState('');
   const [isOpen, setIsOpen] = useState(false);
+  // The row Enter picks: the first match while typing; the arrows (handled by the select) move it.
+  const [highlighted, setHighlighted] = useState<string | null>(null);
 
   // Memoize filtered assets to prevent unnecessary recalculations
-  const filteredAssets = useMemo(() => {
-    if (!searchTerm) {
-      // Show only first 10 by default (already sorted)
-      return assetsWithBalanceInfo.slice(0, 10);
+  const filteredAssets = useMemo(
+      () => filterAssets(assetsWithBalanceInfo, searchTerm),
+      [searchTerm, assetsWithBalanceInfo]
+  );
+
+  const onSearchChange = (term: string) => {
+    setSearchTerm(term);
+    setHighlighted(filterAssets(assetsWithBalanceInfo, term)[0]?.denom ?? null);
+  };
+
+  // The search box sits inside the select's list, whose key handler picks the highlighted row on
+  // Enter (and on Space). Space must type a space, and Enter with no row must do nothing (the
+  // select would still close).
+  const onSearchKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === ' ') {
+      e.stopPropagation();
+      return;
     }
-
-    // When searching, filter and show up to 20 results
-    const filtered = assetsWithBalanceInfo.filter((a) =>
-        a.ticker.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        a.name.toLowerCase().includes(searchTerm.toLowerCase())
-    );
-
-    return filtered.slice(0, 20);
-  }, [searchTerm, assetsWithBalanceInfo]);
+    if (e.key === 'Enter' && !filteredAssets.some((a) => a.denom === highlighted)) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  };
 
   // Memoize collection to prevent flickering on search
   const collection = useMemo(() => {
@@ -109,6 +134,8 @@ const AssetSelector = memo(({
           collection={collection}
           value={[asset.denom]}
           open={isOpen}
+          highlightedValue={highlighted}
+          onHighlightChange={(details) => setHighlighted(details.highlightedValue)}
           positioning={{sameWidth: false, placement: 'bottom-start'}}
           onOpenChange={(details) => {
             setIsOpen(details.open);
@@ -182,7 +209,8 @@ const AssetSelector = memo(({
                   aria-label="Search assets"
                   placeholder="Search assets..."
                   value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
+                  onChange={(e) => onSearchChange(e.target.value)}
+                  onKeyDown={onSearchKeyDown}
                   h="40px"
                   pl="34px"
                   borderRadius="10px"
