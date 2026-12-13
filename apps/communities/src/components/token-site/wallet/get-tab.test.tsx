@@ -242,7 +242,8 @@ describe("GetTab", () => {
 
         // Resolved the chain's way: after the input has left and the minimum output has landed.
         expect(useFeeEstimate).toHaveBeenLastCalledWith(TAKER_FEE, {
-            gasFee: GAS_FEE,
+            // The estimator hands the fee over with a BigNumber amount.
+            gasFee: {...GAS_FEE, amount: new BigNumber(GAS_FEE.amount)},
             reserved: [{denom: "ubze", amount: "4999980000"}],
             received: [expect.objectContaining({denom: T})],
         });
