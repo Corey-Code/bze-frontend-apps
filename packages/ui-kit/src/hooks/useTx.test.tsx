@@ -205,7 +205,7 @@ describe('useTx toasts and failure details', () => {
         await act(async () => { await result.current.tx([MSG], { fee: FEE, onFailure, onBroadcast, toasts: false }) })
 
         expect(onBroadcast).not.toHaveBeenCalled()
-        expect(onFailure).toHaveBeenCalledWith('Request rejected', { stage: 'sign', txHash: undefined, rawLog: 'Request rejected' })
+        expect(onFailure).toHaveBeenCalledWith(expect.stringContaining('You declined the request in your wallet'), { stage: 'sign', txHash: undefined, rawLog: 'Request rejected' })
         expect(toastMock.error).not.toHaveBeenCalled()
     })
 
