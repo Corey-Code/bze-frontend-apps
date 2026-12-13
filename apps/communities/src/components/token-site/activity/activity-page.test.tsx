@@ -123,7 +123,7 @@ describe("activityStats", () => {
     });
 
     it("says what is unknown yet", () => {
-        const stats = activityStats(token({holders_count: null, admin: null}), "NOAD", 6, false);
+        const stats = activityStats(token({holders_count: null, admin: null}), "NOAD", 6, false, {denom: NOAD, admin: ""});
 
         expect(stats.find((stat) => stat.id === "holders")?.value).toBe("—");
         expect(stats.find((stat) => stat.id === "created")).toMatchObject({value: "—", note: "not indexed yet"});
@@ -139,13 +139,16 @@ describe("activityStats", () => {
         expect(note({denom: NOAD, admin: "", mintable: false})).toBe("fixed: no admin");
     });
 
-    it("falls back to the admin BZE Scan indexed while the chain's authority is unknown", () => {
-        const note = (scanAdmin: string | null, authority: Parameters<typeof activityStats>[4]) =>
-            activityStats(token({admin: scanAdmin}), "NOAD", 6, false, authority).find((stat) => stat.id === "supply")?.note;
+    it("shows no supply note while the chain's authority is loading", () => {
+        expect(activityStats(token(), "NOAD", 6, false).find((stat) => stat.id === "supply")?.note).toBeUndefined();
+    });
 
-        expect(note(CREATOR, undefined)).toBe("admin can still mint");
-        expect(note(CREATOR, {denom: NOAD, admin: undefined, mintable: undefined})).toBe("admin can still mint");
-        expect(note(null, {denom: NOAD, admin: undefined, mintable: undefined})).toBe("fixed: no admin");
+    it("falls back to the admin BZE Scan indexed when the chain's authority couldn't be read", () => {
+        const note = (scanAdmin: string | null) =>
+            activityStats(token({admin: scanAdmin}), "NOAD", 6, false, {denom: NOAD}).find((stat) => stat.id === "supply")?.note;
+
+        expect(note(CREATOR)).toBe("admin can still mint");
+        expect(note(null)).toBe("fixed: no admin");
     });
 
     it("shows where an IBC token comes from instead of its creation", () => {
@@ -174,6 +177,21 @@ describe("ActivityPage", () => {
         await waitFor(() => expect(screen.getByTestId("activity-stat-supply")).toHaveTextContent("minting off"));
         expect(screen.getByTestId("activity-stat-supply")).not.toHaveTextContent("admin can still mint");
         expect(getFactoryDenomAuthority).toHaveBeenCalledWith(NOAD);
+    });
+
+    it("shows no supply note until the chain answers, then says minting is off", async () => {
+        let answer: (authority: unknown) => void = () => {};
+        getFactoryDenomAuthority.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+        renderWithScan(<ActivityPage/>, client());
+
+        const supply = await screen.findByTestId("activity-stat-supply");
+        expect(supply).toHaveTextContent("1,000,880 NOAD");
+        expect(supply).not.toHaveTextContent("admin can still mint");
+        expect(supply).not.toHaveTextContent("minting off");
+
+        answer({admin: CREATOR, mintable: false, mintableKnown: true});
+        await waitFor(() => expect(screen.getByTestId("activity-stat-supply")).toHaveTextContent("minting off"));
+        expect(screen.getByTestId("activity-stat-supply")).not.toHaveTextContent("admin can still mint");
     });
 
     it("shows the empty state when Scan has no rows", async () => {

@@ -35,11 +35,12 @@ const createdDate = (time: string | null): string | undefined => {
 };
 
 /**
- * The note under a factory token's supply. The chain's authority decides when it was read; until then,
- * or when the node didn't answer, the admin BZE Scan indexed stands in.
+ * The note under a factory token's supply, from the chain's authority. None while it is loading, so
+ * no wrong note flashes. When the node didn't answer, the admin BZE Scan indexed stands in.
  */
-const supplyNote = (token: ScanToken, authority?: DenomAuthority): string => {
-    if (authority?.admin === undefined) return token.admin ? "admin can still mint" : "fixed: no admin";
+const supplyNote = (token: ScanToken, authority?: DenomAuthority): string | undefined => {
+    if (!authority) return undefined;
+    if (authority.admin === undefined) return token.admin ? "admin can still mint" : "fixed: no admin";
     if (authority.admin === "") return "fixed: no admin";
 
     return authority.mintable === false ? "minting off" : "admin can still mint";
