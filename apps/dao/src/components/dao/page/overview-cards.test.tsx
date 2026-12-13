@@ -33,6 +33,7 @@ import {VotersPanel} from "./voters-panels";
 
 const wrap = (ui: ReactNode) => render(<ChakraProvider value={defaultSystem}>{ui}</ChakraProvider>);
 
+// The desktop rows sit in a `display: none` (below md) box in jsdom, so their images are found in the DOM, not by role.
 describe("Treasury", () => {
     it("the USD total on the right of the title, one row per token with its letter badge, amount and value", () => {
         wrap(<TreasuryPanel treasury={{ok: true, value: [{denom: "ubze", amount: "250000000000"}]}} />);
@@ -76,13 +77,13 @@ describe("Treasury", () => {
     it("R9: a token with a logo shows it, on the desktop row and the phone row; the letter badge only stands in without one", () => {
         wrap(<TreasuryPanel treasury={{ok: true, value: [{denom: "uwasp", amount: "1000000"}, {denom: "uhoney", amount: "1000000"}]}} />);
         const [wasp, honey] = screen.getAllByTestId("treasury-row");
-        expect(within(wasp).getByRole("img")).toHaveAttribute("src", "https://logos.example/wasp.svg");
+        expect(wasp.querySelector("img")).toHaveAttribute("src", "https://logos.example/wasp.svg");
         expect(within(wasp).queryByTestId("treasury-badge")).toBeNull();
-        expect(within(honey).queryByRole("img")).toBeNull();
+        expect(honey.querySelector("img")).toBeNull();
         expect(within(honey).getByTestId("treasury-badge")).toHaveTextContent("H");
 
         const [phoneWasp, phoneHoney] = screen.getAllByTestId("treasury-phone-row");
-        expect(within(phoneWasp).getByRole("img")).toHaveAttribute("src", "https://logos.example/wasp.svg");
+        expect(phoneWasp.querySelector("img")).toHaveAttribute("src", "https://logos.example/wasp.svg");
         expect(within(phoneWasp).getByText("WASP")).toBeInTheDocument();
         expect(within(phoneHoney).getByTestId("treasury-phone-badge")).toHaveTextContent("H");
     });
@@ -90,7 +91,7 @@ describe("Treasury", () => {
     it("R9: a known token whose logo is ui-kit's placeholder shows its letter badge, not the generic image", () => {
         wrap(<TreasuryPanel treasury={{ok: true, value: [{denom: "uplain", amount: "1000000"}]}} />);
         const row = screen.getByTestId("treasury-row");
-        expect(within(row).queryByRole("img")).toBeNull();
+        expect(row.querySelector("img")).toBeNull();
         expect(within(row).getByTestId("treasury-badge")).toHaveTextContent("P");
         expect(within(screen.getByTestId("treasury-phone-row")).getByTestId("treasury-phone-badge")).toHaveTextContent("P");
     });
