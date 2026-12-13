@@ -115,7 +115,10 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => {
         // The home page's market list and BZE price; empty here, the swap card is under test.
         useMarkets: () => ({ markets: mocks.markets, getMarketData: () => undefined, isLoading: mocks.marketsLoading }),
         useAssetPrice: () => ({ price: new BigNumber(mocks.bzePrice), hasPrice: mocks.bzePrice > 0, isLoading: false }),
-        FeeEstimateRow: () => null,
+        // Stands for the row and its fee-details dialog: shows the label and the estimate it was given.
+        FeeEstimateRow: ({ label, estimate }: { label: string; estimate?: { resolvedFee?: { denom: string; amount: string } } }) => (
+            <div><span>{label}</span><span>{estimate?.resolvedFee ? `${estimate.resolvedFee.amount} ${estimate.resolvedFee.denom}` : "no estimate"}</span></div>
+        ),
     };
 });
 
@@ -238,7 +241,8 @@ describe("Swap page fee summary", () => {
 
         // 0.3 % of the 1000 BZE sold, in BZE; one pool, so no pool count.
         expect(row("Swap Fee").textContent).toMatch(/≈ 2\.99\d* BZE$|≈ 3 BZE$/);
-        expect(row("DEX fee")).toHaveTextContent("≈ 0.25 USDC");
+        // The row (with its details dialog) is handed the page's own estimate, the one the summary line is built from.
+        expect(row("Taker Fee")).toHaveTextContent("250000 uusdc");
         expect(row("Network fee")).toHaveTextContent("≈ 0.02 BZE");
     });
 

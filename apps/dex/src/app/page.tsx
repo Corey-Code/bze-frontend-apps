@@ -21,7 +21,7 @@ import {
 } from 'react-icons/lu';
 import { useState, useMemo, memo, useEffect, useCallback, useId, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react';
 import NextLink from "next/link";
-import {useAssets, useBalances, prettyAmount, uAmountToBigNumberAmount, amountToBigNumberUAmount, toBigNumber, createAmmRouter, useToast, useBZETx, getChainName, useAssetsValue, HighlightText, sanitizeNumberInput, getAddressSwapHistory, SwapHistory, addDebounce, useLiquidityPools, TokenLogo, Tooltip, SwapFeeSummary, buildSwapFeeLines, useTradingFees, useMaxSpendable, useGasFeeEstimate, useFeeEstimate, useCanAffordTx, useHaltedDenoms, useMarkets, useAssetPrice, getChainNativeAssetDenom, createMarketId, formatUsdAmount, shortNumberFormat, LPTokenLogo, PageContainer, HeroGlow, Eyebrow, GradientText, HgCard, StatCard, StatStrip, Notice, hgVariant, usePausedMessages, PausedActionNotice, dateTimeText, dateText, timeText} from "@bze/bze-ui-kit";
+import {useAssets, useBalances, prettyAmount, uAmountToBigNumberAmount, amountToBigNumberUAmount, toBigNumber, createAmmRouter, useToast, useBZETx, getChainName, useAssetsValue, HighlightText, sanitizeNumberInput, getAddressSwapHistory, SwapHistory, addDebounce, useLiquidityPools, TokenLogo, Tooltip, FeeEstimateRow, SwapFeeSummary, buildSwapFeeLines, useTradingFees, useMaxSpendable, useGasFeeEstimate, useFeeEstimate, useCanAffordTx, useHaltedDenoms, useMarkets, useAssetPrice, getChainNativeAssetDenom, createMarketId, formatUsdAmount, shortNumberFormat, LPTokenLogo, PageContainer, HeroGlow, Eyebrow, GradientText, HgCard, StatCard, StatStrip, Notice, hgVariant, usePausedMessages, PausedActionNotice, dateTimeText, dateText, timeText} from "@bze/bze-ui-kit";
 import {exactOutputOvershoot, parseAmountInput, quoteSwap, swapRates, SwapInput, SwapQuote} from "@/lib/swap-quote";
 import {SLIPPAGE_PRESETS, isSlippagePreset, minimumSwapOutput, parseCustomSlippage} from "@/lib/slippage";
 import {AMM_SLIPPAGE_KEY, createLocalSlippageStore} from "@/lib/slippage-store";
@@ -413,7 +413,7 @@ export default function SwapPage() {
   const {toast} = useToast()
   const {tx, progressTrack} = useBZETx()
   const {isPaused} = usePausedMessages(['/bze.tradebin.MsgMultiSwap'])
-  const {fees: tradingFees} = useTradingFees()
+  const {fees: tradingFees, isLoading: tradingFeesLoading} = useTradingFees()
   const {address} = useChain(getChainName())
   const {denomUsdValue, compareValues} = useAssetsValue()
 
@@ -1299,7 +1299,20 @@ export default function SwapPage() {
                         </SummaryRow>
                         <SwapFeeSummary
                           lines={swapFeeLines}
-                          renderRow={({feeKey, label, children}) => <SummaryRow key={feeKey} label={label}>{children}</SummaryRow>}
+                          renderRow={({feeKey, label, children}) => feeKey === 'taker'
+                            ? (
+                              // Same estimate as the summary line and the affordability check, with the fee-details dialog.
+                              <FeeEstimateRow
+                                size="sm"
+                                label="Taker Fee"
+                                fee={tradingFees.takerFee}
+                                isLoading={tradingFeesLoading}
+                                description="Fee paid to the network for executing the swap."
+                                txKind={swapSpec}
+                                estimate={takerFeeEstimate}
+                              />
+                            )
+                            : <SummaryRow key={feeKey} label={label}>{children}</SummaryRow>}
                         />
                         <SummaryRow label="Rate">
                           <Flex direction="column" align="flex-end" gap="2px">
