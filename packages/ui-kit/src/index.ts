@@ -336,6 +336,8 @@ export {getDaoStakeSources, getTxEvents, getTxLanding} from './query/dao_sources
 export type {TxLanding} from './query/dao_sources';
 export {useCreateDao} from './hooks/useCreateDao';
 export type {CreateDaoTx, CreateDaoStatus, UseCreateDaoDeps} from './hooks/useCreateDao';
+export {WizardStep, WizardBackButton, WizardChoiceCard, DaoVotersChoice} from './components/wizard-steps';
+export type {WizardStepProps, WizardStepState, WizardStepAction, DaoVoterKind} from './components/wizard-steps';
 export {CreateDaoFlow, defaultCreateDaoServices} from './components/dao/create-dao-flow';
 export type {CreateDaoFlowProps, CreateDaoServices, CreateDaoPanel, SubDaoMode, SubDaoAdded} from './components/dao/create-dao-flow';
 export {DaoNameField, governedByText} from './components/dao/dao-name-field';

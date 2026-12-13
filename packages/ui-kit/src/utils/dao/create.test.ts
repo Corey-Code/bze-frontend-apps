@@ -411,6 +411,13 @@ describe('preset and locked', () => {
         expect(restoreDraft(saved, base)).toMatchObject({type: 'DAO_TYPE_STATIC_LIST'})
         expect(restoreDraft(undefined, base)).toBe(base)
     })
+
+    it('a saved draft with no admin choice keeps the base default for it', () => {
+        const base = initialDraft({creator: CREATOR})
+        const saved: Partial<typeof base> = {...base, name: 'Mine'}
+        delete saved.adminChoice
+        expect(restoreDraft(saved as typeof base, base)).toMatchObject({name: 'Mine', adminChoice: base.adminChoice})
+    })
 })
 
 describe('the Token community deposit', () => {
