@@ -51,6 +51,7 @@ const usePoolFigures = (pool: LiquidityPoolSDKType, poolData?: LiquidityPoolData
     return {
         baseAsset,
         quoteAsset,
+        lpTicker: lpAsset?.ticker,
         isHalted: !!baseAsset?.halted || !!quoteAsset?.halted,
         userPoolData,
         volume24h: toBigNumber(poolData?.usdVolume || 0),
@@ -59,9 +60,11 @@ const usePoolFigures = (pool: LiquidityPoolSDKType, poolData?: LiquidityPoolData
     }
 }
 
-const PoolName = ({baseTicker, quoteTicker, baseLogo, quoteLogo, isHalted}: {
+const PoolName = ({baseTicker, quoteTicker, lpTicker, baseLogo, quoteLogo, isHalted}: {
     baseTicker?: string;
     quoteTicker?: string;
+    /** The LP asset's own ticker from the assets map ("BZE/USDC LP"); absent: built from the pair. */
+    lpTicker?: string;
     baseLogo?: string;
     quoteLogo?: string;
     isHalted: boolean;
@@ -73,7 +76,7 @@ const PoolName = ({baseTicker, quoteTicker, baseLogo, quoteLogo, isHalted}: {
                 <chakra.strong fontSize="15px" fontWeight="700">{baseTicker}/{quoteTicker}</chakra.strong>
                 {isHalted && <HaltedBadge/>}
             </Flex>
-            <chakra.span fontSize="12px" color="hg.text.faint">{baseTicker}-{quoteTicker} LP</chakra.span>
+            <chakra.span fontSize="12px" color="hg.text.faint">{lpTicker || `${baseTicker}/${quoteTicker} LP`}</chakra.span>
         </Flex>
     </Flex>
 )
@@ -87,7 +90,7 @@ const MyLiquidity = ({children}: { children: ReactNode }) => (
 
 const DesktopLiquidityPoolCard = ({ pool, isUserPool = false, poolData }: LiquidityPoolCardProps) => {
     const {toLpPage} = useNavigation()
-    const {baseAsset, quoteAsset, isHalted, userPoolData, volume24h, totalLiquidity, apr} = usePoolFigures(pool, poolData)
+    const {baseAsset, quoteAsset, lpTicker, isHalted, userPoolData, volume24h, totalLiquidity, apr} = usePoolFigures(pool, poolData)
 
     return (
         <chakra.tr
@@ -103,6 +106,7 @@ const DesktopLiquidityPoolCard = ({ pool, isUserPool = false, poolData }: Liquid
                 <PoolName
                     baseTicker={baseAsset?.ticker}
                     quoteTicker={quoteAsset?.ticker}
+                    lpTicker={lpTicker}
                     baseLogo={baseAsset?.logo}
                     quoteLogo={quoteAsset?.logo}
                     isHalted={isHalted}
@@ -200,7 +204,7 @@ const SortButton = ({active, order, onClick, children}: { active: boolean; order
 
 const MobileLiquidityPoolCard = ({ pool, isUserPool = false, poolData }: LiquidityPoolCardProps) => {
     const {toLpPage} = useNavigation()
-    const {baseAsset, quoteAsset, isHalted, userPoolData, volume24h, totalLiquidity, apr} = usePoolFigures(pool, poolData)
+    const {baseAsset, quoteAsset, lpTicker, isHalted, userPoolData, volume24h, totalLiquidity, apr} = usePoolFigures(pool, poolData)
 
     const content = (
         <Flex direction="column" gap="12px">
@@ -208,6 +212,7 @@ const MobileLiquidityPoolCard = ({ pool, isUserPool = false, poolData }: Liquidi
                 <PoolName
                     baseTicker={baseAsset?.ticker}
                     quoteTicker={quoteAsset?.ticker}
+                    lpTicker={lpTicker}
                     baseLogo={baseAsset?.logo}
                     quoteLogo={quoteAsset?.logo}
                     isHalted={isHalted}

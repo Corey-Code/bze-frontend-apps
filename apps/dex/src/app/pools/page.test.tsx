@@ -10,10 +10,12 @@ import type { LiquidityPoolSDKType } from "@bze/bzejs/bze/tradebin/store";
 // the app's navigation hook. We mock those to feed state directly — no wallet or
 // chain providers — and keep the rest of ui-kit (formatters, logos, HighlightText)
 // real. vi.hoisted guarantees the mock fns exist before the factories run.
-const { useLiquidityPoolsMock, useAssetsMock, useBalancesMock } = vi.hoisted(() => ({
+const { useLiquidityPoolsMock, useAssetsMock, useBalancesMock, assetStub } = vi.hoisted(() => ({
     useLiquidityPoolsMock: vi.fn(),
     useAssetsMock: vi.fn(),
     useBalancesMock: vi.fn(),
+    // Tickers useAsset hands out instead of the denom, and denoms it knows nothing about.
+    assetStub: { tickers: {} as Record<string, string>, missing: new Set<string>() },
 }));
 
 vi.mock("@bze/bze-ui-kit", async (importActual) => {
@@ -25,9 +27,9 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => {
         useBalances: () => useBalancesMock(),
         // Cards resolve each side's asset; a benign stub keeps them rendering.
         useAsset: (denom: string) => ({
-            asset: {
+            asset: assetStub.missing.has(denom) ? undefined : {
                 denom,
-                ticker: denom,
+                ticker: assetStub.tickers[denom] ?? denom,
                 name: denom,
                 logo: "",
                 decimals: 6,
@@ -67,6 +69,8 @@ beforeEach(() => {
     useLiquidityPoolsMock.mockReset();
     useAssetsMock.mockReset();
     useBalancesMock.mockReset();
+    assetStub.tickers = {};
+    assetStub.missing = new Set();
 
     // Stable across tests: ticker lookups and "no LP balance" for every pool.
     useAssetsMock.mockReturnValue({ denomTicker: (denom: string) => TICKERS[denom] ?? denom });
@@ -145,5 +149,26 @@ describe("Liquidity pools page", () => {
         for (const cell of cells) {
             expect(rulesFor(cell)).not.toMatch(/border-width/);
         }
+    });
+
+    it("names each pool's LP token by the LP asset's own ticker", () => {
+        useLiquidityPoolsMock.mockReturnValue({ pools: POOLS, poolsData: new Map() });
+        assetStub.tickers = { "ulp/1": "BZE/USDC LP", "ulp/2": "ATOM/BZE LP" };
+        renderPools();
+
+        // Rendered once for desktop and once for mobile.
+        expect(screen.getAllByText("BZE/USDC LP")).toHaveLength(2);
+        expect(screen.getAllByText("ATOM/BZE LP")).toHaveLength(2);
+        expect(screen.queryByText(/-.* LP$/)).not.toBeInTheDocument();
+    });
+
+    it("falls back to base/quote LP when the LP asset is not in the assets map", () => {
+        useLiquidityPoolsMock.mockReturnValue({ pools: POOLS, poolsData: new Map() });
+        assetStub.missing = new Set(["ulp/1", "ulp/2"]);
+        renderPools();
+
+        expect(screen.getAllByText("ubze/uusdc LP")).toHaveLength(2);
+        expect(screen.getAllByText("uatom/ubze LP")).toHaveLength(2);
+        expect(screen.queryByText("ubze-uusdc LP")).not.toBeInTheDocument();
     });
 });
