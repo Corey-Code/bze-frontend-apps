@@ -36,7 +36,7 @@ type Use = { path: string; namespace: string; method: string }
 const composerUses = (sources: Source[]): Use[] => {
     const uses: Use[] = []
     for (const { path, text } of sources) {
-        for (const m of text.matchAll(/\{([^}]+)\}\s*=\s*([\w.]+)\.MessageComposer\.withTypeUrl\b/g)) {
+        for (const m of text.matchAll(/\{([\w\s,:]+)\}\s*=\s*([\w.]+)\.MessageComposer\.withTypeUrl\b/g)) {
             for (const part of m[1].split(',')) {
                 const method = part.split(':')[0].trim()
                 if (method) uses.push({ path, namespace: m[2], method })
