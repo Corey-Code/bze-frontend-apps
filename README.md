@@ -265,7 +265,9 @@ Guidelines for writing app tests:
 `NEXT_PUBLIC_*` env vars are inlined at **build time**, so testnet and mainnet are
 **different builds**. On every push CI (`.github/workflows/docker-publish.yml`) builds
 the apps that changed, publishes self-contained Node images (Next.js standalone) to GHCR
-and then deploys them:
+and then deploys them. It first runs the PR checks on that commit (`ci.yml` and every
+`e2e-*.yml` suite, called as reusable workflows); a red check means no image and no
+deploy, on a push and on a manual run alike:
 
 | push to | flavor | build env (in the private deploy repo) | image tag | deployed to |
 |---|---|---|---|---|

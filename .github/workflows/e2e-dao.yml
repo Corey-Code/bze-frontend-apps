@@ -13,10 +13,16 @@ on:
       - "pnpm-lock.yaml"
       - "pnpm-workspace.yaml"
       - ".github/workflows/e2e-dao.yml"
+  # docker-publish.yml calls it on every push and manual run (no path filter
+  # there) and builds and deploys nothing unless it passes.
+  workflow_call:
 
+# A newer push to a pull request cancels its run in progress; runs called by
+# docker-publish always finish. The group is spelled out: when called,
+# github.workflow would name the caller.
 concurrency:
   group: e2e-dao-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -61,7 +67,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-report
+          name: playwright-report-dao
           path: |
             apps/dao/playwright-report/
             apps/dao/test-results/

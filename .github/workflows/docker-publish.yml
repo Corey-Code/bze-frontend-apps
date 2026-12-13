@@ -26,6 +26,12 @@ name: docker-publish
 # for this commit; that is fine, a rollback picks a tag from the target's own
 # release history.
 #
+# Never on red CI: the images are built (and deployed) only after the PR
+# checks pass on this very commit. The jobs below call ci.yml (build, test,
+# lint) and every e2e suite as reusable workflows; build-push needs all of
+# them, on a push and on a manual run alike. Those workflows keep their own
+# pull_request trigger and check names.
+#
 # After a successful push each job dispatches the deploy repo's `deploy`
 # workflow for its target and waits for it: a failed release on the server =
 # red job here. A manual run builds the apps picked in its `apps` input
@@ -69,6 +75,27 @@ env:
   TESTNET_ONLY_APPS: '[]'
 
 jobs:
+  # The checks: the same workflows that gate a PR, run on this commit.
+  ci:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+
+  e2e-communities:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/e2e-communities.yml
+
+  e2e-factory:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/e2e-factory.yml
+
+  e2e-dao:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/e2e-dao.yml
+
   changes:
     runs-on: ubuntu-latest
     permissions:
@@ -112,7 +139,7 @@ jobs:
         run: .github/scripts/changed-apps.sh
 
   build-push:
-    needs: changes
+    needs: [changes, ci, e2e-communities, e2e-factory, e2e-dao]
     if: needs.changes.outputs.matrix != '[]'
     runs-on: ubuntu-latest
     strategy:

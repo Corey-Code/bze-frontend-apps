@@ -235,7 +235,9 @@ describe("HoldersPool", () => {
         renderPool(onPoolKnown);
 
         expect(await screen.findByTestId("holders-pool")).toHaveAttribute("data-featured");
-        expect(onPoolKnown).toHaveBeenCalledWith(true);
+        // onPoolKnown fires from an effect after the card commits: wait for it
+        // rather than asserting in the same tick (flaky on a loaded CI runner).
+        await waitFor(() => expect(onPoolKnown).toHaveBeenCalledWith(true));
     });
 
     it("tells the page T has no pool, so another card can be featured", () => {
