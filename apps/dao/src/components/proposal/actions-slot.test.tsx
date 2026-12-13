@@ -348,6 +348,6 @@ describe("the proposal's actions", () => {
         expect(screen.queryByTestId("settle-button")).not.toBeInTheDocument();
         expect(screen.getByTestId("not-voted")).toHaveTextContent("You did not vote on this proposal.");
         renderActions(voting);
-        expect(screen.getByTestId("ledger-note")).toHaveTextContent("Ledger");
+        expect(screen.getByTestId("ledger-note").textContent).toBe("DAO transactions are signed in direct mode, which a Ledger can't approve yet. Use a software wallet.");
     });
 });
