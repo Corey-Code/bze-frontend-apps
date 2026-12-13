@@ -4,7 +4,7 @@ import {useEffect, useRef, useState, type ReactNode} from 'react';
 import {chakra, Field, Flex, Input, NativeSelect, Textarea} from '@chakra-ui/react';
 import {LuPlus, LuX} from 'react-icons/lu';
 import {
-    canonicalAddress, DAO_MAX_NAME_BYTES, InfoTip, isRulesEdited, Notice, presetRules, parseMemberTokens, utf8Length, DaoRulesForm, DaoSourcePicker, daoRulesPresets, daoSourceRows, rulesFromConfig,
+    canonicalAddress, DAO_MAX_NAME_BYTES, InfoTip, isRulesEdited, Notice, presetRules, parseMemberTokens, textCount, DaoRulesForm, DaoSourcePicker, daoRulesPresets, daoSourceRows, rulesFromConfig,
     summarizeDaoElectorate, toggleDaoSource,
     type CoinPin, type DaoRulesDraft, type DaoRulesPreset, type DaoStakeSource,
 } from '@bze/bze-ui-kit';
@@ -12,7 +12,7 @@ import {electorateOf, electorateToFields} from '@/lib/actions/electorate';
 import {CURRENT_RULES, rulesFromFields, rulesToFields} from '@/lib/actions/rules';
 import {emptyMemberRow, memberLists, memberRowErrors, memberRowsFrom, memberRowsToFields, rowsMatchFields, type MemberRow, type MemberRowKind} from '@/lib/actions/members';
 import {innerFromField, SUB_ADMIN_MODES, subContext, type SubAdminMode} from '@/lib/actions/sub-dao';
-import {acceptLine, bytesLine} from '@/lib/propose/composer-text';
+import {acceptLine} from '@/lib/propose/composer-text';
 import {NomineeField} from './nominee-field';
 import type {ActionContext, ActionDraft, ActionFields} from '@/lib/actions/types';
 
@@ -60,7 +60,7 @@ const label = {fontSize: '14px', fontWeight: '600'} as const;
 const daoLabel = (d: {id: string; name: string}): string => d.name;
 
 export const MetadataForm = ({fields, onChange, error}: ActionFormProps) => {
-    const name = bytesLine(utf8Length(fields.name ?? ''), DAO_MAX_NAME_BYTES);
+    const name = textCount(fields.name ?? '', DAO_MAX_NAME_BYTES);
     return (
         <Flex direction="column" gap="16px">
             <Field.Root invalid={name.over}>

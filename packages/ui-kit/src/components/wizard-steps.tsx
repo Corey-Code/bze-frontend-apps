@@ -212,15 +212,18 @@ export const WizardBackButton = ({onClick, children = 'Back'}: {onClick: () => v
 
 /**
  * One option of a wizard step's radio group, as a card with a title and a line of text. Put the cards inside an
- * element with `role="radiogroup"` and an `aria-label`.
+ * element with `role="radiogroup"` and an `aria-label`. `badge` sits right of the title ("Most DAOs"); a `disabled`
+ * card can't be picked, and its `note` (a warning line under the text) says why.
  */
-export const WizardChoiceCard = ({selected, title, text, onSelect, testId}: {
-    selected: boolean; title: string; text: string; onSelect: () => void; testId?: string;
+export const WizardChoiceCard = ({selected, title, text, onSelect, testId, badge, disabled, note}: {
+    selected: boolean; title: string; text: ReactNode; onSelect: () => void; testId?: string;
+    badge?: string; disabled?: boolean; note?: ReactNode;
 }) => (
     <chakra.button
         type="button"
         role="radio"
         aria-checked={selected}
+        disabled={disabled}
         onClick={onSelect}
         data-testid={testId}
         data-checked={selected ? '' : undefined}
@@ -234,7 +237,8 @@ export const WizardChoiceCard = ({selected, title, text, onSelect, testId}: {
         borderWidth="1px"
         borderColor={selected ? 'app.solid/60' : 'hg.hairline'}
         bg={selected ? 'app.subtle' : 'hg.inset'}
-        cursor="pointer"
+        cursor={disabled ? 'not-allowed' : 'pointer'}
+        opacity={disabled ? 0.6 : 1}
         focusVisibleRing="outside"
     >
         <chakra.span
@@ -251,9 +255,13 @@ export const WizardChoiceCard = ({selected, title, text, onSelect, testId}: {
         >
             {selected && <chakra.span boxSize="8px" borderRadius="full" bg="app.solid"/>}
         </chakra.span>
-        <VStack as="span" align="start" gap="2px" minW={0}>
-            <chakra.span fontSize="15px" fontWeight="700">{title}</chakra.span>
+        <VStack as="span" align="stretch" gap="2px" minW={0} flex="1">
+            <Flex as="span" justify="space-between" gap="12px" wrap="wrap">
+                <chakra.span fontSize="15px" fontWeight="700">{title}</chakra.span>
+                {badge && <chakra.span fontSize="13px" color="fg.muted">{badge}</chakra.span>}
+            </Flex>
             <chakra.span fontSize="14px" lineHeight="1.5" color="fg.muted">{text}</chakra.span>
+            {note && <chakra.span fontSize="12px" lineHeight="1.5" color="hg.warning">{note}</chakra.span>}
         </VStack>
     </chakra.button>
 );

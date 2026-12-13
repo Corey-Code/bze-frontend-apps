@@ -2,7 +2,7 @@
 import {afterEach, describe, expect, it, vi} from 'vitest'
 import {cleanup, fireEvent, render, screen} from '@testing-library/react'
 import {ChakraProvider, defaultSystem} from '@chakra-ui/react'
-import {DaoVotersChoice, WizardStep} from './wizard-steps'
+import {DaoVotersChoice, WizardChoiceCard, WizardStep} from './wizard-steps'
 
 afterEach(cleanup)
 
@@ -53,5 +53,24 @@ describe('DaoVotersChoice', () => {
         wrap(<DaoVotersChoice value="stakers" onChange={vi.fn()}/>)
         expect(screen.getByTestId('type-stake').getAttribute('aria-checked')).toBe('true')
         expect(screen.getByTestId('type-static').getAttribute('aria-checked')).toBe('false')
+    })
+})
+
+describe('WizardChoiceCard', () => {
+    it('shows a badge next to the title and picks on click', () => {
+        const onSelect = vi.fn()
+        wrap(<WizardChoiceCard testId="c" selected={false} title="Nobody" badge="Most DAOs" text="Every change goes through a vote." onSelect={onSelect}/>)
+        expect(screen.getByTestId('c').textContent).toBe('NobodyMost DAOsEvery change goes through a vote.')
+        fireEvent.click(screen.getByTestId('c'))
+        expect(onSelect).toHaveBeenCalledTimes(1)
+    })
+
+    it('a disabled card cannot be picked and says why in its note', () => {
+        const onSelect = vi.fn()
+        wrap(<WizardChoiceCard testId="c" selected={false} disabled note="Needs a member." title="Nobody" text="A vote." onSelect={onSelect}/>)
+        expect((screen.getByTestId('c') as HTMLButtonElement).disabled).toBe(true)
+        expect(screen.getByTestId('c').textContent).toContain('Needs a member.')
+        fireEvent.click(screen.getByTestId('c'))
+        expect(onSelect).not.toHaveBeenCalled()
     })
 })

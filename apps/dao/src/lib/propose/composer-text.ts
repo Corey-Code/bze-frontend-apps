@@ -5,16 +5,6 @@ import {shortAddress} from '../format';
 const n = (value: number): string => value.toLocaleString('en-US');
 
 /**
- * The counter under a text field: "34 / 140 characters", or "Too long: 152 / 140 characters". The count is the
- * UTF-8 byte length (the chain's limit), shown as characters: an accent or an emoji counts 2–4.
- */
-export function bytesLine(used: number, max: number): {text: string; over: boolean} {
-    return used > max
-        ? {text: `Too long: ${n(used)} / ${n(max)} characters`, over: true}
-        : {text: `${n(used)} / ${n(max)} characters`, over: false};
-}
-
-/**
  * The size line under the actions, only when it has something to say: nothing while the packed messages are
  * under 80 % of `max_proposal_bytes`, a warning from there, and the danger line once the bytes or the action
  * count (`max_msgs_per_proposal`) are over the limit.
