@@ -1,0 +1,16 @@
+{
+  "source": "hand-written: no stake exits (the testnet explorer did not have the type filter yet)",
+  "recorded": "2026-12-13",
+  "method": "GET",
+  "path": "/api/scan/txs",
+  "query": {
+    "type": "/bze.rewards.MsgExitDenomReward",
+    "status": "success",
+    "limit": "100"
+  },
+  "status": 200,
+  "body": {
+    "items": [],
+    "next_cursor": null
+  }
+}

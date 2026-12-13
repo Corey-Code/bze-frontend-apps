@@ -202,6 +202,20 @@ export interface ScanTx {
     ibc_transfers: ScanIbcTransfer[] | null;
 }
 
+/** A transaction of the `/txs` list, newest first; `first_message` is its message 0 (null when undecoded). */
+export interface ScanTxSummary {
+    height: number;
+    tx_index: number;
+    hash: string;
+    time: string;
+    success: boolean;
+    msg_count: number;
+    msg_types: string[];
+    fee: ScanCoin[];
+    signer: string | null;
+    first_message: {type_url: string; module: string | null; body: Record<string, unknown> | null} | null;
+}
+
 /** A module account the labels seed names (`/modules`). */
 export interface ScanModule {
     address: string;

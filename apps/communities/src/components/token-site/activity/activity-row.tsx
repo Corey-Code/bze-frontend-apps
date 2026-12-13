@@ -100,9 +100,12 @@ export function ActivityRow({row, token, first, signed, hideActor}: ActivityRowP
             </Flex>
 
             <Flex gridArea="amt" direction="column" gap="4px" textAlign={{base: "left", md: "right"}} fontVariantNumeric="tabular-nums">
-                <chakra.span fontSize="17px" fontWeight={700} whiteSpace="nowrap">
-                    {`${signed ? signOf(row.direction) : ""}${formatUnits(row.amount, token.exponent)} ${token.symbol}`}
-                </chakra.span>
+                {/* No amount: a reward program unstake (the chain doesn't say how much). */}
+                {row.amount !== null && (
+                    <chakra.span fontSize="17px" fontWeight={700} whiteSpace="nowrap">
+                        {`${signed ? signOf(row.direction) : ""}${formatUnits(row.amount, token.exponent)} ${token.symbol}`}
+                    </chakra.span>
+                )}
                 {/* An empty fee: someone else paid it (a holder's row it didn't sign). */}
                 {row.fee ? (
                     row.fee.length > 0 && <chakra.span fontSize="13px" color={ts.muted} whiteSpace="nowrap">Fee {formatCoins(row.fee)}</chakra.span>

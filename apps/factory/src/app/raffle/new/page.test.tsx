@@ -134,7 +134,7 @@ async function fillPot(amount = "1000") {
 async function fillPlay() {
     const q = within(step("How it plays"));
     await userEvent.click(q.getByRole("button", { name: "14 days" }));
-    await userEvent.type(q.getByLabelText(/Ticket price/), "10");
+    await userEvent.type(q.getByLabelText(/Contribution per entry/), "10");
     await userEvent.click(q.getByRole("button", { name: "1 in 100" }));
     await userEvent.click(q.getByRole("button", { name: "25%" }));
 }
@@ -224,10 +224,13 @@ describe("/raffle/new", { timeout: 20_000 }, () => {
             expect(q.getByText("Min 5 · Max 1000000")).toBeInTheDocument();
             expect(q.getByText("Min 1 · Max 100%")).toBeInTheDocument();
             expect(q.getByTestId("raffle-end")).toHaveTextContent("End date");
+            // The price for one entry, in the contribution wording every app uses.
+            expect(q.getByLabelText(/^Contribution per entry \(TOK\)/)).toBeInTheDocument();
+            expect(step("How it plays")).not.toHaveTextContent(/ticket/i);
             expect(q.queryByText("Each ticket wins with a chance of 1 %.")).not.toBeInTheDocument();
             expect(q.queryByTestId("raffle-sentence")).not.toBeInTheDocument();
             await userEvent.click(button(step("How it plays"), "Continue"));
-            expect(step("How it plays")).toHaveTextContent("14 days · 10 TOK a ticket · 1 in 100 · winner gets 25%");
+            expect(step("How it plays")).toHaveTextContent("14 days · 10 TOK per entry · 1 in 100 · winner gets 25%");
             expect(step("Review")).toHaveAttribute("data-state", "active");
         });
 
@@ -251,16 +254,16 @@ describe("/raffle/new", { timeout: 20_000 }, () => {
             expect(button(step("How it plays"), "Continue")).toBeDisabled();
         });
 
-        it("a ticket price below one base unit", async () => {
+        it("a contribution per entry below one base unit", async () => {
             renderPage();
             await pickToken();
             await fillPot();
             await fillPlay();
             const q = within(step("How it plays"));
-            await userEvent.clear(q.getByLabelText(/Ticket price/));
-            await userEvent.type(q.getByLabelText(/Ticket price/), "0.0000001");
+            await userEvent.clear(q.getByLabelText(/Contribution per entry/));
+            await userEvent.type(q.getByLabelText(/Contribution per entry/), "0.0000001");
             await userEvent.tab();
-            expect(step("How it plays")).toHaveTextContent("The smallest ticket price is 0.000001 TOK.");
+            expect(step("How it plays")).toHaveTextContent("The smallest contribution per entry is 0.000001 TOK.");
             expect(button(step("How it plays"), "Continue")).toBeDisabled();
         });
     });

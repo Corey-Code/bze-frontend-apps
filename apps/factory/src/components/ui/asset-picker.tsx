@@ -24,6 +24,7 @@ import {
     useBalances,
 } from '@bze/bze-ui-kit'
 import { useChain } from '@interchain-kit/react'
+import { TokenDisc } from '@/components/ui/token-disc'
 
 /** The asset type ("Factory", "IBC", "LP") as a neutral pill. */
 const TypeBadge = ({ type }: { type: string }) => (
@@ -182,6 +183,7 @@ export function AssetPicker({
                                         src={selectedAsset.logo}
                                         symbol={selectedAsset.ticker}
                                         size="8"
+                                        customFallback={<TokenDisc ticker={selectedAsset.ticker} size={32} />}
                                         circular={true}
                                     />
                                     <VStack align="start" gap="2px" minW="0">
@@ -245,6 +247,7 @@ export function AssetPicker({
                                                 src={assetOption.logo}
                                                 symbol={assetOption.ticker}
                                                 size="8"
+                                                customFallback={<TokenDisc ticker={assetOption.ticker} size={32} />}
                                                 circular={true}
                                             />
                                             <VStack align="start" gap="0" flex="1">

@@ -3,6 +3,7 @@ export {ScanClientProvider, useScanClient} from "./scan-client";
 export {
     scanKeys,
     scanRetry,
+    stakingProgramsKey,
     useModuleNames,
     useScanAccount,
     useScanAccountActivity,

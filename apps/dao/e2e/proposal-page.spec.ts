@@ -173,7 +173,7 @@ test.describe("a stake proposal in voting", () => {
         await expect(page.locator('[data-testid="timeline-item"]')).toHaveCount(4);
         await expect(page.locator('[data-kind="early"]')).toContainText("Earliest early settle");
         // voting end + the module's 14-day execution window
-        await expect(page.locator('[data-kind="retry-until"]')).toContainText("If the actions fail, anyone can retry until then");
+        await expect(page.locator('[data-kind="retry-until"]')).toContainText("If the actions fail, anyone can retry");
     });
 
     test("the votes show the effective weight, the count line, and the option filter with its counts narrows them", async ({page}) => {
@@ -335,12 +335,14 @@ test.describe("a proposal that accepts another DAO's nomination (F7)", () => {
 test("a proposal neither the chain nor Scan knows is not found", async ({page}) => {
     await page.goto("/proposal/99");
 
-    await expect(page.getByText("Proposal not found")).toBeVisible();
+    await expect(page.getByTestId("not-found-card")).toContainText("Proposal not found");
+    await expect(page.getByTestId("not-found-card")).toContainText("We couldn't find one for this link. It may be on mainnet or testnet only.");
+    await expect(page.getByTestId("not-found-card").getByRole("link", {name: "All DAOs"})).toHaveAttribute("href", "/");
     await expect(page.getByTestId("proposal-status")).toHaveCount(0);
 });
 
 test("an id that is not a number is not found without asking anyone", async ({page}) => {
     await page.goto("/proposal/abc");
 
-    await expect(page.getByText("Proposal not found")).toBeVisible();
+    await expect(page.getByTestId("not-found-card")).toContainText("Proposal not found");
 });
