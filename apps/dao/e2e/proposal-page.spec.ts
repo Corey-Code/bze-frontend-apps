@@ -142,7 +142,7 @@ test.describe("a stake proposal in voting", () => {
         await expect(actions.nth(0).getByTestId("action-title")).toHaveText("Pay from the treasury");
         await expect(actions.nth(1).getByTestId("config-change").first()).toContainText("quorum: 40% → 50%");
         await expect(actions.nth(1)).toContainText("voting period: 3 days → 2 days");
-        await expect(actions.nth(2).getByTestId("action-title")).toContainText("Hand Stakers club to its own voters");
+        await expect(actions.nth(2).getByTestId("action-title")).toContainText("Change admin of Stakers club to its own voters");
         await expect(actions.nth(3).getByTestId("action-raw")).toContainText("/cosmos.staking.v1beta1.MsgDelegate");
 
         // the raw JSON holds all four messages, in the order of the cards
@@ -335,12 +335,14 @@ test.describe("a proposal that accepts another DAO's nomination (F7)", () => {
 test("a proposal neither the chain nor Scan knows is not found", async ({page}) => {
     await page.goto("/proposal/99");
 
-    await expect(page.getByText("Proposal not found")).toBeVisible();
+    await expect(page.getByTestId("not-found-card")).toContainText("Proposal not found");
+    await expect(page.getByTestId("not-found-card")).toContainText("We couldn't find one for this link. It may be on mainnet or testnet only.");
+    await expect(page.getByTestId("not-found-card").getByRole("link", {name: "All DAOs"})).toHaveAttribute("href", "/");
     await expect(page.getByTestId("proposal-status")).toHaveCount(0);
 });
 
 test("an id that is not a number is not found without asking anyone", async ({page}) => {
     await page.goto("/proposal/abc");
 
-    await expect(page.getByText("Proposal not found")).toBeVisible();
+    await expect(page.getByTestId("not-found-card")).toContainText("Proposal not found");
 });

@@ -24,6 +24,7 @@ import { useAutomationPaused } from "@/hooks/useAutomationPaused";
 import {useRaffle, useRaffleContributions} from "@/hooks/useRaffles";
 import BigNumber from "bignumber.js";
 import {AssetLogo} from "@/components/ui/asset_logo";
+import {burnAction} from "@/lib/burn-action";
 import {AppPill, BodyCell, BurnStat, emberAmount, HeaderCell, SectionHeader, TableCard} from "@/components/ui/burner/parts";
 
 const WINNERS_LIST_MAX_LEN = 20;
@@ -118,8 +119,7 @@ function CoinDetailContent() {
             usdValue,
             date: nextBurn.date,
         };
-        //eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [nextBurn, denom]);
+    }, [nextBurn, denom, denomDecimals, totalUsdValue]);
 
     // Calculate total burned for this coin
     const totalBurned = useMemo(() => {
@@ -132,8 +132,7 @@ function CoinDetailContent() {
     const totalBurnedUsdValue = useMemo(() => {
         if (!asset || totalBurned.isZero()) return BigNumber(0);
         return totalUsdValue([{ denom: asset.denom, amount: totalBurned }]);
-        //eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [totalBurned, asset?.denom]);
+    }, [totalBurned, asset, totalUsdValue]);
 
     // Calculate locked balance for this coin
     const lockedAmount = useMemo(() => {
@@ -324,9 +323,10 @@ function CoinDetailContent() {
         );
     }
 
-    // LP shares and IBC coins are locked forever, never burned.
-    const isLockedCoin = isLP || isIBC;
-    const actionVerb = isLockedCoin ? 'Lock' : 'Burn';
+    // The chain burns only the native coin and factory tokens; LP shares, IBC coins and any other
+    // kind are locked forever. Same helper as the burn dialog, so the two always agree.
+    const actionVerb = burnAction(denom);
+    const isLockedCoin = actionVerb === 'Lock';
     const ActionIcon = isLockedCoin ? LuLock : LuFlame;
     const nextBurnDate = nextCoinBurn?.date.toLocaleString('en-US', {
         month: 'short',
@@ -334,8 +334,8 @@ function CoinDetailContent() {
         hour: '2-digit',
         minute: '2-digit',
     });
-    const showLocked = isLP || isIBC || (raffleData && lockedAmount && lockedAmount.amount.gt(0));
-    const showBurned = !isLP && !isIBC;
+    const showLocked = isLockedCoin || (raffleData && lockedAmount && lockedAmount.amount.gt(0));
+    const showBurned = !isLockedCoin;
     const showNext = !isLoadingNextBurn && !!nextCoinBurn;
 
     return (
@@ -376,7 +376,7 @@ function CoinDetailContent() {
 
             {isIBC && (
                 <Notice status="info" title="About IBC coins">
-                    IBC coins come from other blockchains, so BeeZee cannot burn them. Coins you send here are locked forever in the burner&apos;s lock address and leave circulation on BeeZee. Anyone can later add small parts of them to the coin&apos;s BZE liquidity pool.
+                    IBC coins come from other blockchains, so BeeZee cannot burn them. Locked forever: no one can take them back. If the coin has a BZE pool, small parts can be added to it as liquidity, which stays locked too.
                 </Notice>
             )}
 
@@ -452,7 +452,7 @@ function CoinDetailContent() {
                             label="Forever locked"
                             value={lockedAmount ? prettyAmount(lockedAmount.amount) : '0'}
                             foot={lockedAmount && lockedAmount.usdValue.gt(0) ? `≈ $${prettyAmount(lockedAmount.usdValue)}` : undefined}
-                            tag={<AppPill>Never coming back</AppPill>}
+                            tag={<AppPill>Locked forever</AppPill>}
                         />
                     )}
                     {showBurned && (

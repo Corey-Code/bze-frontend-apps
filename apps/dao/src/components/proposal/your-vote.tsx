@@ -9,6 +9,7 @@ import {notCountedLine, noWeightView, optionLabel, type MyVote} from '@/lib/prop
 import type {ProposalModel} from '@/lib/proposal-model';
 import type {VoteChoice} from '@/lib/proposal-actions';
 import {sourceLabel} from '@/lib/proposal-votes';
+import {LEDGER_NOTE} from '@/lib/ledger-note';
 import type {ProposalActions} from './actions-slot';
 import {Pill, Rows, Small} from './ui';
 import {tallyWithYes, type PageTone} from '@/lib/proposal-view';
@@ -79,7 +80,7 @@ export const YourVoteCard = ({actions, model, mine, formatWeight, onConnect}: Pr
     const memberList = model.daoType === 'DAO_TYPE_STATIC_LIST';
 
     const notCountedLines = notCounted.map((n) => <Small key={n.source} testId="not-counted">{notCountedLine(formatWeight(n.amount), sourceLabel(n.source))}</Small>);
-    const ledger = wallet && <Small testId="ledger-note">DAO transactions are signed in direct mode, which a Ledger cannot approve yet. Use a software wallet for these.</Small>;
+    const ledger = wallet && <Small testId="ledger-note">{LEDGER_NOTE}</Small>;
     const cancel = view.cancel && (
         <chakra.button type="button" alignSelf="flex-start" fontSize="13px" fontWeight="600" color="hg.danger.text" cursor="pointer" disabled={!view.cancel.enabled || locked} _disabled={{opacity: 0.5, cursor: 'not-allowed'}} onClick={() => actions.open({kind: 'cancel'})} data-testid="cancel-button">
             Cancel this proposal

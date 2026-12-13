@@ -272,11 +272,12 @@ test("with Scan down the SubDAOs still list, without counts", async ({page, netw
 
 test("an unknown DAO is not found, and so is an id that is no number", async ({page}) => {
     await page.goto("/dao/9");
-    await expect(page.getByTestId("dao-not-found")).toContainText("No DAO #9 on this network. It may be on mainnet or testnet only.");
-    await expect(page.getByTestId("dao-not-found").getByRole("link", {name: "All DAOs"})).toHaveAttribute("href", "/");
+    await expect(page.getByTestId("not-found-card")).toContainText("DAO not found");
+    await expect(page.getByTestId("not-found-card")).toContainText("We couldn't find one for this link. It may be on mainnet or testnet only.");
+    await expect(page.getByTestId("not-found-card").getByRole("link", {name: "All DAOs"})).toHaveAttribute("href", "/");
 
     await page.goto("/dao/abc");
-    await expect(page.getByTestId("dao-not-found")).toContainText("Not found");
+    await expect(page.getByTestId("not-found-card")).toContainText("DAO not found");
 });
 
 test("with Scan down the live parts render and the Scan parts offer a retry", async ({page, network}) => {

@@ -95,6 +95,13 @@ describe("Before you submit", () => {
         expect(screen.queryByTestId("submit-proposal")).toBeNull();
     });
 
+    it("keeps its sentence about the chain's check, then the app's one Ledger note", () => {
+        area();
+        const note = screen.getByText(/^Before anything is signed/);
+        expect(note.textContent).toBe("Before anything is signed, the chain checks the proposal: if it would be refused, you see why and nothing is sent. DAO transactions are signed in direct mode, which a Ledger can't approve yet. Use a software wallet.");
+        expect(screen.queryByText(/Ledger devices/)).toBeNull();
+    });
+
     it("without a wallet asks to connect one", () => {
         area({wallet: null, status: null});
         expect(screen.getByTestId("gate-wallet")).toHaveTextContent("Connect your wallet to submit this proposal.");

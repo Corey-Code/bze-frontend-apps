@@ -5,7 +5,7 @@ import NextLink from 'next/link';
 import {Box, chakra, Flex} from '@chakra-ui/react';
 import {LuArrowLeft, LuClock} from 'react-icons/lu';
 import {useChain} from '@interchain-kit/react';
-import {AppLink, daoFeeDestinationText, getChainName, getExplorerBaseURL, HeroGlow, PageContainer, PageState, Shimmer} from '@bze/bze-ui-kit';
+import {AppLink, daoFeeDestinationText, getChainName, getExplorerBaseURL, HeroGlow, NotFoundCard, PageContainer, PageState, Shimmer} from '@bze/bze-ui-kit';
 import {PlainText} from '@/components/ui/plain-text';
 import {useCoinFormat} from '@/components/dao/page/use-coin-format';
 import {Unsupported} from '@/components/dao/unsupported';
@@ -117,7 +117,7 @@ const Body = ({deps, data, wallet, nowMs, onRetryScan, refresh, version, peek, o
     // read once for the actions and Your vote; re-read after every transaction
     const mine = useAsync(wallet ? `${model.id}:${wallet}:${model.status}:${version}` : null, () => loadMyVote(deps, model, wallet as string));
     const dao = data.dao.ok ? data.dao.value : null;
-    const actions = describeMessages(model.msgs, {daoAddress: dao?.address ?? null, before: model.config, formatCoin: coins.format});
+    const actions = describeMessages(model.msgs, {daoAddress: dao?.address ?? null, before: model.config, formatCoin: coins.format, tickerOf: coins.ticker});
     // the DAOs the actions name by number (a SubDAO, a nominating DAO) are named from the chain; the DAO itself is already known
     const otherIds = daoIdsOf(actions).filter((id) => id !== model.daoId);
     const refs = useAsync(otherIds.length > 0 ? `${model.id}:${otherIds.join(',')}` : null, () => loadDaoRefs(deps, otherIds));
@@ -228,11 +228,12 @@ export const ProposalPage = ({id, deps = liveProposalDeps, onConnect = clickHead
                 )}
                 {state?.state === 'unsupported' && <Unsupported />}
                 {state?.state === 'not-found' && (
-                    <PageState
-                        kind="empty"
+                    <NotFoundCard
                         title="Proposal not found"
-                        description={`There is no proposal with the number ${id}.`}
-                        action={<chakra.a asChild color="hg.link" fontWeight="600"><NextLink href="/">Back to the DAOs</NextLink></chakra.a>}
+                        description="We couldn't find one for this link. It may be on mainnet or testnet only."
+                        actionLabel="All DAOs"
+                        href="/"
+                        linkAs={NextLink}
                     />
                 )}
                 {data && <Body deps={deps} data={data} wallet={address ?? null} nowMs={nowMs} onRetryScan={reload} refresh={refresh} version={version} peek={peek} onConnect={onConnect} />}

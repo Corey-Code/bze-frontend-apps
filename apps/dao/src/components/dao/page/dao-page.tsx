@@ -5,7 +5,7 @@ import NextLink from 'next/link';
 import {useSearchParams} from 'next/navigation';
 import {Box, chakra, Flex} from '@chakra-ui/react';
 import {useChain} from '@interchain-kit/react';
-import {getChainName, HeroGlow, PageContainer, PageState, Shimmer} from '@bze/bze-ui-kit';
+import {getChainName, HeroGlow, NotFoundCard, PageContainer, PageState, Shimmer} from '@bze/bze-ui-kit';
 import {useAsync} from '@/hooks/useAsync';
 import {useDaoExtras} from '@/hooks/useDaoExtras';
 import {liveDaoViewDeps, liveNominationChain, liveProposalDeps, liveRelationDeps, liveSubDaoDeps} from '@/lib/dao-chain';
@@ -26,7 +26,6 @@ import {NominationNotices} from './nomination-notice';
 import {ProposalsTab} from './proposals-tab';
 import {TreasuryPanel} from './panels';
 import {VotersPanel} from './voters-panels';
-import {Note} from './bits';
 
 interface Deps {
     deps: DaoViewDeps;
@@ -129,18 +128,13 @@ const Page = ({id, deps, proposalDeps, subDaoDeps, nominationDeps}: Deps & {id: 
             )}
             {data?.state === 'unsupported' && <Unsupported />}
             {data?.state === 'not-found' && (
-                <Note
-                    tone="neutral"
-                    title="Not found"
-                    testId="dao-not-found"
-                    action={(
-                        <chakra.a asChild display="inline-flex" alignItems="center" h="32px" px="12px" borderRadius="12px" fontSize="13px" fontWeight="600" color="fg" textDecoration="none" bg="hg.secondaryFill" borderWidth="1px" borderColor="hg.lineStrong">
-                            <NextLink href="/">All DAOs</NextLink>
-                        </chakra.a>
-                    )}
-                >
-                    {/^\d+$/.test(id) ? `No DAO #${id} on this network. It may be on mainnet or testnet only.` : 'There is no such DAO on this network.'}
-                </Note>
+                <NotFoundCard
+                    title="DAO not found"
+                    description="We couldn't find one for this link. It may be on mainnet or testnet only."
+                    actionLabel="All DAOs"
+                    href="/"
+                    linkAs={NextLink}
+                />
             )}
             {data?.state === 'ok' && (
                 <Body deps={deps} proposalDeps={proposalDeps} subDaoDeps={subDaoDeps} nominationDeps={nominationDeps} view={data.view} wallet={address ?? null} />

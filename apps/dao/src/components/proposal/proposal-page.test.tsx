@@ -105,7 +105,7 @@ describe("ProposalPage", () => {
         renderPage(deps());
         await screen.findAllByTestId("action");
         expect(JSON.parse(screen.getByTestId("raw-messages-json").textContent ?? "null")).toEqual(MSGS);
-        await waitFor(() => expect(screen.getByTestId("actions-panel")).toHaveTextContent("Hand Garden club to its own voters"));
+        await waitFor(() => expect(screen.getByTestId("actions-panel")).toHaveTextContent("Change admin of Garden club to its own voters"));
         expect(screen.getByTestId("actions-panel")).not.toHaveTextContent("DAO 12");
     });
 
@@ -164,5 +164,33 @@ describe("ProposalPage", () => {
             await screen.findByTestId("proposal-main");
             expect(treasury).not.toHaveBeenCalled();
         });
+    });
+});
+
+describe("an unknown proposal", () => {
+    const unknown = (getProposal: ProposalChain["getProposal"]) => {
+        const d = deps({getProposal});
+        d.scan.detail = vi.fn(async () => null);
+        return d;
+    };
+
+    it("shows the shared not found card with one All DAOs button, and nothing else", async () => {
+        renderPage(unknown(vi.fn(async () => null)));
+        const card = await screen.findByTestId("not-found-card");
+        expect(card).toHaveTextContent("Proposal not found");
+        expect(card).toHaveTextContent("We couldn't find one for this link. It may be on mainnet or testnet only.");
+        expect(screen.getByTestId("not-found-card-action")).toHaveTextContent("All DAOs");
+        expect(screen.getByTestId("not-found-card-action")).toHaveAttribute("href", "/");
+        expect(screen.queryByTestId("proposal-status")).toBeNull();
+    });
+
+    it("never shows the card while the proposal is still loading", async () => {
+        let release: (proposal: null) => void = () => {};
+        renderPage(unknown(vi.fn(() => new Promise<null>((resolve) => { release = resolve; }))));
+        expect(screen.getByTestId("proposal-loading")).toBeInTheDocument();
+        expect(screen.queryByTestId("not-found-card")).toBeNull();
+        release(null);
+        expect(await screen.findByTestId("not-found-card")).toBeInTheDocument();
+        expect(screen.queryByTestId("proposal-loading")).toBeNull();
     });
 });

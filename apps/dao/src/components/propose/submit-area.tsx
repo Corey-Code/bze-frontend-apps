@@ -7,6 +7,7 @@ import {LuExternalLink} from 'react-icons/lu';
 import {getExplorerTxURL, hgVariant, Notice} from '@bze/bze-ui-kit';
 import type {Dao, DaoCoin} from '@bze/bze-ui-kit';
 import {daoTabHref} from '@/lib/dao-tabs';
+import {LEDGER_NOTE} from '@/lib/ledger-note';
 import type {CostRow, Requirement} from '@/lib/propose/cost';
 import {proposeBlock, type ProposerStatus} from '@/lib/propose/eligibility';
 import type {SubmitState} from '@/hooks/useProposalSubmit';
@@ -143,7 +144,7 @@ export const SubmitArea = ({dao, wallet, status, ready, short, problem, state, r
                     {!ready && problem && <chakra.p m="0" fontSize="13px" color="fg.muted" data-testid="submit-problem">{problem}</chakra.p>}
                     {ready && short && <chakra.p m="0" fontSize="13px" color="hg.danger.text">Your balance does not cover the cost and the deposit.</chakra.p>}
                     <chakra.p m="0" fontSize="12px" color="hg.text.faint">
-                        Before anything is signed, the chain checks the proposal: if it would be refused, you see why and nothing is sent. This wallet signs with the direct mode, which Ledger devices do not support for these transactions.
+                        Before anything is signed, the chain checks the proposal: if it would be refused, you see why and nothing is sent. {LEDGER_NOTE}
                     </chakra.p>
                 </Flex>
             )}
