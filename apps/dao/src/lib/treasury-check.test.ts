@@ -97,8 +97,8 @@ describe("checkTreasury", () => {
 
 describe("treasuryWarnings", () => {
     it("short: the settle and retry sentences with the token's ticker and display decimals", () => {
-        const w = treasuryWarnings(check([pay("80000000")], [{denom: "ubze", amount: "47500000"}]), format, "6 Dec 2026, 13:00 UTC");
-        expect(w.settle).toBe("The treasury holds 47.5 BZE and this proposal pays 80 BZE. Settling now records the result, but the payment fails. It can be retried until 6 Dec 2026, 13:00 UTC once the treasury has the funds.");
+        const w = treasuryWarnings(check([pay("80000000")], [{denom: "ubze", amount: "47500000"}]), format, "6 Dec, 13:00 UTC");
+        expect(w.settle).toBe("The treasury holds 47.5 BZE and this proposal pays 80 BZE. Settling now records the result, but the payment fails. It can be retried until 6 Dec, 13:00 UTC once the treasury has the funds.");
         expect(w.retry).toBe("The treasury still holds only 47.5 BZE of the 80 BZE this pays, so a retry now fails again and you pay the fee for nothing.");
     });
 

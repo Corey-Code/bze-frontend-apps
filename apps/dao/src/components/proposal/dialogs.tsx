@@ -27,6 +27,8 @@ interface Props {
     formatCoin: (coin: DaoCoin) => string;
     /** What a short treasury means for a settle or a retry (`treasuryWarnings`); none when unknown or covered. */
     treasuryWarnings?: TreasuryWarnings;
+    /** The clock, for the year in the retry deadline. */
+    nowMs: number;
 }
 
 const P = ({children, testId}: {children: ReactNode; testId?: string}) => (
@@ -122,7 +124,7 @@ const VoteForm = ({actions, model, initial, formatWeight}: {actions: ProposalAct
 };
 
 /** E5 dialog 3: vote yes and settle in one transaction, the expedite bars as they will be with this yes. */
-const VoteSettleForm = ({actions, model, mine, formatWeight, effects}: Omit<Props, 'formatCoin' | 'treasuryWarnings'>) => {
+const VoteSettleForm = ({actions, model, mine, formatWeight, effects}: Omit<Props, 'formatCoin' | 'treasuryWarnings' | 'nowMs'>) => {
     const vs = actions.view.voteAndSettle;
     if (!vs) return null;
     const memberList = model.daoType === 'DAO_TYPE_STATIC_LIST';
@@ -164,7 +166,7 @@ const VoteSettleForm = ({actions, model, mine, formatWeight, effects}: Omit<Prop
 };
 
 /** E6 settle, retry and mark expired: the outcome first, then what the transaction does. */
-const SettleForm = ({actions, model, warnings}: {actions: ProposalActions; model: ProposalModel; warnings?: TreasuryWarnings}) => {
+const SettleForm = ({actions, model, warnings, nowMs}: {actions: ProposalActions; model: ProposalModel; warnings?: TreasuryWarnings; nowMs: number}) => {
     const s = actions.view.settle;
     if (!s) return null;
     const n = model.msgs.length;
@@ -183,7 +185,7 @@ const SettleForm = ({actions, model, warnings}: {actions: ProposalActions; model
             <Flex direction="column" gap="16px">
                 {error && <Note tone="info" testId="execution-error">Last time: <strong>{error}</strong>.</Note>}
                 {short && <div data-testid="treasury-short"><Notice status="warning">{short}</Notice></div>}
-                <P testId="settle-note">{`Same transaction as settling: it runs the actions again.${model.retryDeadline ? ` Retry is open until ${deadlineOf(model.retryDeadline)}.` : ''} ${short ? 'If they fail again it stays failed.' : 'If they fail again it stays failed; a payment that failed on an empty treasury succeeds once the funds are there.'}`}</P>
+                <P testId="settle-note">{`Same transaction as settling: it runs the actions again.${model.retryDeadline ? ` Retry is open until ${deadlineOf(model.retryDeadline, new Date(nowMs))}.` : ''} ${short ? 'If they fail again it stays failed.' : 'If they fail again it stays failed; a payment that failed on an empty treasury succeeds once the funds are there.'}`}</P>
                 <Button variant={hgVariant('primary')} w="100%" h="44px" disabled={!s.enabled} onClick={actions.settle} data-testid="settle-confirm"><LuRotateCw aria-hidden /> Retry now</Button>
                 {reason}
             </Flex>
@@ -265,7 +267,7 @@ function headOf(dialog: ProposalDialog, actions: ProposalActions, model: Proposa
  * The one dialog of the page (E5, E6; a bottom sheet on a phone, I4). Once its transaction starts, the
  * transaction panel (E7) takes the form's place; answers are kept until it is confirmed.
  */
-export const ProposalDialogs = ({actions, model, effects, mine, formatWeight, formatCoin, treasuryWarnings}: Props) => {
+export const ProposalDialogs = ({actions, model, effects, mine, formatWeight, formatCoin, treasuryWarnings, nowMs}: Props) => {
     const {dialog} = actions;
     if (!dialog) return null;
     const moved = actions.flow.state !== actions.stateAtOpen || actions.flow.locked;
@@ -274,7 +276,7 @@ export const ProposalDialogs = ({actions, model, effects, mine, formatWeight, fo
         ? <TxPanel state={actions.flow.state} progress={actions.progress} status={model.status} executionError={model.outcome?.executionError} onRecheck={() => void actions.flow.recheck()} />
         : dialog.kind === 'vote' ? <VoteForm actions={actions} model={model} initial={dialog.option} formatWeight={formatWeight} />
             : dialog.kind === 'vote-settle' ? <VoteSettleForm actions={actions} model={model} effects={effects} mine={mine} formatWeight={formatWeight} />
-                : dialog.kind === 'settle' ? <SettleForm actions={actions} model={model} warnings={treasuryWarnings} />
+                : dialog.kind === 'settle' ? <SettleForm actions={actions} model={model} warnings={treasuryWarnings} nowMs={nowMs} />
                     : dialog.kind === 'cancel' ? <CancelForm actions={actions} model={model} formatCoin={formatCoin} />
                         : <CleanupForm actions={actions} />;
 

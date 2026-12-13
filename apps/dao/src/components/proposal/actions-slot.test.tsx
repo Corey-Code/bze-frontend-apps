@@ -47,7 +47,7 @@ function Harness({input, onConnect, effects, warnings}: {input: ProposalActionsI
         <>
             <StateArea actions={actions} model={model} nowMs={input.nowMs} formatCoin={(c) => `${c.amount} ${c.denom}`} treasuryWarnings={warnings} />
             <YourVoteCard actions={actions} model={model} mine={input.mine} formatWeight={formatWeight} onConnect={onConnect} />
-            <ProposalDialogs actions={actions} model={model} effects={effects} mine={input.mine} formatWeight={formatWeight} formatCoin={(c) => `${c.amount} ${c.denom}`} treasuryWarnings={warnings} />
+            <ProposalDialogs actions={actions} model={model} effects={effects} mine={input.mine} formatWeight={formatWeight} formatCoin={(c) => `${c.amount} ${c.denom}`} treasuryWarnings={warnings} nowMs={input.nowMs} />
         </>
     );
 }
@@ -195,7 +195,7 @@ describe("the proposal's actions", () => {
 
     describe("a treasury that cannot pay the actions (warnings, never blocks)", () => {
         const SHORT: TreasuryWarnings = {
-            settle: "The treasury holds 47.5 BZE and this proposal pays 80 BZE. Settling now records the result, but the payment fails. It can be retried until 6 Dec 2026, 13:00 UTC once the treasury has the funds.",
+            settle: "The treasury holds 47.5 BZE and this proposal pays 80 BZE. Settling now records the result, but the payment fails. It can be retried until 6 Dec, 13:00 UTC once the treasury has the funds.",
             retry: "The treasury still holds only 47.5 BZE of the 80 BZE this pays, so a retry now fails again and you pay the fee for nothing.",
         };
         const PAY = {"@type": "/cosmos.bank.v1beta1.MsgSend", from_address: "bze1dao", to_address: "bze1desk", amount: [{denom: "ubze", amount: "80000000"}]};

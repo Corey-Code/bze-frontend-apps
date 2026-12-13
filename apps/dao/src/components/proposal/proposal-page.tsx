@@ -196,7 +196,7 @@ const Body = ({deps, data, wallet, nowMs, onRetryScan, refresh, version, peek, o
                     <Slot order={6}><MoneyPanel data={data} formatCoin={coins.format} /></Slot>
                 </Flex>
             </Flex>
-            {live && <ProposalDialogs actions={live} model={model} effects={actionEffects(actions, {formatCoin: coins.format, nameOf, daoOf})} mine={mine} formatWeight={formatWeight} formatCoin={coins.format} treasuryWarnings={warnings} />}
+            {live && <ProposalDialogs actions={live} model={model} effects={actionEffects(actions, {formatCoin: coins.format, nameOf, daoOf})} mine={mine} formatWeight={formatWeight} formatCoin={coins.format} treasuryWarnings={warnings} nowMs={nowMs} />}
         </Flex>
     );
 };

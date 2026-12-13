@@ -20,7 +20,7 @@ const DOT: Record<Dot, {bg: string; border: string}> = {
 /** The line under a step: its time, how long until it, its block; the settle still to come says from when and by whom. */
 function lineOf(item: TimelineItem, ended: boolean, nowMs: number): string {
     const now = new Date(nowMs);
-    if (item.kind === 'settle-next') return ended ? 'Now, by anyone' : item.time ? `From ${shortStampOf(item.time, now).replace(',', '')}, by anyone` : 'After voting ends, by anyone';
+    if (item.kind === 'settle-next') return ended ? 'Now, by anyone' : item.time ? `From ${shortStampOf(item.time, now)}, by anyone` : 'After voting ends, by anyone';
     if (item.kind === 'retry-until') return item.time ? `Until ${stampOf(item.time, now)}` : '';
     if (item.kind === 'early' && !item.time) return item.detail;
     const parts = [stampOf(item.time, now)];
