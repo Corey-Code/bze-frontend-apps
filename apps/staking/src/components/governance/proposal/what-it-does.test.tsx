@@ -75,6 +75,19 @@ describe("WhatItDoes — parameter changes", () => {
         expect(screen.getByTestId("action")).toHaveTextContent("Changes 2 parameters of the DEX module:");
     });
 
+    it("says a legacy change of one parameter in the singular", () => {
+        renderIt(proposal({
+            "@type": "/cosmos.gov.v1.MsgExecLegacyContent",
+            content: { "@type": "/cosmos.params.v1beta1.ParameterChangeProposal", changes: [{ subspace: "staking", key: "MaxValidators", value: "\"100\"" }] },
+        }));
+        expect(screen.getByTestId("action")).toHaveTextContent("Changes a parameter of the staking module:");
+    });
+
+    it("names the IBC transfer module in full", () => {
+        renderIt(proposal({ "@type": "/ibc.applications.transfer.v1.MsgUpdateParams", params: { send_enabled: true } }));
+        expect(screen.getByTestId("action")).toHaveTextContent("Sets the IBC transfer module's parameter:");
+    });
+
     it("falls back to an unknown module's own name", () => {
         renderIt(proposal({ "@type": "/acme.widgets.v1.MsgUpdateParams", params: { a: "1", b: "2" } }));
         expect(screen.getByTestId("action")).toHaveTextContent("Sets all 2 parameters of the widgets module:");
@@ -106,6 +119,25 @@ describe("WhatItDoes — values", () => {
             },
         }));
         expect(screen.getByTestId("action")).toHaveTextContent("25,000 BZE");
+    });
+
+    it("shows a value as a coin only when it is exactly a denom and a whole-number amount", () => {
+        renderIt(proposal({
+            "@type": "/bze.dao.v1.MsgUpdateParams",
+            params: {
+                ok: { denom: "ubze", amount: "50000000000" },
+                extra: { denom: "ubze", amount: "1", memo: "x" },
+                word: { denom: "ubze", amount: "abc" },
+                empty: { denom: "ubze", amount: "" },
+                decimal: { denom: "ubze", amount: "1.5" },
+            },
+        }));
+        const box = screen.getByTestId("action");
+        expect(box).toHaveTextContent("50,000 BZE");
+        expect(box).toHaveTextContent("{\"denom\":\"ubze\",\"amount\":\"1\",\"memo\":\"x\"}");
+        expect(box).toHaveTextContent("{\"denom\":\"ubze\",\"amount\":\"abc\"}");
+        expect(box).toHaveTextContent("{\"denom\":\"ubze\",\"amount\":\"\"}");
+        expect(box).toHaveTextContent("{\"denom\":\"ubze\",\"amount\":\"1.5\"}");
     });
 
     it("keeps showing any other object, an empty list and plain values as before", () => {

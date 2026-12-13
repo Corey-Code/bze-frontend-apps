@@ -156,6 +156,13 @@ describe("describeProposal", () => {
                 .toEqual(sentence(["Switch these actions back on: rewards join staking, token factory burn"]));
         });
 
+        it("names each action once when two type URLs read the same", () => {
+            expect(msg("/bze.guardian.v1.MsgDisableMessages", { msg_type_urls: ["/cosmos.gov.v1.MsgVote", "/cosmos.gov.v1beta1.MsgVote", "/bze.dao.v1.MsgVote"] }))
+                .toEqual(sentence(["Switch off these actions: governance vote, DAO vote"], [], true));
+            expect(msg("/cosmos.circuit.v1.MsgResetCircuitBreaker", { msg_type_urls: ["/cosmos.gov.v1.MsgVote", "/cosmos.gov.v1beta1.MsgVote"] }))
+                .toEqual(sentence(["Switch these actions back on: governance vote"]));
+        });
+
         it("falls back to an unknown module's own name plus the action", () => {
             expect(msg("/cosmos.circuit.v1.MsgResetCircuitBreaker", { msg_type_urls: ["/acme.widgets.v1.MsgVote", "/cosmos.gov.v1.MsgVote"] }))
                 .toEqual(sentence(["Switch these actions back on: widgets vote, governance vote"]));

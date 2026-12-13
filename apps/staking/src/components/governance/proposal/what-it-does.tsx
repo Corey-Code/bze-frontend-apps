@@ -56,13 +56,15 @@ function Address({address}: {address: string}) {
     );
 }
 
-/** A `{denom, amount}` object as a coin, else null. */
+/** An object of exactly `{denom, amount}`, a whole-number amount, as a coin; else null. */
 function asCoin(value: unknown): GovCoin | null {
     if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
+    const keys = Object.keys(value);
+    if (keys.length !== 2 || !keys.includes('denom') || !keys.includes('amount')) return null;
     const {denom, amount} = value as Record<string, unknown>;
-    return typeof denom === 'string' && denom !== '' && (typeof amount === 'string' || typeof amount === 'number')
-        ? {denom, amount: String(amount)}
-        : null;
+    if (typeof denom !== 'string' || denom === '' || (typeof amount !== 'string' && typeof amount !== 'number')) return null;
+    const text = String(amount);
+    return /^\d+$/.test(text) ? {denom, amount: text} : null;
 }
 
 /** An object or a list: a coin or a non-empty list of coins as `50,000 BZE`, anything else as JSON. */

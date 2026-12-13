@@ -7,7 +7,7 @@ import {moduleOf} from "./params";
 const MODULE_NAMES: Record<string, string> = {
     dao: "DAO",
     gov: "governance",
-    transfer: "IBC",
+    transfer: "IBC transfer",
     client: "IBC client",
     ratelimit: "IBC rate limit",
     tradebin: "DEX",
@@ -37,11 +37,19 @@ export function moduleName(module: string): string {
 /**
  * An action named with its module: `/bze.dao.v1.MsgVote` → `DAO vote`,
  * `/cosmos.gov.v1.MsgVote` → `governance vote`,
- * `/ibc.applications.transfer.v1.MsgTransfer` → `IBC transfer`.
+ * `/ibc.applications.transfer.v1.MsgTransfer` → `IBC transfer` (a module
+ * name that already ends in the action isn't repeated).
  * A type URL with no module reads as `humanise` does.
  */
 export function actionName(typeUrl: string): string {
     const action = humanise(typeUrl);
     if (!typeUrl.includes(".")) return action;
-    return `${moduleName(moduleOf(typeUrl))} ${action.toLowerCase()}`;
+    const module = moduleName(moduleOf(typeUrl));
+    const lower = action.toLowerCase();
+    return module.toLowerCase().endsWith(` ${lower}`) ? module : `${module} ${lower}`;
+}
+
+/** Type URLs as action names, `A, B, C`, each name once. */
+export function actionList(typeUrls: string[]): string {
+    return [...new Set(typeUrls.map(actionName))].join(", ");
 }
