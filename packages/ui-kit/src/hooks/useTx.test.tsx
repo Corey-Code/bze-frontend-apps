@@ -222,7 +222,7 @@ describe('useTx toasts and failure details', () => {
 
         await act(async () => { await result.current.tx([MSG], { fee: FEE, onFailure }) })
 
-        const copy = 'You can contribute up to 50 times per transaction'
+        const copy = 'You can add up to 50 entries per transaction.'
         expect(toastMock.error).toHaveBeenCalledWith(TxStatus.Failed, copy)
         expect(onFailure).toHaveBeenCalledWith(copy, {
             stage: 'chain',

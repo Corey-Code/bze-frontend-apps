@@ -10,7 +10,7 @@ describe('raffleEntriesLimitError', () => {
     })
 
     it('refuses 51 and more with the limit sentence', () => {
-        expect(raffleEntriesLimitError(51)).toBe('You can contribute up to 50 times per transaction')
+        expect(raffleEntriesLimitError(51)).toBe('You can add up to 50 entries per transaction.')
         expect(raffleEntriesLimitError('1000')).toBe(RAFFLE_MAX_TICKETS_ERROR)
     })
 

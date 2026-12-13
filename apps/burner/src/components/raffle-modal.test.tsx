@@ -110,7 +110,7 @@ describe("RaffleModal", () => {
             renderModal("1000000");
             enter("50");
 
-            expect(screen.queryByText("You can contribute up to 50 times per transaction")).toBeNull();
+            expect(screen.queryByText("You can add up to 50 entries per transaction.")).toBeNull();
             fireEvent.click(join());
 
             await waitFor(() => expect(txMock).toHaveBeenCalledTimes(1));
@@ -121,7 +121,7 @@ describe("RaffleModal", () => {
             renderModal("1000000");
             enter("51");
 
-            expect(screen.getByText("You can contribute up to 50 times per transaction")).toBeTruthy();
+            expect(screen.getByText("You can add up to 50 entries per transaction.")).toBeTruthy();
             expect(join().hasAttribute("disabled")).toBe(true);
             fireEvent.click(join());
             expect(txMock).not.toHaveBeenCalled();

@@ -212,9 +212,9 @@ describe("ticketsProblem", () => {
     it("allows up to 50 entries per transaction, as the chain does", () => {
         const plenty = new BigNumber("1000000000000");
         expect(ticketsProblem("50", price, plenty, "PAGE")).toBe("");
-        expect(ticketsProblem("51", price, plenty, "PAGE")).toBe("You can contribute up to 50 times per transaction");
+        expect(ticketsProblem("51", price, plenty, "PAGE")).toBe("You can add up to 50 entries per transaction.");
         // The limit comes before the balance: more money would not make 51 go through.
-        expect(ticketsProblem("51", price, new BigNumber(0), "PAGE")).toBe("You can contribute up to 50 times per transaction");
+        expect(ticketsProblem("51", price, new BigNumber(0), "PAGE")).toBe("You can add up to 50 entries per transaction.");
     });
 
     it("blocks a total above what can be spent", () => {

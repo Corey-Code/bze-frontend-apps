@@ -286,7 +286,7 @@ describe("BurnRaffle", () => {
         const field = within(dialog).getByLabelText("Entries");
         await user.clear(field);
         await user.type(field, "51");
-        expect(within(dialog).getByRole("alert")).toHaveTextContent("You can contribute up to 50 times per transaction");
+        expect(within(dialog).getByRole("alert")).toHaveTextContent("You can add up to 50 entries per transaction.");
         expect(within(dialog).getByRole("button", {name: "Contribute 51 times"})).toBeDisabled();
 
         await user.clear(field);

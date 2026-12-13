@@ -10,7 +10,7 @@ import BigNumber from "bignumber.js";
 export const RAFFLE_MAX_TICKETS_PER_TX = 50;
 
 /** Why a join above {@link RAFFLE_MAX_TICKETS_PER_TX} can't go through: the form check and the chain refusal say the same. */
-export const RAFFLE_MAX_TICKETS_ERROR = `You can contribute up to ${RAFFLE_MAX_TICKETS_PER_TX} times per transaction`;
+export const RAFFLE_MAX_TICKETS_ERROR = `You can add up to ${RAFFLE_MAX_TICKETS_PER_TX} entries per transaction.`;
 
 /** Where a contribution goes, as the chain does it: into the pot, winners paid from it, the rest burned at the end. */
 export const RAFFLE_POT_STORY = "Contributions go into the pot. Winners are paid from it. What is left when the raffle ends is burned.";
