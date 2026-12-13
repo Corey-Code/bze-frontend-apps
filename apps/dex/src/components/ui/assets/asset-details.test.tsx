@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import { ChakraProvider, defaultSystem } from "@chakra-ui/react";
 import BigNumber from "bignumber.js";
@@ -16,6 +16,12 @@ const { BZE, USDC } = vi.hoisted(() => {
 
 const authority = vi.hoisted(() => ({ value: { admin: "", mintable: false } as { admin: string; mintable: boolean } | undefined | 'reject' | ((denom: string) => { admin: string; mintable: boolean }) }));
 
+// The DAO-admin lookup per admin address: a DAO, or the lookup's status without one (loading = no answer yet).
+const daoLookup = vi.hoisted(() => ({
+    calls: [] as (string | undefined)[],
+    answer: (() => ({ isLoading: false, status: "none" })) as (address: string | undefined) => { dao?: { id: string; name: string }; isLoading: boolean; status?: string },
+}));
+
 vi.mock("@bze/bze-ui-kit", async (importActual) => {
     const actual = await importActual<typeof import("@bze/bze-ui-kit")>();
     const assets: Record<string, unknown> = { ubze: BZE, uusdc: USDC };
@@ -27,6 +33,12 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => {
             return typeof answer === 'function' ? answer(denom) : answer;
         },
         useAsset: (denom: string) => ({ asset: assets[denom], isLoading: false }),
+        useDaoAdmin: (address: string | undefined) => {
+            daoLookup.calls.push(address);
+            const { dao, isLoading, status } = daoLookup.answer(address);
+            return { dao, isLoading, lookup: status ? { status, ...(dao ? { dao } : {}) } : undefined };
+        },
+        getDaoApp: () => ({ href: "https://dao.example/" }),
         useAssetMarkets: () => ({
             assetMarketsData: [],
             asset24hTradedVolume: new BigNumber(0),
@@ -147,5 +159,75 @@ describe("AssetDetails supply notice of a factory token", () => {
 
         expect(screen.queryByText("Centralized Supply Control")).not.toBeInTheDocument();
         expect(screen.queryByText("bze1admin")).not.toBeInTheDocument();
+    });
+});
+
+describe("AssetDetails with a DAO as admin", () => {
+    const FACTORY = { ...BZE, type: "Factory", denom: "factory/bze1creator/udao", ticker: "UDAO" } as unknown as Asset;
+    const DAO_ACCOUNT = "bze1daoaccount";
+    const renderFactory = () => render(
+        <ChakraProvider value={defaultSystem}>
+            <AssetDetails asset={FACTORY} />
+        </ChakraProvider>,
+    );
+
+    beforeEach(() => {
+        daoLookup.calls = [];
+        daoLookup.answer = () => ({ isLoading: false, status: "none" });
+    });
+
+    it("names the DAO, links its page in the DAO app and says supply changes need a vote", async () => {
+        authority.value = { admin: DAO_ACCOUNT, mintable: true };
+        daoLookup.answer = (a) => a === DAO_ACCOUNT ? { dao: { id: "7", name: "Honey Guild" }, isLoading: false, status: "dao" } : { isLoading: false, status: "none" };
+        renderFactory();
+
+        const link = await screen.findByRole("link", { name: "Run by DAO Honey Guild" });
+        expect(link).toHaveAttribute("href", "https://dao.example/dao/7");
+        expect(screen.getByText("Supply changes need a DAO vote")).toBeInTheDocument();
+        expect(screen.queryByText("Centralized Supply Control")).not.toBeInTheDocument();
+        expect(screen.queryByText(DAO_ACCOUNT)).not.toBeInTheDocument();
+        expect(daoLookup.calls).toContain(DAO_ACCOUNT);
+    });
+
+    it("keeps the decentralized notice when a DAO admin turned minting off", async () => {
+        authority.value = { admin: DAO_ACCOUNT, mintable: false };
+        daoLookup.answer = () => ({ dao: { id: "7", name: "Honey Guild" }, isLoading: false, status: "dao" });
+        renderFactory();
+
+        expect(await screen.findByRole("link", { name: "Run by DAO Honey Guild" })).toBeInTheDocument();
+        expect(screen.getByText(/Minting has been turned off for good/)).toBeInTheDocument();
+        expect(screen.queryByText("Supply changes need a DAO vote")).not.toBeInTheDocument();
+    });
+
+    it("shows a plain admin's address and the centralized warning", async () => {
+        authority.value = { admin: "bze1person", mintable: true };
+        renderFactory();
+
+        expect(await screen.findByText("Centralized Supply Control")).toBeInTheDocument();
+        expect(screen.getByText("bze1person")).toBeInTheDocument();
+        expect(screen.queryByText(/Run by DAO/)).not.toBeInTheDocument();
+        expect(screen.queryByText("Supply changes need a DAO vote")).not.toBeInTheDocument();
+    });
+
+    it.each([
+        ["loading", { isLoading: true }],
+        ["failed", { isLoading: false, status: "failed" }],
+        ["unsupported", { isLoading: false, status: "unsupported" }],
+    ])("falls back to the address and the centralized warning while the DAO lookup is %s", async (_name, answer) => {
+        authority.value = { admin: DAO_ACCOUNT, mintable: true };
+        daoLookup.answer = () => answer;
+        renderFactory();
+
+        expect(await screen.findByText("Centralized Supply Control")).toBeInTheDocument();
+        expect(screen.getByText(DAO_ACCOUNT)).toBeInTheDocument();
+        expect(screen.queryByText(/Run by DAO/)).not.toBeInTheDocument();
+    });
+
+    it("asks nothing for a renounced token", async () => {
+        authority.value = { admin: "", mintable: false };
+        renderFactory();
+
+        expect(await screen.findByText(/Ownership has been renounced/)).toBeInTheDocument();
+        expect(daoLookup.calls.every(a => a === undefined)).toBe(true);
     });
 });
