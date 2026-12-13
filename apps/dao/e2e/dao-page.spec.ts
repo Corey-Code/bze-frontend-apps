@@ -159,7 +159,7 @@ test.describe("a static-list DAO", () => {
         await expect(items.first().getByTestId("treasury-link").getByRole("link")).toHaveAttribute("href", /\/txs\/AA11$/);
         await expect(items.nth(1).getByTestId("treasury-title")).toContainText("Sent to");
         await expect(items.nth(1).getByTestId("treasury-amounts")).toContainText("−2");
-        await expect(page.getByTestId("pagination")).toContainText("1–2 of 2 transactions");
+        await expect(page.getByTestId("pagination")).toContainText("2 transactions");
 
         // the box follows the URL, so it is clicked, not check()ed
         await page.getByTestId("treasury-incoming").click();
@@ -309,7 +309,7 @@ test("an unknown DAO is not found, and so is an id that is no number", async ({p
 
 test("with Scan down the live parts render and the Scan parts offer a retry", async ({page, network}) => {
     network.use("scan", {path: "/api/scan/daos/2", status: 502, body: {error: "BZE Scan unavailable"}});
-    network.use("scan", {path: "/api/scan/daos/2/history", query: {page: "1", limit: "20"}, status: 502, body: {error: "BZE Scan unavailable"}});
+    network.use("scan", {path: "/api/scan/daos/2/history", query: {include: "proposals", page: "1", limit: "20"}, status: 502, body: {error: "BZE Scan unavailable"}});
     await page.goto("/dao/2");
 
     await expect(page.getByTestId("control-headline")).toHaveText("No admin");

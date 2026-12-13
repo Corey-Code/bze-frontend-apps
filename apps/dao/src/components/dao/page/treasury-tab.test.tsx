@@ -61,7 +61,7 @@ describe("the Treasury tab", () => {
         expect(within(sent).getByTestId("treasury-title")).toHaveTextContent("Sent to Hive Council");
         expect(within(sent).getByTestId("treasury-amounts")).toHaveTextContent("−1.5 BZE");
         expect(within(within(sent).getByTestId("treasury-link")).getByRole("link")).toHaveAttribute("href", getExplorerBlockURL(8));
-        expect(screen.getByTestId("pagination")).toHaveTextContent("1–2 of 2 transactions");
+        expect(screen.getByTestId("pagination")).toHaveTextContent(/^2 transactions$/);
     });
 
     it("reads the URL's filters and page, and a filter change replaces the URL back to page 1", async () => {
