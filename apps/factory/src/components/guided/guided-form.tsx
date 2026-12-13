@@ -25,7 +25,7 @@ interface GuidedFormProps {
     /** The panels (What will happen, You will pay, the action). */
     aside?: React.ReactNode;
     /**
-     * A transaction panel is up (waiting, sent or confirmed): `status`, `aside` and the steps'
+     * The transaction is sent or confirmed: `status`, `aside` and the steps'
      * Edit buttons are hidden. Pass `locked` from `useWizardTx`.
      */
     locked?: boolean;

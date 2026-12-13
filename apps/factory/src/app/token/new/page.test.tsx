@@ -482,6 +482,15 @@ describe("Create a token (/token/new)", { timeout: 20_000 }, () => {
                 expect(screen.getByRole("button", { name: "Start over" })).toBeInTheDocument();
             };
 
+            it("waiting for the wallet: Edit and You will pay stay", async () => {
+                txMock.mockImplementation(() => new Promise<boolean>(() => {}));
+                renderPage();
+                await answerAll();
+                await userEvent.click(createButton());
+                expect(screen.getByRole("heading", { name: "Confirm in your wallet" })).toBeInTheDocument();
+                expectOpen();
+            });
+
             it("sent, waiting for a block: no Edit, no You will pay, no draft status, no Start over", async () => {
                 txMock.mockImplementation((_msgs: unknown, opts: TxOpts) => {
                     opts.onBroadcast?.("HASH1");
