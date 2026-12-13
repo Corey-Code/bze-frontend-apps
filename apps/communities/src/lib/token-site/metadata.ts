@@ -114,3 +114,29 @@ export async function tokenPageMetadata(denom: string | undefined, source: Token
         twitter: {card: "summary_large_image", title, description, images: [SITE_OG_IMAGE.url]},
     };
 }
+
+/**
+ * The head of a page under the token's site (Activity, a transaction, a holder): "Activity · CoinTrunk
+ * (CTR) | BeeZee Communities", read from the same source as the token page. Without metadata the
+ * page keeps the site-wide head; anything that isn't a factory denom is kept out of search.
+ */
+export async function tokenSubpageMetadata(page: string, denom: string | undefined, source: TokenHeadSource): Promise<Metadata> {
+    if (!denom || !denom.startsWith("factory/")) {
+        return {robots: {index: false, follow: true}};
+    }
+
+    const head = await source.get(denom);
+    if (!head) {
+        return {};
+    }
+
+    const title = `${page} · ${head.name} (${head.ticker}) | ${SITE_NAME}`;
+    const description = pageDescription(head);
+
+    return {
+        title,
+        description,
+        openGraph: {type: "website", siteName: SITE_NAME, title, description, images: [SITE_OG_IMAGE]},
+        twitter: {card: "summary_large_image", title, description, images: [SITE_OG_IMAGE.url]},
+    };
+}

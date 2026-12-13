@@ -2,7 +2,7 @@ import {describe, it, expect, vi} from "vitest";
 
 import {SITE_DESCRIPTION, SITE_OG_IMAGE, SITE_TITLE} from "@/lib/site-head";
 
-import {restTokenHeadSource, type TokenHeadData, type TokenHeadSource, tokenPageMetadata, tokenPagePath} from "./metadata";
+import {restTokenHeadSource, type TokenHeadData, type TokenHeadSource, tokenPageMetadata, tokenPagePath, tokenSubpageMetadata} from "./metadata";
 
 const VDL = "factory/bze13gzq40che93tgfm9kzmkpjamah5nj0j73pyhqk/uvdl";
 const VDL_URL = "/token?denom=factory%2Fbze13gzq40che93tgfm9kzmkpjamah5nj0j73pyhqk%2Fuvdl";
@@ -55,6 +55,30 @@ describe("tokenPageMetadata", () => {
         for (const denom of [undefined, "", "ubze", "ibc/ABC"]) {
             const src = source();
             expect(await tokenPageMetadata(denom, src)).toEqual({robots: {index: false, follow: true}});
+            expect(src.get).not.toHaveBeenCalled();
+        }
+    });
+});
+
+describe("tokenSubpageMetadata", () => {
+    it("names the page, then the token, then the site", async () => {
+        const meta = await tokenSubpageMetadata("Activity", VDL, source({name: "Vidulum", ticker: "VDL", description: "Vidulum App Token"}));
+
+        expect(meta.title).toBe("Activity · Vidulum (VDL) | BeeZee Communities");
+        expect(meta.description).toBe("Vidulum App Token. Stake, earn and burn VDL on the BeeZee blockchain.");
+        expect(meta.openGraph).toMatchObject({title: meta.title, description: meta.description, images: [SITE_OG_IMAGE]});
+        expect(meta.twitter).toMatchObject({title: meta.title, description: meta.description});
+        expect(meta.robots).toBeUndefined();
+    });
+
+    it("keeps the site-wide head when the token has no metadata", async () => {
+        expect(await tokenSubpageMetadata("Holder", VDL, source(undefined))).toEqual({});
+    });
+
+    it("keeps pages without a factory denom out of search, without asking the node", async () => {
+        for (const denom of [undefined, "", "ubze", "ibc/ABC"]) {
+            const src = source();
+            expect(await tokenSubpageMetadata("Transaction", denom, src)).toEqual({robots: {index: false, follow: true}});
             expect(src.get).not.toHaveBeenCalled();
         }
     });
