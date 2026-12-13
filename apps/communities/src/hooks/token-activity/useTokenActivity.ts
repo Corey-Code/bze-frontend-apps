@@ -28,8 +28,6 @@ import {
     type TxPosition,
 } from "@/lib/token-activity";
 
-import type {TokenTxFeed} from "@/hooks/token-site/useTokenLiveUpdates";
-
 import {scanKeys, scanRetry, stakingProgramsKey} from "./queries";
 import {useScanClient} from "./scan-client";
 import {useLiveTokenActivity} from "./useLiveTokenActivity";
@@ -41,8 +39,6 @@ export interface TokenActivityOptions {
     pageSize?: number;
     /** Every reward program (any staking denom), to tell which program unstakes are the token's; defaults to the chain's. */
     loadPrograms?: () => Promise<StakingRewardSDKType[]>;
-    /** Where new blocks come from, to refetch after the token's transactions; defaults to the app's chain feed. */
-    feed?: TokenTxFeed;
 }
 
 export interface TokenActivity {
@@ -164,11 +160,11 @@ async function readStakeExits(client: ScanClient, from: ExitCursors | null, sign
  */
 export function useTokenActivity(
     token: ActivityToken | undefined,
-    {rows: step = 25, pageSize = 100, loadPrograms = chainPrograms, feed}: TokenActivityOptions = {},
+    {rows: step = 25, pageSize = 100, loadPrograms = chainPrograms}: TokenActivityOptions = {},
 ): TokenActivity {
     const client = useScanClient();
     const denom = token?.denom ?? "";
-    useLiveTokenActivity(denom, feed);
+    useLiveTokenActivity(denom);
     const [wanted, setWanted] = useState(step);
 
     const transfers = useInfiniteQuery({

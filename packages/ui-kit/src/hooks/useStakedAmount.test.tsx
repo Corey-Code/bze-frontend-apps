@@ -73,4 +73,24 @@ describe("useStakedAmount", () => {
         expect(result.current.stakedAmount?.total.toString()).toBe('250');
         expect(q.getDenomReward).toHaveBeenCalledTimes(2);
     });
+
+    it("a failed reload keeps the amount already shown", async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        let fail = false;
+        const q = queries({
+            getDenomReward: vi.fn(async () => {
+                if (fail) throw new Error('node down');
+                return {staked_amount: '100'};
+            }),
+            getStakingRewards: vi.fn(async () => ({list: []})),
+        });
+        const {result} = renderHook(() => useStakedAmount(A, q));
+        await waitFor(() => expect(result.current.stakedAmount?.total.toString()).toBe('100'));
+
+        fail = true;
+        await act(async () => { await result.current.reload(); });
+        expect(result.current.stakedAmount?.total.toString()).toBe('100');
+        expect(result.current.hasError).toBe(true);
+        expect(result.current.isLoading).toBe(false);
+    });
 });

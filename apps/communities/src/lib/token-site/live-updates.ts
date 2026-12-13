@@ -100,10 +100,10 @@ export interface LiveTiming {
 }
 
 /** Staked is a chain read: it is right as soon as the block is. */
-export const STAKED_TIMING: LiveTiming = {quietMs: 2_000, maxWaitMs: 10_000};
+const STAKED_TIMING: LiveTiming = {quietMs: 2_000, maxWaitMs: 10_000};
 
 /** Activity is read from Scan, which indexes a block a few seconds after it. */
-export const ACTIVITY_TIMING: LiveTiming & { retryMs: number } = {quietMs: 3_000, maxWaitMs: 10_000, retryMs: 5_000};
+const ACTIVITY_TIMING: LiveTiming & { retryMs: number } = {quietMs: 3_000, maxWaitMs: 10_000, retryMs: 5_000};
 
 export interface LiveUpdater {
     /** A transaction touching the token landed at `height`. */

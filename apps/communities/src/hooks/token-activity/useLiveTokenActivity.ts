@@ -3,7 +3,7 @@
 import {useCallback} from "react";
 import {useQueryClient} from "@tanstack/react-query";
 
-import {useLiveUpdater, type TokenTxFeed} from "@/hooks/token-site/useTokenLiveUpdates";
+import {useLiveUpdater} from "@/hooks/token-site/useTokenLiveUpdates";
 import {createActivityUpdater} from "@/lib/token-site/live-updates";
 
 import {scanKeys} from "./queries";
@@ -15,7 +15,7 @@ import {useScanClient} from "./scan-client";
  * indexes a block a few seconds after it), once more when Scan hadn't reached the block yet.
  * Scan's newest indexed block is its newest transaction's (`/txs`, newest first).
  */
-export function useLiveTokenActivity(denom: string, feed?: TokenTxFeed): void {
+export function useLiveTokenActivity(denom: string): void {
     const client = useScanClient();
     const queryClient = useQueryClient();
 
@@ -29,5 +29,5 @@ export function useLiveTokenActivity(denom: string, feed?: TokenTxFeed): void {
         scanHeight: async () => (await client.txs({limit: 1})).items[0]?.height,
     }), [client, queryClient, denom]);
 
-    useLiveUpdater(denom, create, feed);
+    useLiveUpdater(denom, create);
 }

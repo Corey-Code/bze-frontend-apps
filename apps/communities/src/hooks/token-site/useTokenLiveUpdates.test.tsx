@@ -2,55 +2,30 @@ import React from "react";
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {act, renderHook} from "@testing-library/react";
 import {QueryClient, QueryClientProvider} from "@tanstack/react-query";
-import type {TendermintEvent} from "@bze/bze-ui-kit";
 
 import {scanKeys, ScanClientProvider} from "@/hooks/token-activity";
 import {useLiveTokenActivity} from "@/hooks/token-activity/useLiveTokenActivity";
 import type {ScanClient} from "@/lib/token-activity";
+import {chainEvent, fakeTokenTxFeed, newBlock, transferEvent} from "@/test-support/token-tx-feed";
 
-import {type TokenTxFeed, useLiveStaked, useTokenTxFeed} from "./useTokenLiveUpdates";
+import {TokenTxFeedProvider, useLiveStaked, useTokenTxFeed} from "./useTokenLiveUpdates";
 
 const TOKEN = "factory/bze1owner/upage";
 
-const event = (type: string, attributes: Record<string, string> = {}): TendermintEvent => ({
-    type,
-    attributes: Object.entries(attributes).map(([key, value]) => ({key, value, index: true})),
-});
-const transfer = (amount: string) => event("transfer", {recipient: "bze1to", sender: "bze1from", amount});
+const event = chainEvent;
+const transfer = transferEvent;
 
-const newBlock = (height: number, ...txEvents: TendermintEvent[][]) => ({
-    data: {value: {
-        block: {header: {height: String(height)}},
-        result_finalize_block: {events: [], tx_results: txEvents.map((events) => ({code: 0, events}))},
-    }},
-});
-
-/** A feed the test pushes blocks into. */
+/** The shared fake feed, with `wrapper` for renderHook. */
 function fakeFeed(programs: { reward_id: string; staking_denom: string }[] = []) {
-    const handlers = new Set<(result: unknown) => void>();
-    const loadPrograms = vi.fn(async () => programs);
-    const feed: TokenTxFeed = {
-        subscribe: (handler) => {
-            handlers.add(handler);
-            return () => { handlers.delete(handler); };
-        },
-        loadPrograms,
-    };
-    const push = async (result: unknown) => {
-        await act(async () => {
-            handlers.forEach((handler) => handler(result));
-            // Let a program read (a resolved promise) finish.
-            for (let i = 0; i < 5; i++) await Promise.resolve();
-        });
-    };
-    return {feed, push, loadPrograms, handlers};
+    const fake = fakeTokenTxFeed(programs);
+    return {...fake, wrapper: fake.Provider};
 }
 
 describe("useTokenTxFeed", () => {
     it("reports the blocks with a transaction touching the token, and only those", async () => {
-        const {feed, push} = fakeFeed();
+        const {push, wrapper} = fakeFeed();
         const onTokenTx = vi.fn();
-        renderHook(() => useTokenTxFeed(TOKEN, onTokenTx, feed));
+        renderHook(() => useTokenTxFeed(TOKEN, onTokenTx), {wrapper});
 
         await push(newBlock(10, [transfer("5ubze")]));
         await push(newBlock(11, [transfer(`5${TOKEN}`)]));
@@ -59,9 +34,9 @@ describe("useTokenTxFeed", () => {
     });
 
     it("tells a program exit's token from the reward programs, read once per unknown program", async () => {
-        const {feed, push, loadPrograms} = fakeFeed([{reward_id: "7", staking_denom: TOKEN}, {reward_id: "8", staking_denom: "ubze"}]);
+        const {push, loadPrograms, wrapper} = fakeFeed([{reward_id: "7", staking_denom: TOKEN}, {reward_id: "8", staking_denom: "ubze"}]);
         const onTokenTx = vi.fn();
-        renderHook(() => useTokenTxFeed(TOKEN, onTokenTx, feed));
+        renderHook(() => useTokenTxFeed(TOKEN, onTokenTx), {wrapper});
 
         const exit = (id: string) => [event("bze.rewards.StakingRewardExitEvent", {reward_id: `"${id}"`})];
         await push(newBlock(20, exit("8")));
@@ -73,8 +48,8 @@ describe("useTokenTxFeed", () => {
     });
 
     it("unsubscribes on unmount", () => {
-        const {feed, handlers} = fakeFeed();
-        const {unmount} = renderHook(() => useTokenTxFeed(TOKEN, vi.fn(), feed));
+        const {handlers, wrapper} = fakeFeed();
+        const {unmount} = renderHook(() => useTokenTxFeed(TOKEN, vi.fn()), {wrapper});
 
         expect(handlers.size).toBe(1);
         unmount();
@@ -101,12 +76,14 @@ describe("token page live updates (Staked + activity)", () => {
         const client = {txs: scanTxs} as unknown as ScanClient;
         const wrapper = ({children}: { children: React.ReactNode }) => (
             <QueryClientProvider client={queryClient}>
-                <ScanClientProvider client={client}>{children}</ScanClientProvider>
+                <TokenTxFeedProvider feed={feed}>
+                    <ScanClientProvider client={client}>{children}</ScanClientProvider>
+                </TokenTxFeedProvider>
             </QueryClientProvider>
         );
         const view = renderHook(() => {
-            useLiveStaked(TOKEN, reloadStaked, feed);
-            useLiveTokenActivity(TOKEN, feed);
+            useLiveStaked(TOKEN, reloadStaked);
+            useLiveTokenActivity(TOKEN);
         }, {wrapper});
 
         // One activity refetch = the token's Scan reads + the stake exits.

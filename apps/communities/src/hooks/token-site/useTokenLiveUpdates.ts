@@ -1,6 +1,6 @@
 'use client';
 
-import {useCallback, useEffect, useRef} from "react";
+import {createContext, createElement, type ReactNode, useCallback, useContext, useEffect, useRef} from "react";
 import {getChainFeed, getSettings, getStakingRewards} from "@bze/bze-ui-kit";
 
 import {
@@ -31,11 +31,20 @@ export const chainTokenTxFeed: TokenTxFeed = {
     loadPrograms: async () => (await getStakingRewards()).list,
 };
 
+const TokenTxFeedContext = createContext<TokenTxFeed>(chainTokenTxFeed);
+
+/** Swaps the feed the live hooks below listen to (tests); the app uses the chain feed by default. */
+export function TokenTxFeedProvider({feed, children}: { feed: TokenTxFeed; children: ReactNode }) {
+    return createElement(TokenTxFeedContext.Provider, {value: feed}, children);
+}
+
 /**
  * Calls `onTokenTx(height)` for every new block with a transaction touching `denom` (see
- * lib/token-site/live-updates.ts), while mounted. `feed` is read when the denom changes.
+ * lib/token-site/live-updates.ts), while mounted. The feed (`TokenTxFeedProvider`) is read when
+ * the denom changes.
  */
-export function useTokenTxFeed(denom: string, onTokenTx: (height: number) => void, feed: TokenTxFeed = chainTokenTxFeed): void {
+export function useTokenTxFeed(denom: string, onTokenTx: (height: number) => void): void {
+    const feed = useContext(TokenTxFeedContext);
     const onTokenTxRef = useRef(onTokenTx);
     const feedRef = useRef(feed);
     useEffect(() => {
@@ -74,7 +83,7 @@ export function useTokenTxFeed(denom: string, onTokenTx: (height: number) => voi
 }
 
 /** Runs `create`'s updater while `denom` stays, and hands it each transaction touching `denom`. */
-export function useLiveUpdater(denom: string, create: () => LiveUpdater, feed?: TokenTxFeed): void {
+export function useLiveUpdater(denom: string, create: () => LiveUpdater): void {
     const createRef = useRef(create);
     useEffect(() => {
         createRef.current = create;
@@ -92,16 +101,16 @@ export function useLiveUpdater(denom: string, create: () => LiveUpdater, feed?: 
     }, [denom]);
 
     const onTokenTx = useCallback((height: number) => updater.current?.onTokenTx(height), []);
-    useTokenTxFeed(denom, onTokenTx, feed);
+    useTokenTxFeed(denom, onTokenTx);
 }
 
 /** Re-reads Staked (`reload`) after transactions touching `denom`, once per burst (debounced with a cap). */
-export function useLiveStaked(denom: string, reload: () => void | Promise<void>, feed?: TokenTxFeed): void {
+export function useLiveStaked(denom: string, reload: () => void | Promise<void>): void {
     const reloadRef = useRef(reload);
     useEffect(() => {
         reloadRef.current = reload;
     }, [reload]);
 
     const create = useCallback(() => createStakedUpdater(() => reloadRef.current()), []);
-    useLiveUpdater(denom, create, feed);
+    useLiveUpdater(denom, create);
 }
