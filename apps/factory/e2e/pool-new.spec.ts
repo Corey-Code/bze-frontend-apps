@@ -25,9 +25,9 @@ test("walks Pair · Starting amounts · Fees up to Review with the pool fee", as
     await expect(amounts.getByText("This first deposit stays in the pool forever.")).toBeVisible();
     await amounts.getByLabel("VDL").fill("1000");
     await amounts.getByLabel("TBZE").fill("2");
-    await expect(amounts.getByTestId("starting-price")).toContainText("1 VDL = 0.002000 TBZE");
+    await expect(amounts.getByTestId("starting-price")).toContainText("1 VDL = 0.002 TBZE");
     await amounts.getByRole("button", {name: "Continue", exact: true}).click();
-    await expect(amounts).toContainText("1,000 VDL + 2 TBZE · 0.002000 TBZE per VDL");
+    await expect(amounts).toContainText("1,000 VDL + 2 TBZE · 0.002 TBZE per VDL");
 
     const fees = page.getByRole("region", {name: "Fees"});
     await expect(fees).toHaveAttribute("data-state", "active");

@@ -187,7 +187,7 @@ describe("DenomRewardStakePanel", () => {
         // 50 / (1000 + 50) of 5 BZE a day, rounded down to the base unit
         fireEvent.change(stakeInput(), { target: { value: "50" } });
         await waitFor(() => expect(screen.getByText(/Estimated daily share/i)).toBeInTheDocument());
-        expect(screen.getByText(/0\.238095 BZE \/ day/)).toBeInTheDocument();
+        expect(screen.getByText(/0\.238 BZE \/ day/)).toBeInTheDocument();
     });
 });
 

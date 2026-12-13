@@ -132,13 +132,16 @@ export const describeOrderResult = async (summary: OrderTxSummary, market: Order
 
     const {baseTicker, quoteTicker, baseDecimals, quoteDecimals} = market;
     const amount = (u: BigNumber) => `${prettyAmount(uAmountToAmount(u.toFixed(0), baseDecimals))} ${baseTicker}`;
-    const price = (u: BigNumber) => prettyAmount(uPriceToPrice(u.toFixed(), quoteDecimals, baseDecimals));
+    // a price the user typed shows exact (plain notation, never cut); the average fill price is
+    // computed, so it gets the short display form
+    const price = (u: BigNumber) => uPriceToPrice(u.toFixed(), quoteDecimals, baseDecimals);
+    const avgPrice = (u: BigNumber) => prettyAmount(price(u));
     const parts: string[] = [];
 
     const filled = summary.filledAmount.gt(0);
     if (filled) {
         const verb = summary.side === 'sell' ? 'Sold' : 'Bought';
-        parts.push(`${verb} ${amount(summary.filledAmount)} at an average price of ${price(summary.avgPrice)} ${quoteTicker}.`);
+        parts.push(`${verb} ${amount(summary.filledAmount)} at an average price of ${avgPrice(summary.avgPrice)} ${quoteTicker}.`);
     }
 
     const placedTotal = summary.placed.reduce((sum, p) => sum.plus(p.amount), new BigNumber(0));

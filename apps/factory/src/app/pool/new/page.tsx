@@ -50,6 +50,7 @@ import {
     createPoolMsgValue,
     pairProblem,
     startingPrice,
+    startingPriceText,
     swapFeeSummary,
     validateSwapFee,
 } from '@/lib/pool-new'
@@ -109,7 +110,7 @@ function PoolNewContent() {
     }, [baseAsset, quoteAsset, baseAmount, quoteAmount, baseBalance, quoteBalance, connected])
 
     const price = amountsValid ? startingPrice(baseAmount, quoteAmount) : undefined
-    const priceText = price ? prettyAmount(price) : ''
+    const priceText = price ? startingPriceText(price) : ''
     const priceUsd = price && quotePrice.hasPrice ? quotePrice.totalUsdValue(price) : undefined
 
     const swapFeeError = validateSwapFee(swapFee)
