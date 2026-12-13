@@ -25,6 +25,8 @@ const errorsMap: { [key: string]: string } = {
     "validator for this address is currently jailed": "This validator is jailed, so its unbonding can not be cancelled until it is unjailed.",
     "unbonding delegation is already processed": "This unbonding has already completed, so it can not be cancelled any more. Refresh the page.",
     "unbonding delegation entry is not found at block height": "This unbonding entry no longer exists — it may have completed or been cancelled already. Refresh the page.",
+    // Redelegate (cosmos x/staking ErrTransitiveRedelegation): stake moved into the source validator is still maturing
+    "redelegation to this validator already in progress": "Stake that was just moved to this validator can't be moved again until the earlier move completes.",
     // v8.3.0 refusals. The chain's raw texts are matched by substring (prefixes vary).
     // IBC rate limit (x/ratelimit, outgoing transfer over the daily quota)
     "exceeds quota": "This transfer is over today's limit for this route. Try a smaller amount or try again later.",

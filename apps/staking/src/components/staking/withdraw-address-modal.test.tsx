@@ -12,8 +12,9 @@ const NEW = "bze1qvpsxqcrqvpsxqcrqvpsxqcrqvpsxqcrlr237u";
 const VALOPER = "bzevaloper1qyqszqgpqyqszqgpqyqszqgpqyqszqgphnj7t5";
 const COSMOS = "cosmos1qvpsxqcrqvpsxqcrqvpsxqcrqvpsxqcrz8x6vt";
 
-const { txMock, withdrawAddressMock, toastErrorMock, chainState } = vi.hoisted(() => ({
+const { txMock, withdrawAddressMock, toastErrorMock, clickableSuccessMock, chainState } = vi.hoisted(() => ({
     txMock: vi.fn(),
+    clickableSuccessMock: vi.fn(),
     withdrawAddressMock: vi.fn(),
     toastErrorMock: vi.fn(),
     // The connected account; a test switches it to mimic an account change in the wallet.
@@ -27,7 +28,7 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => {
         ...actual,
         useSDKTx: () => ({ tx: txMock, progressTrack: "" }),
         useCanAffordTx: () => ({ canAfford: true, message: "" }),
-        useToast: () => ({ toast: { success: vi.fn(), error: toastErrorMock } }),
+        useToast: () => ({ toast: { success: vi.fn(), error: toastErrorMock, clickableSuccess: clickableSuccessMock } }),
         getChainAddressPrefix: () => "bze",
         getDelegatorWithdrawAddress: withdrawAddressMock,
     };
@@ -53,6 +54,7 @@ beforeEach(() => {
     txMock.mockReset();
     withdrawAddressMock.mockReset();
     toastErrorMock.mockReset();
+    clickableSuccessMock.mockReset();
     chainState.address = ME;
 });
 
@@ -79,11 +81,33 @@ describe("WithdrawAddressModal", () => {
 
         expect(txMock).toHaveBeenCalledTimes(1);
         const [messages, options] = txMock.mock.calls[0];
-        expect(options).toEqual({ abortOnSimulationError: true });
+        expect(options).toMatchObject({ abortOnSimulationError: true, successToast: false });
         expect(messages).toHaveLength(1);
         expect(messages[0].typeUrl).toBe("/cosmos.distribution.v1beta1.MsgSetWithdrawAddress");
         expect(messages[0].value).toMatchObject({ delegatorAddress: ME, withdrawAddress: NEW });
         expect(onSuccess).toHaveBeenCalledTimes(1);
+    });
+
+    it("shows one success toast, with a link to the transaction", async () => {
+        withdrawAddressMock.mockResolvedValue(ME);
+        txMock.mockImplementation(async (_msgs, options) => {
+            options.onSuccess({ txhash: "ABC123", height: 10, code: 0 });
+            return true;
+        });
+        const user = userEvent.setup();
+        renderModal();
+        await screen.findByText("This wallet");
+
+        await user.type(screen.getByLabelText("New rewards address"), NEW);
+        await user.click(screen.getByRole("button", { name: "Set address" }));
+
+        expect(clickableSuccessMock).toHaveBeenCalledTimes(1);
+        expect(clickableSuccessMock).toHaveBeenCalledWith(
+            "Rewards address updated",
+            expect.any(Function),
+            "View on Explorer",
+            `Rewards are now paid to ${NEW}.`,
+        );
     });
 
     it("refuses a validator address and another network's address", async () => {
