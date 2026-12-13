@@ -201,7 +201,7 @@ function DaoNewContent() {
                     <VStack align="start" gap="4px" data-testid="dao-new-no-source">
                         <Text>{`No reward of ${ticker} can vote yet: a DAO needs rewards with at least ${electorate.minLock} days of lock.`}</Text>
                         <Link asChild color="hg.link" fontWeight="600"><NextLink href={withReturn(compoundedNewHref(denom), back)}>{`Make ${ticker} stakable`}</NextLink></Link>
-                        <Link asChild color="hg.link" fontWeight="600"><NextLink href={withReturn(simpleRewardHref({ staking: denom }), back)}>{`Create a simple reward with at least ${electorate.minLock} days of lock`}</NextLink></Link>
+                        <Link asChild color="hg.link" fontWeight="600"><NextLink href={withReturn(simpleRewardHref({ staking: denom, lock: electorate.minLock }), back)}>{`Create a simple reward with at least ${electorate.minLock} days of lock`}</NextLink></Link>
                     </VStack>
                 </BlockerNote>
             )

@@ -15,7 +15,7 @@ type TxOpts = {
     onSuccess?: (res: { txhash: string; height: number; code: number }) => void;
     onFailure?: (reason: string, details?: { stage: string }) => void;
 };
-const { queryParams, wallet, feeState, balances, payment, navigateMock, txMock, restTx } = vi.hoisted(() => ({
+const { queryParams, wallet, feeState, balances, payment, navigateMock, txMock, restTx, daoParams } = vi.hoisted(() => ({
     queryParams: { current: new URLSearchParams() },
     wallet: { address: "bze1me" as string | undefined },
     feeState: { fee: { denom: "ubze", amount: "25000000" } as { denom: string; amount: string } | undefined },
@@ -24,6 +24,8 @@ const { queryParams, wallet, feeState, balances, payment, navigateMock, txMock, 
     navigateMock: vi.fn(),
     txMock: vi.fn(),
     restTx: { events: [] as unknown[] },
+    // The x/dao params the lock note reads; `undefined` = a node without the DAO module.
+    daoParams: { minLock: 5 as number | undefined },
 }));
 
 vi.mock("next/navigation", () => ({
@@ -80,6 +82,10 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => {
         useBalance: (denom: string) => ({ balance: { denom, amount: new BN(balances.current[denom] ?? "0") }, isLoading: false }),
         useAssetPrice: () => ({ hasPrice: false, totalUsdValue: () => new BN(0), uAmountUsdValue: () => new BN(0) }),
         useCreationFees: () => ({ fees: { createStakingRewardFee: feeState.fee }, isLoading: false }),
+        getDaoParams: async () => {
+            if (daoParams.minLock === undefined) throw new actual.DaoModuleNotSupportedError("not supported");
+            return { max_sr_per_dao: "5", min_electorate_lock_days: daoParams.minLock };
+        },
         getSettings: () => ({ endpoints: { restEndpoint: "https://rest.test" } }),
         getDexApp: () => ({ href: "https://dex.test" }),
         getExplorerTxURL: (hash: string) => `https://explorer.test/txs/${hash}`,
@@ -150,6 +156,7 @@ beforeEach(() => {
     payment.paysWithAlt = false;
     payment.canPayFee = true;
     payment.shortMessage = undefined;
+    daoParams.minLock = 5;
     navigateMock.mockReset();
     txMock.mockReset();
     txSucceeds();
@@ -304,6 +311,68 @@ describe("Create a simple reward (/reward/new)", { timeout: 20_000 }, () => {
             await answerBudget("1", "10");
             await answerRules("7", "2.5");
             expect(step("Rules")).toHaveTextContent("7-day lock · min 2.5 TOK/BZE LP");
+        });
+
+        it("starts at the lock a link hands over (?lock=), still editable", async () => {
+            queryParams.current = new URLSearchParams({ staking: "utok", lock: "5" });
+            renderPage();
+            await answerBudget("1", "10", "ubze");
+            const lockInput = within(step("Rules")).getByLabelText(/Unstaking lock/);
+            expect(lockInput).toHaveValue("5");
+            await userEvent.clear(lockInput);
+            await userEvent.type(lockInput, "2");
+            await userEvent.click(button(step("Rules"), "Review reward"));
+            expect(step("Rules")).toHaveTextContent("2-day lock · no minimum");
+        });
+
+        it("ignores a ?lock= that is no valid lock", async () => {
+            queryParams.current = new URLSearchParams({ staking: "utok", lock: "abc" });
+            renderPage();
+            await answerBudget("1", "10", "ubze");
+            expect(within(step("Rules")).getByLabelText(/Unstaking lock/)).toHaveValue("0");
+        });
+
+        it("warns, without blocking, that a lock under the chain's minimum can't vote in a DAO", async () => {
+            renderPage();
+            await answerStake();
+            await answerBudget("1", "10");
+            const note = await within(step("Rules")).findByText("With a lock under 5 days, stakers of this reward won't be able to vote in a DAO. The lock can't be changed later.");
+            expect(note).toHaveAttribute("role", "status");
+            expect(button(step("Rules"), "Review reward")).toBeEnabled();
+        });
+
+        it("tells a lock at or above the minimum that its stakers can vote in a DAO", async () => {
+            queryParams.current = new URLSearchParams({ staking: "utok", lock: "5" });
+            renderPage();
+            await answerBudget("1", "10", "ubze");
+            const atMin = "Stakers of this reward can vote in a DAO: it needs a lock of at least 5 days. The lock can't be changed later.";
+            expect(await within(step("Rules")).findByText(atMin)).toBeInTheDocument();
+            const lockInput = within(step("Rules")).getByLabelText(/Unstaking lock/);
+            await userEvent.clear(lockInput);
+            await userEvent.type(lockInput, "30");
+            expect(within(step("Rules")).getByText(atMin)).toBeInTheDocument();
+            expect(within(step("Rules")).queryByText(/won't be able to vote/)).not.toBeInTheDocument();
+        });
+
+        it("still says the lock can't be changed while the lock field is empty or invalid", async () => {
+            renderPage();
+            await answerStake();
+            await answerBudget("1", "10");
+            const lockInput = within(step("Rules")).getByLabelText(/Unstaking lock/);
+            await userEvent.clear(lockInput);
+            expect(await within(step("Rules")).findByText("The lock can't be changed later.")).toBeInTheDocument();
+            await userEvent.type(lockInput, "abc");
+            expect(within(step("Rules")).getByText("The lock can't be changed later.")).toBeInTheDocument();
+            expect(within(step("Rules")).queryByText(/vote in a DAO/)).not.toBeInTheDocument();
+        });
+
+        it("only says the lock can't be changed when the chain has no DAO module", async () => {
+            daoParams.minLock = undefined;
+            renderPage();
+            await answerStake();
+            await answerBudget("1", "10");
+            expect(await within(step("Rules")).findByText("The lock can't be changed later.")).toBeInTheDocument();
+            expect(within(step("Rules")).queryByText(/vote in a DAO/)).not.toBeInTheDocument();
         });
 
         it("refuses a lock over 3,650 days", async () => {

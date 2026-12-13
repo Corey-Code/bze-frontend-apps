@@ -11,6 +11,7 @@ import {
 } from "@bze/bze-ui-kit";
 
 import {useBurningHistory} from "@/hooks/useBurningHistory";
+import {useLiveStaked} from "@/hooks/token-site/useTokenLiveUpdates";
 
 /** The token page's key numbers in display units (USD for cap and volume); absent = hidden. */
 export interface KeyNumbers {
@@ -29,7 +30,10 @@ export function useKeyNumbers(denom: string): KeyNumbers {
     const {burnHistory, isLoading: burnsLoading} = useBurningHistory(denom);
     // Staked T in base units (ui-kit): holders pool + every program staking T, finished ones
     // included. Hidden while loading or when the holders pool could not be read.
-    const stakedBase = useStakedAmount(denom).stakedAmount?.total;
+    const {stakedAmount, reload: reloadStaked} = useStakedAmount(denom);
+    const stakedBase = stakedAmount?.total;
+    // Read again after transactions touching the token (debounced, see useLiveStaked).
+    useLiveStaked(denom, reloadStaked);
 
     return useMemo(() => {
         const numbers: KeyNumbers = {};

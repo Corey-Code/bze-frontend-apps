@@ -10,7 +10,7 @@ import type { Asset } from "@bze/bze-ui-kit";
 const { mocks, HALTED, MARKET, MARKET_ID } = vi.hoisted(() => {
     const HALTED = "factory/bze1creator/uhalt";
     return {
-        mocks: { halted: new Set<string>(), tx: vi.fn(), myOrders: [] as unknown[], balance: "0", paused: [] as string[], sell: [] as unknown[], info: vi.fn(), clickable: vi.fn(), fetchOrders: vi.fn(), marketHistory: [] as unknown[], myHistory: [] as unknown[] },
+        mocks: { halted: new Set<string>(), tx: vi.fn(), myOrders: [] as unknown[], balance: "0", paused: [] as string[], sell: [] as unknown[], info: vi.fn(), clickable: vi.fn(), fetchOrders: vi.fn(), marketHistory: [] as unknown[], myHistory: [] as unknown[], marketLoading: false, marketId: "" },
         HALTED,
         MARKET: { base: HALTED, quote: "ubze" },
         MARKET_ID: `${HALTED}/ubze`,
@@ -22,7 +22,7 @@ vi.mock("@interchain-kit/react", () => ({
 }));
 
 vi.mock("@/hooks/useNavigation", () => ({
-    useNavigationWithParams: () => ({ idParam: MARKET_ID, toExchangePage: vi.fn() }),
+    useNavigationWithParams: () => ({ idParam: mocks.marketId, toExchangePage: vi.fn() }),
 }));
 
 vi.mock("@/components/ui/trading/chart", () => ({ LightweightChart: () => null }));
@@ -36,7 +36,7 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => {
     const gasFee = { denom: "ubze", amount: new BigNumber(0), displayAmount: new BigNumber(0), ticker: "BZE", isNative: true, isLoading: false };
     return {
         ...actual,
-        useMarket: () => ({ market: MARKET, marketId: MARKET_ID, marketData: undefined }),
+        useMarket: (id: string) => ({ market: id ? MARKET : undefined, marketId: id, marketData: undefined, isLoading: mocks.marketLoading }),
         useAsset: (denom: string) => ({ asset: assets[denom], isLoading: false }),
         useBalance: (denom: string) => ({ balance: { denom, amount: new BigNumber(0) } }),
         useBalances: () => ({ getBalanceByDenom: (denom: string) => ({ denom, amount: new BigNumber(mocks.balance) }) }),
@@ -94,6 +94,8 @@ beforeEach(() => {
     mocks.fetchOrders.mockReset();
     mocks.marketHistory = [];
     mocks.myHistory = [];
+    mocks.marketLoading = false;
+    mocks.marketId = MARKET_ID;
 });
 
 describe("trading page on a governance-halted market", () => {
@@ -475,5 +477,59 @@ describe("trade history times", () => {
         fireEvent.click(screen.getByRole("tab", { name: "My History" }));
 
         expect(await screen.findByText("3 Dec 2025, 23:31")).toBeInTheDocument();
+    });
+});
+
+describe("trading page while it loads", () => {
+    it("shows shimmer rows in the order book and the lists, and their \"No…\" texts only once loaded", async () => {
+        mocks.myOrders = [];
+        mocks.sell = [];
+        renderPage();
+
+        // Before the first fetches resolve: the order book (both sides) and Your Orders shimmer.
+        expect(screen.getAllByTestId("order-book-loading")).toHaveLength(3);
+        expect(screen.getByTestId("table-loading")).toBeInTheDocument();
+        for (const text of ["No sell orders", "No buy orders", "No market history", "No active orders"]) {
+            expect(screen.queryByText(text)).not.toBeInTheDocument();
+        }
+
+        expect(await screen.findByText("No sell orders")).toBeInTheDocument();
+        expect(await screen.findByText("No buy orders")).toBeInTheDocument();
+        expect(await screen.findByText("No market history")).toBeInTheDocument();
+        expect(await screen.findByText("No active orders")).toBeInTheDocument();
+        expect(screen.queryByTestId("order-book-loading")).not.toBeInTheDocument();
+        expect(screen.queryByTestId("table-loading")).not.toBeInTheDocument();
+    });
+
+    it("shows My History's \"No history\" only after it loaded", async () => {
+        renderPage();
+
+        fireEvent.click(screen.getByRole("tab", { name: "My History" }));
+
+        expect(await screen.findByText("No history")).toBeInTheDocument();
+        expect(screen.queryByTestId("table-loading")).not.toBeInTheDocument();
+    });
+
+    it("shows the empty lists, not a shimmer, when the page has no market id", () => {
+        mocks.marketId = "";
+        renderPage();
+
+        expect(screen.queryByTestId("order-book-loading")).not.toBeInTheDocument();
+        expect(screen.queryByTestId("table-loading")).not.toBeInTheDocument();
+        for (const text of ["No sell orders", "No buy orders", "No market history", "No active orders"]) {
+            expect(screen.getByText(text)).toBeInTheDocument();
+        }
+        fireEvent.click(screen.getByRole("tab", { name: "My History" }));
+        expect(screen.getByText("No history")).toBeInTheDocument();
+    });
+
+    it("shimmers the 24h figures until the market data has loaded", () => {
+        mocks.marketLoading = true;
+        renderPage();
+
+        for (const label of ["24h Volume", "24h High", "24h Low"]) {
+            const stat = screen.getByText(label).parentElement as HTMLElement;
+            expect(within(stat).getByTestId("shimmer")).toBeInTheDocument();
+        }
     });
 });

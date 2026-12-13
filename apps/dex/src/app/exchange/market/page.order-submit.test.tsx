@@ -37,7 +37,7 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => {
     const gasFee = { denom: "ubze", amount: new BigNumber(0), displayAmount: new BigNumber(0), ticker: "BZE", isNative: true, isLoading: false };
     return {
         ...actual,
-        useMarket: () => ({ market: MARKET, marketId: MARKET_ID, marketData: undefined }),
+        useMarket: () => ({ market: MARKET, marketId: MARKET_ID, marketData: undefined, isLoading: false }),
         useAsset: (denom: string) => ({ asset: assets[denom], isLoading: false }),
         useBalance: (denom: string) => ({ balance: { denom, amount: new BigNumber(0) } }),
         useBalances: () => ({ getBalanceByDenom: (denom: string) => ({ denom, amount: new BigNumber("1000000000000") }) }),

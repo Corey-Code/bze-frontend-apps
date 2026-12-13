@@ -142,7 +142,7 @@ test.describe("a stake proposal in voting", () => {
         await expect(actions.nth(0).getByTestId("action-title")).toHaveText("Pay from the treasury");
         await expect(actions.nth(1).getByTestId("config-change").first()).toContainText("quorum: 40% → 50%");
         await expect(actions.nth(1)).toContainText("voting period: 3 days → 2 days");
-        await expect(actions.nth(2).getByTestId("action-title")).toContainText("Hand Stakers club to its own voters");
+        await expect(actions.nth(2).getByTestId("action-title")).toContainText("Change admin of Stakers club to its own voters");
         await expect(actions.nth(3).getByTestId("action-raw")).toContainText("/cosmos.staking.v1beta1.MsgDelegate");
 
         // the raw JSON holds all four messages, in the order of the cards
@@ -244,9 +244,9 @@ test.describe("a stake proposal in voting", () => {
         await connectWallet(page);
 
         await expect(page.getByTestId("your-vote")).toContainText("Can't vote");
-        await expect(page.getByTestId("vote-disabled-reason")).toContainText("You joined or added to your stake after this proposal started");
+        await expect(page.getByTestId("vote-disabled-reason")).toContainText("You joined after this proposal started, so your stake counts 0 here.");
         // 1 BZE in staking reward 17, none of it counted, joined at block 150 (the proposal started at 100)
-        await expect(page.getByTestId("not-counted")).toHaveText(/^Your 1 T?BZE in Staking reward 17 doesn't count here: you joined or added to it after this proposal started\.$/);
+        await expect(page.getByTestId("not-counted")).toHaveText(/^Your 1 T?BZE in Staking reward 17 doesn't count here: it was added after this proposal started\.$/);
     });
 
     test("with Scan down it still renders from the chain: stake denom from the electorate, votes from the chain's ballots", async ({page, network}) => {

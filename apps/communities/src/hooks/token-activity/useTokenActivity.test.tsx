@@ -7,6 +7,8 @@ import {MSG, type ScanClient, ScanError, type ScanPage, type ScanTransfer, type 
 import type {StakingRewardSDKType} from "@bze/bzejs/bze/rewards/store";
 import {AssetsContext} from "@bze/bze-ui-kit";
 
+import {fakeTokenTxFeed, newBlock, transferEvent} from "@/test-support/token-tx-feed";
+
 import {ScanClientProvider} from "./scan-client";
 import {useTokenActivity} from "./useTokenActivity";
 
@@ -83,13 +85,16 @@ const PROGRAMS = [
 const byType = (lists: Partial<Record<string, ScanTxSummary[]>>): TxsFn => async (params) => ({items: lists[params?.type ?? ""] ?? [], next_cursor: null});
 
 /** Renders the hook; with `tickers`, inside an assets context knowing those denoms' tickers. */
-function render(client: ScanClient, rows = 5, tickers?: Record<string, string>) {
+function render(client: ScanClient, rows = 5, tickers?: Record<string, string>, feed = fakeTokenTxFeed()) {
+    const {Provider: FeedProvider} = feed;
     const queryClient = new QueryClient({defaultOptions: {queries: {retry: false, retryDelay: 0}}});
     const assets = tickers ? {assetsMap: new Map(Object.entries(tickers).map(([denom, ticker]) => [denom, {denom, ticker}]))} : undefined;
     const wrapper = ({children}: { children: React.ReactNode }) => (
         <QueryClientProvider client={queryClient}>
             <AssetsContext.Provider value={assets as never}>
-                <ScanClientProvider client={client}>{children}</ScanClientProvider>
+                <FeedProvider>
+                    <ScanClientProvider client={client}>{children}</ScanClientProvider>
+                </FeedProvider>
             </AssetsContext.Provider>
         </QueryClientProvider>
     );
@@ -350,4 +355,25 @@ describe("useTokenActivity", () => {
         await waitFor(() => expect(result.current.rows.map((row) => row.txHash)).toEqual([hash(1), hash(30), hash(50)]));
         expect(result.current.isLoadMoreError).toBe(false);
     });
+
+    it("refetches the transfers and the stake exits after a transaction touching the token", async () => {
+        // Scan's newest transaction is past the block, so the refetch doesn't wait for a retry.
+        const txs: TxsFn = async (params) => ({items: params?.type ? [] : [summary(0, MSG.multiSwap, {}, {height: 5000})], next_cursor: null});
+        const client = mockClient([{items: [move(1)], next_cursor: null}], txs);
+        const feed = fakeTokenTxFeed();
+        const {result} = render(client, 5, undefined, feed);
+        await waitFor(() => expect(result.current.rows).toHaveLength(1));
+        const exitReads = () => client.txs.mock.calls.filter(([params]) => params?.type).length;
+        const transferReads = client.tokenTransfers.mock.calls.length;
+        const exitReadsBefore = exitReads();
+
+        await feed.push(newBlock(1001, [transferEvent(`10000000${DENOM}`)]));
+
+        // A few seconds later (Scan indexing), both lists are read again.
+        await waitFor(() => {
+            expect(client.tokenTransfers.mock.calls.length).toBeGreaterThan(transferReads);
+            expect(exitReads()).toBeGreaterThan(exitReadsBefore);
+        }, {timeout: 6_000});
+        expect(client.txs).toHaveBeenCalledWith({limit: 1});
+    }, 10_000);
 });

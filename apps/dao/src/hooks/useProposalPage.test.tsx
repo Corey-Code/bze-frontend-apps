@@ -44,6 +44,17 @@ describe("useProposalPage", () => {
         expect(result.current.data?.model.tally?.yes).toBe("400");
     });
 
+    it("counts the polls that answered, so the wallet's own reads can follow them", async () => {
+        const getProposal = vi.fn(async () => ({...RESPONSE, proposal: PROPOSAL}));
+        const {result} = renderHook(() => useProposalPage(depsWith(getProposal), "7", 1000));
+        await waitFor(() => expect(result.current.data).not.toBeNull());
+        expect(result.current.polls).toBe(0);
+        await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+        await waitFor(() => expect(result.current.polls).toBe(1));
+        await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+        await waitFor(() => expect(result.current.polls).toBe(2));
+    });
+
     it("stops polling once the proposal has left voting", async () => {
         const getProposal = vi.fn(async () => ({...RESPONSE, proposal: {...PROPOSAL, status: "EXECUTED" as const}}));
         const {result} = renderHook(() => useProposalPage(depsWith(getProposal), "7", 1000));
