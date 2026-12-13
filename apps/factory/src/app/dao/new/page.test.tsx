@@ -180,7 +180,7 @@ describe("/dao/new without ?denom=", () => {
     it("numbers its questions out of every step, the shared flow's included", async () => {
         renderPage();
         // no total until the type is chosen: the stakers path has one step more than a member list
-        expect(screen.getByText("Step 1")).toBeInTheDocument();
+        expect(screen.getByText(/^Step 1 ·/)).toBeInTheDocument();
         expect(screen.queryByText(/Step 1 of/)).not.toBeInTheDocument();
         await chooseVoters(/Stakers/);
         expect(screen.getByText(/Step 2 of 7/)).toBeInTheDocument();
@@ -523,6 +523,7 @@ describe("/dao/new draft", () => {
         report(draft({ name: "Latest" }));
         await userEvent.click(screen.getByRole("button", { name: "Edit Type" }));
         await chooseVoters(/Stakers/);
+        await userEvent.click(screen.getByRole("button", { name: "Edit Type" }));
         await chooseVoters(/A member list/);
         expect(lastFlow().draft).toMatchObject({ name: "Latest" });
     });

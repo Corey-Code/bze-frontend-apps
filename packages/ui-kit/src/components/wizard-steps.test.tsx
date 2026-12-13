@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
-import {describe, expect, it, vi} from 'vitest'
-import {fireEvent, render, screen} from '@testing-library/react'
+import {afterEach, describe, expect, it, vi} from 'vitest'
+import {cleanup, fireEvent, render, screen} from '@testing-library/react'
 import {ChakraProvider, defaultSystem} from '@chakra-ui/react'
 import {DaoVotersChoice, WizardStep} from './wizard-steps'
+
+afterEach(cleanup)
 
 const wrap = (ui: React.ReactElement) => render(<ChakraProvider value={defaultSystem}>{ui}</ChakraProvider>)
 
