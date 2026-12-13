@@ -392,6 +392,16 @@ describe("Create a simple reward (/reward/new)", { timeout: 20_000 }, () => {
             expect(createButton()).toBeEnabled();
         });
 
+        it("never shows a blank fee note when the fee check has no sentence", async () => {
+            balances.current = { utok: "0", ubze: "40000000" };
+            renderPage();
+            await answerStake("utok");
+            await answerBudget("1", "30", "ubze");
+            await answerRules("0", "");
+            expect(createButton()).toBeDisabled();
+            expect(screen.getByText("Not enough BZE.")).toBeInTheDocument();
+        });
+
         it("can be walked without a wallet, which it then asks for", async () => {
             wallet.address = undefined;
             renderPage();

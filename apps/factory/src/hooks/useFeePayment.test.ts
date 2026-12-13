@@ -80,6 +80,25 @@ describe("useFeePayment", () => {
         expect(result.current.shortMessage).toBe("Not enough BZE: 25,000 BZE short.");
     });
 
+    it("never leaves the line blank: counts the native fee when the summed check names no denom", () => {
+        // the fee token (TOK) covers what the check sums, yet the engine says insufficient
+        state.method = "insufficient";
+        state.resolvedFee = { denom: "utok", amount: "1000000" };
+        state.balances = { ubze: "20000000000", utok: "5000000" };
+        state.gas = "250000";
+        const { result } = renderHook(() => useFeePayment(FEE, "create-dao"));
+        expect(result.current.canPayFee).toBe(false);
+        // 25,000 + 0.25 gas - 20,000
+        expect(result.current.shortMessage).toBe("Not enough BZE: 5,000.25 BZE short.");
+    });
+
+    it("says just not enough when nothing positive can be counted", () => {
+        state.method = "insufficient";
+        state.balances = { ubze: "90000000000" };
+        const { result } = renderHook(() => useFeePayment(FEE));
+        expect(result.current.shortMessage).toBe("Not enough BZE.");
+    });
+
     it("without feeFirst, a missing spend does not turn a payable fee into an insufficient one", () => {
         state.balances = { ubze: "30000000000", utok: "0" };
         const { result } = renderHook(() => useFeePayment(FEE, undefined, [{ denom: "utok", amount: "1000000" }]));

@@ -26,5 +26,6 @@ describe("shared wording", () => {
 
     it("the one fee shortfall sentence says what to top up", () => {
         expect(notEnoughShortText("BZE", "10,200.985")).toBe("Not enough BZE: 10,200.985 BZE short.");
+        expect(notEnoughShortText("BZE")).toBe("Not enough BZE.");
     });
 });

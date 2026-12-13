@@ -5,12 +5,14 @@ import {
     TxSpec,
     canAffordTx,
     prettyAmount,
+    toBigNumber,
     uAmountToBigNumberAmount,
     useAssets,
     useBalances,
     useFeeEstimate,
     useGasFeeEstimate,
 } from '@bze/bze-ui-kit'
+import type BigNumber from 'bignumber.js'
 import { notEnoughShortText } from '@/lib/format'
 
 /**
@@ -66,14 +68,23 @@ export function useFeePayment(fee?: FeeCoin, txKind?: TxSpec, spent?: FeeCoin[],
         : undefined
     const feeDenom = (estimate.resolvedFee ?? fee)?.denom
     const shortfall = afford?.shortfalls.find(s => s.denom === feeDenom) ?? afford?.shortfalls[0]
-    const shortMessage = shortfall
-        ? notEnoughShortText(denomTicker(shortfall.denom), prettyAmount(uAmountToBigNumberAmount(shortfall.missing, denomDecimals(shortfall.denom))))
-        : undefined
+    const display = (denom: string, amount: BigNumber) => prettyAmount(uAmountToBigNumberAmount(amount, denomDecimals(denom)))
 
     const resolved: FeePaymentMethod = estimate.method === 'preferred'
         ? 'alt'
         : (estimate.method ?? 'insufficient')
     const method: FeePaymentMethod = feeFirst && estimate.resolvedFee && afford && !afford.canAfford ? 'insufficient' : resolved
+
+    // Never a blank line: when the fee can't be paid but the summed check names no denom, count the
+    // native fee + gas + spend in that denom against its balance, or just say it is not enough.
+    let shortMessage = shortfall ? notEnoughShortText(denomTicker(shortfall.denom), display(shortfall.denom, shortfall.missing)) : undefined
+    if (!shortMessage && fee && method === 'insufficient') {
+        const sameDenom = [...(spent ?? []), { denom: gasFee.denom, amount: gasFee.amount.toFixed(0) }].filter(c => c.denom === fee.denom)
+        const missing = sameDenom
+            .reduce((sum, c) => sum.plus(toBigNumber(c.amount)), toBigNumber(fee.amount))
+            .minus(getBalanceByDenom(fee.denom).amount)
+        shortMessage = notEnoughShortText(denomTicker(fee.denom), missing.gt(0) ? display(fee.denom, missing) : undefined)
+    }
 
     return {
         isLoading: estimate.isLoading || gasFee.isLoading,
@@ -90,7 +101,11 @@ export function useFeePayment(fee?: FeeCoin, txKind?: TxSpec, spent?: FeeCoin[],
         canPayFee: Boolean(fee) && method !== 'insufficient',
         /** The gas fee reserved by the check (zero when no `txKind` was given). */
         gasFee,
-        /** "Not enough BZE: 6 BZE short.": what the wallet is short of once fee, gas and `spent` are summed; undefined when it holds enough. */
+        /**
+         * "Not enough BZE: 6 BZE short.": the denom the wallet is short of once fee, gas and `spent` are summed
+         * (the fee's denom first, else a `spent` one, so it can be set while the fee itself is payable).
+         * Always set when the fee can't be paid; undefined when the wallet holds enough of everything.
+         */
         shortMessage,
         /** The raw shared-engine result, for callers that need more detail. */
         estimate,

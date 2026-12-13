@@ -17,7 +17,7 @@ const CREATOR = addr(1)
 const {txMock, chain, supply, wallet} = vi.hoisted(() => ({
     txMock: {current: undefined as unknown as CreateDaoTx},
     // the wallet's BZE (base units) and what the fee engine answers for it
-    wallet: {ubze: '900000000000', method: 'native' as 'native' | 'insufficient'},
+    wallet: {ubze: '900000000000', honey: '0', method: 'native' as 'native' | 'insufficient', resolvedFee: {denom: 'ubze', amount: '50000000000'}},
     chain: {address: undefined as string | undefined},
     // HONEY's total supply in base units (6 decimals): 20,000,000 HONEY, a 1,000 HONEY Token community deposit
     supply: {honey: BigInt('20000000000000')},
@@ -32,12 +32,12 @@ vi.mock('../../hooks/useAssets', () => ({
     }),
 }))
 vi.mock('../../hooks/useBalances', () => ({
-    useBalance: (denom: string) => ({balance: {denom, amount: new BigNumber(denom === 'ubze' ? wallet.ubze : '0')}}),
-    useBalances: () => ({getBalanceByDenom: (denom: string) => ({denom, amount: new BigNumber(denom === 'ubze' ? wallet.ubze : '0')})}),
+    useBalance: (denom: string) => ({balance: {denom, amount: new BigNumber(denom === 'ubze' ? wallet.ubze : wallet.honey)}}),
+    useBalances: () => ({getBalanceByDenom: (denom: string) => ({denom, amount: new BigNumber(denom === 'ubze' ? wallet.ubze : wallet.honey)})}),
 }))
 vi.mock('../../hooks/useTx', () => ({useBZETx: () => ({tx: (...a: Parameters<CreateDaoTx>) => txMock.current(...a)})}))
 vi.mock('../../hooks/useFeeEstimate', () => ({
-    useFeeEstimate: () => ({method: wallet.method, isLoading: false, resolvedFee: {denom: 'ubze', amount: '50000000000'}}),
+    useFeeEstimate: () => ({method: wallet.method, isLoading: false, resolvedFee: wallet.resolvedFee}),
 }))
 vi.mock('../../hooks/useGasFeeEstimate', () => ({useGasFeeEstimate: () => ({estimate: undefined})}))
 vi.mock('../../hooks/useTxFeeDenom', () => ({useTxFeeDenom: () => ({denom: 'ubze'})}))
@@ -81,7 +81,9 @@ beforeEach(() => {
     chain.address = undefined
     supply.honey = BigInt('20000000000000')
     wallet.ubze = '900000000000'
+    wallet.honey = '0'
     wallet.method = 'native'
+    wallet.resolvedFee = {denom: 'ubze', amount: '50000000000'}
     // jsdom lacks what Chakra's Select (zag, the rules step's selects) touches
     Element.prototype.scrollTo = vi.fn()
     Element.prototype.scrollIntoView = vi.fn()
@@ -198,6 +200,22 @@ describe('the review', () => {
         wallet.method = 'insufficient'
         await toReview()
         expect(screen.getByTestId('fee-balance').textContent).toBe('You hold 14,928.347 BZE: 35,071.653 BZE short.')
+    })
+
+    it('still says how much BZE is short when the summed check names no denom', async () => {
+        // the fee token covers what the check sums, yet the engine says the fee can't be paid
+        wallet.ubze = '14928347000'
+        wallet.honey = '5000000'
+        wallet.resolvedFee = {denom: 'factory/bze1x/honey', amount: '1000000'}
+        wallet.method = 'insufficient'
+        await toReview()
+        expect(screen.getByTestId('fee-balance').textContent).toBe('You hold 5 HONEY: 35,071.653 BZE short.')
+    })
+
+    it('says just not enough when nothing short can be counted', async () => {
+        wallet.method = 'insufficient'
+        await toReview()
+        expect(screen.getByTestId('fee-balance').textContent).toBe('You hold 900,000 BZE: not enough.')
     })
 
     it('shows the proposal cost and deposit that will be signed and the free-proposals warning', async () => {

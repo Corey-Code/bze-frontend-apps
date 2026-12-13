@@ -299,9 +299,15 @@ const WalletWizard = (props: FlowBaseProps & {onCreated: (created: DaoCreated) =
         : [];
     const shortfall = shortfalls.find(s => s.denom === payDenom) ?? shortfalls[0];
     const heldText = `${prettyAmount(uAmountToBigNumberAmount(balance.amount, denomDecimals(payDenom)))} ${denomTicker(payDenom)}`;
+    // no denom named by the summed check: count the native fee (+ gas in that denom) against its balance
+    const feeMissing = new BigNumber(fee.amount)
+        .plus(gas.denom === fee.denom ? (gas.amount ?? 0) : 0)
+        .minus(getBalanceByDenom(fee.denom).amount);
     const shortText = shortfall
         ? `${prettyAmount(uAmountToBigNumberAmount(shortfall.missing, denomDecimals(shortfall.denom)))} ${denomTicker(shortfall.denom)} short.`
-        : 'not enough.';
+        : feeMissing.gt(0)
+            ? `${prettyAmount(uAmountToBigNumberAmount(feeMissing, denomDecimals(fee.denom)))} ${denomTicker(fee.denom)} short.`
+            : 'not enough.';
     const done = status === 'created' || status === 'unread' || status === 'pending';
 
     const end = (result: {status: string; created?: DaoCreated}) => {

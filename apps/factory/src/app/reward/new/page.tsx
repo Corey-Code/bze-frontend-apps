@@ -49,7 +49,7 @@ import {
     validateDays,
     validateMinStake,
 } from '@/lib/reward-new'
-import { minMaxHint, notEnoughText, youHoldText } from '@/lib/format'
+import { minMaxHint, notEnoughShortText, notEnoughText, youHoldText } from '@/lib/format'
 
 const { createStakingReward } = bze.rewards.MessageComposer.withTypeUrl
 
@@ -119,6 +119,7 @@ function RewardNewContent() {
 
     const fee = fees.createStakingRewardFee
     const { balance: feeBalance, isLoading: isFeeBalanceLoading } = useBalance(fee?.denom ?? '')
+    const { asset: feeAsset } = useAsset(fee?.denom ?? '')
     const connected = Boolean(address)
     const stakeTicker = stakingAsset?.ticker ?? ''
     const prizeTicker = prizeAsset?.ticker ?? ''
@@ -360,7 +361,7 @@ function RewardNewContent() {
                     {!address ? (
                         <SubmitNote>Connect your wallet.</SubmitNote>
                     ) : isComplete && !isFeeBalanceLoading && !canPayFee && (
-                        <SubmitNote tone="error">{feePayment.shortMessage}</SubmitNote>
+                        <SubmitNote tone="error">{feePayment.shortMessage ?? notEnoughShortText(feeAsset?.ticker ?? fee?.denom ?? '')}</SubmitNote>
                     )}
                 </ReviewStep>
             )}

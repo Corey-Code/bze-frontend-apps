@@ -214,6 +214,12 @@ describe("PayPanel", () => {
         expect(container.textContent).not.toMatch(/you hold/i);
     });
 
+    it("insufficient without a sentence from the fee check: still says it is not enough", () => {
+        payment.current = pay({ method: "insufficient", canPayFee: false });
+        renderPanel();
+        expect(screen.getByText("Not enough BZE.")).toBeInTheDocument();
+    });
+
     // Regression: pool creation takes its fee before the starting amounts, so the panel must
     // resolve the fee token on the balance left after gas only, then sum fee + gas + reserves.
     it("passes feeFirst to the fee check and words what the wallet is short of", () => {

@@ -22,6 +22,7 @@ import {
 } from '@bze/bze-ui-kit'
 import { useChain } from '@interchain-kit/react'
 import { useFeePayment } from '@/hooks/useFeePayment'
+import { notEnoughShortText } from '@/lib/format'
 import { TokenDisc } from '@/components/ui/token-disc'
 
 export interface PayRow {
@@ -322,7 +323,7 @@ export function PayPanel({ rows, moduleFee, txKind, isLoading, feeUnknown, foote
                         <HStack gap="8px" color="hg.danger.text" align="start">
                             <Box mt="3px" flexShrink={0}><LuCircleAlert size={16} /></Box>
                             <Text fontSize="14px" lineHeight="1.5">
-                                {payment.shortMessage}
+                                {payment.shortMessage ?? notEnoughShortText(nativeTicker)}
                             </Text>
                         </HStack>
                     )}
