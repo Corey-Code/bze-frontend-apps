@@ -5,6 +5,8 @@ import type {TxOutcome} from '@/lib/dao-tx';
 import {cleanupProposal} from '@/lib/proposal-cleanup';
 
 export type ActionKind = 'vote' | 'vote-settle' | 'settle' | 'cancel' | 'cleanup'
+    // the same message as a settle, sent on a proposal whose actions failed: kept apart so its result says "Retried"
+    | 'retry'
     // the admin console (BFE-377): run actions as the DAO, nominate, withdraw, hand over to the voters, accept
     | 'admin-execute' | 'nominate' | 'withdraw' | 'hand-over' | 'accept';
 

@@ -24,7 +24,7 @@ const SENT: Record<ActionKind, string> = {
     withdraw: 'The nomination is withdrawn.',
     'hand-over': 'The DAO now belongs to its voters.',
     accept: 'You are now the admin of this DAO.',
-    vote: 'Sent.', 'vote-settle': 'Sent.', settle: 'Sent.', cancel: 'Sent.', cleanup: 'Sent.',
+    vote: 'Sent.', 'vote-settle': 'Sent.', settle: 'Sent.', retry: 'Sent.', cancel: 'Sent.', cleanup: 'Sent.',
 };
 
 interface Props {

@@ -8,7 +8,6 @@ import type {AsyncValue} from '@/hooks/useAsync';
 import {cancelNotice, VOTE_CHOICES, type VoteChoice} from '@/lib/proposal-actions';
 import {optionLabel, type MyVote} from '@/lib/proposal-loader';
 import type {ProposalModel} from '@/lib/proposal-model';
-import {statusLabel} from '@/lib/proposal-status';
 import {tallyView} from '@/lib/proposal-tally';
 import {deadlineOf, dayOf, membersCount, spaced, tallyWithYes} from '@/lib/proposal-view';
 import type {TreasuryWarnings} from '@/lib/treasury-check';
@@ -247,31 +246,14 @@ const CleanupForm = ({actions}: {actions: ProposalActions}) => (
     </Flex>
 );
 
-function headOf(dialog: ProposalDialog, actions: ProposalActions, model: ProposalModel): {title: string; sub: string} {
-    const named = `#${model.id} · ${model.title}`;
-    switch (dialog.kind) {
-        case 'vote': return {title: actions.view.vote?.current ? 'Change your vote' : 'Vote on this proposal', sub: named};
-        case 'vote-settle': return {title: 'Vote yes and settle now?', sub: named};
-        case 'cancel': return {title: 'Cancel your proposal?', sub: named};
-        case 'cleanup': return {title: `Clean up #${model.id}`, sub: `Finished · ${statusLabel(model.status).toLowerCase()}`};
-        case 'settle': {
-            const kind = actions.view.settle?.kind;
-            if (kind === 'retry') return {title: `Retry the actions of #${model.id}`, sub: model.title};
-            if (kind === 'expire') return {title: `Mark #${model.id} expired`, sub: model.title};
-            return {title: `Settle proposal #${model.id}`, sub: `${model.title} · ${kind === 'early' ? 'expedite bars met' : 'voting ended'}`};
-        }
-    }
-}
-
 /**
  * The one dialog of the page (E5, E6; a bottom sheet on a phone, I4). Once its transaction starts, the
  * transaction panel (E7) takes the form's place; answers are kept until it is confirmed.
  */
 export const ProposalDialogs = ({actions, model, effects, mine, formatWeight, formatCoin, treasuryWarnings, nowMs}: Props) => {
-    const {dialog} = actions;
-    if (!dialog) return null;
+    const {dialog, head} = actions;
+    if (!dialog || !head) return null;
     const moved = actions.flow.state !== actions.stateAtOpen || actions.flow.locked;
-    const head = headOf(dialog, actions, model);
     const body = moved
         ? <TxPanel state={actions.flow.state} progress={actions.progress} status={model.status} executionError={model.outcome?.executionError} onRecheck={() => void actions.flow.recheck()} />
         : dialog.kind === 'vote' ? <VoteForm actions={actions} model={model} initial={dialog.option} formatWeight={formatWeight} />
