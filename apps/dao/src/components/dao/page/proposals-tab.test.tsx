@@ -1,12 +1,22 @@
 import {beforeEach, describe, expect, it, vi} from "vitest";
-import {act, fireEvent, render, screen, waitFor, within} from "@testing-library/react";
+import {fireEvent, render, screen, waitFor, within} from "@testing-library/react";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
+import BigNumber from "bignumber.js";
 
 const nav = vi.hoisted(() => ({search: "tab=proposals", push: vi.fn(), replace: vi.fn()}));
 
 vi.mock("next/navigation", () => ({
     useSearchParams: () => new URLSearchParams(nav.search),
     useRouter: () => ({push: nav.push, replace: nav.replace}),
+}));
+
+vi.mock("@bze/bze-ui-kit", async (importActual) => ({
+    ...(await importActual<typeof import("@bze/bze-ui-kit")>()),
+    useAssets: () => ({
+        getAsset: (denom: string) => (denom === "ubze" ? {denom, decimals: 6} : undefined),
+        denomTicker: (denom: string) => (denom === "ubze" ? "BZE" : denom),
+    }),
+    useAssetsValue: () => ({denomUsdValue: () => new BigNumber(0)}),
 }));
 
 import {ScanUnavailableError} from "@/lib/dao-scan";
@@ -235,7 +245,7 @@ describe("the Proposals tab", () => {
     });
 });
 
-describe("New proposal checks who may propose (R3)", () => {
+describe("New proposal checks who may propose", () => {
     const viewDeps = (power: () => Promise<unknown>) => ({chain: {getVotingPower: vi.fn(power)}}) as unknown as DaoViewDeps;
     const source = (staked: string): StakeSource => ({kind: "sr", id: "17", stakingDenom: "ubze", lockDays: 7, staked, own: "0"});
     const stakeDao = pageDao({type: "DAO_TYPE_STAKE", members: [], electorate: {sr_ids: ["000000000017"], dr_denom: ""}});
@@ -255,12 +265,11 @@ describe("New proposal checks who may propose (R3)", () => {
         expect(reason).toHaveTextContent(message);
         const button = screen.getByTestId("new-proposal");
         expect(button).toBeDisabled();
+        expect(button).toHaveAttribute("aria-describedby", reason.id);
+        expect(button).toHaveAccessibleDescription(reason.textContent ?? "");
         expect(button).not.toHaveAttribute("href");
         expect(screen.queryByRole("link", {name: "New proposal"})).toBeNull();
     };
-
-    // lets the power read settle before the button is looked at again
-    const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 0)); });
 
     const expectActive = () => {
         expect(screen.getByTestId("new-proposal")).toHaveAttribute("href", "/dao/4/propose");
@@ -275,7 +284,7 @@ describe("New proposal checks who may propose (R3)", () => {
     it("no stake in a closed Stakers DAO: disabled once the wallet's power is read", async () => {
         const d = viewDeps(power("0"));
         await renderChecked({deps: d, view: stakeView, wallet: THIRD});
-        await expectBlocked("no-stake", "Only stakers can propose", "Proposals here are for stakers.");
+        await expectBlocked("no-stake", "Only stakers can propose", "Proposals here are for stakers. Stake BZE in one of its rewards on the DEX");
         expect(d.chain.getVotingPower).toHaveBeenCalledWith("4", THIRD);
     });
 
@@ -294,12 +303,28 @@ describe("New proposal checks who may propose (R3)", () => {
         expectActive();
     });
 
+    /**
+     * Renders the button for `power` next to a control whose power read says "no stake" for the same view. Both reads
+     * answer in the same turn, so once the control shows its reason the other has taken its answer in too: an active
+     * button then is the status, not a read still loading.
+     */
+    const renderSettled = async (read: () => Promise<unknown>) => {
+        const d = viewDeps(read);
+        const tested = renderTab(deps(numbered([item(9, "voting")], 1)), {newProposal: true, eligibility: {deps: d, view: stakeView, wallet: THIRD}});
+        const control = render(
+            <ChakraProvider value={defaultSystem}>
+                <ProposalsTab deps={deps(numbered([item(9, "voting")], 1))} daoId="5" nameOf={() => undefined} newProposal eligibility={{deps: viewDeps(power("0")), view: stakeView, wallet: THIRD}} />
+            </ChakraProvider>,
+        );
+        expect(await within(control.container).findByTestId("new-proposal-blocked")).toBeInTheDocument();
+        expect(d.chain.getVotingPower).toHaveBeenCalledWith("4", THIRD);
+        return tested.container;
+    };
+
     it("some stake in a Stakers DAO (maybe) keeps it active: the chain decides", async () => {
-        const d = viewDeps(power("500"));
-        await renderChecked({deps: d, view: stakeView, wallet: THIRD});
-        await waitFor(() => expect(d.chain.getVotingPower).toHaveBeenCalled());
-        await settle();
-        expectActive();
+        const tested = await renderSettled(power("500"));
+        expect(within(tested).getByTestId("new-proposal")).toHaveAttribute("href", "/dao/4/propose");
+        expect(within(tested).queryByTestId("new-proposal-blocked")).toBeNull();
     });
 
     it("stays active while the power is loading and when it cannot be read", async () => {
@@ -308,10 +333,15 @@ describe("New proposal checks who may propose (R3)", () => {
         expectActive();
         unmount();
 
-        const failing = viewDeps(async () => { throw new Error("HTTP 500"); });
-        await renderChecked({deps: failing, view: stakeView, wallet: THIRD});
-        await waitFor(() => expect(failing.chain.getVotingPower).toHaveBeenCalled());
-        await settle();
+        const tested = await renderSettled(async () => { throw new Error("HTTP 500"); });
+        expect(within(tested).getByTestId("new-proposal")).toHaveAttribute("href", "/dao/4/propose");
+        expect(within(tested).queryByTestId("new-proposal-blocked")).toBeNull();
+    });
+
+    it("without a wallet there is no check: the plain link when offered, and no reason", async () => {
+        const d = viewDeps(power("0"));
+        await renderChecked({deps: d, view: pageView(pageDao()), wallet: null});
         expectActive();
+        expect(d.chain.getVotingPower).not.toHaveBeenCalled();
     });
 });

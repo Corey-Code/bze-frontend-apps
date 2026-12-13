@@ -68,29 +68,29 @@ describe("Before you submit", () => {
         expect(screen.queryByTestId("proposal-slots")).toBeNull();
     });
 
-    it("Not a member: the note, and no button", () => {
+    it("not a member: the note, and no button", () => {
         area({status: {kind: "not-a-voter", cause: "not-member", message: "Proposals here are for members. Ask a member to propose adding you."}});
         const gate = screen.getByTestId("gate-not-a-voter");
-        expect(gate).toHaveTextContent("Not a member");
+        expect(gate).toHaveTextContent("Only members can propose");
         expect(gate).toHaveTextContent("Ask a member to propose adding you.");
         expect(within(gate).queryAllByRole("link")).toHaveLength(0);
         expect(screen.queryByTestId("submit-proposal")).toBeNull();
     });
 
-    it("No stake: the note with a link to stake on the DEX", () => {
+    it("no stake: the note with a link to stake on the DEX", () => {
         area({status: {kind: "not-a-voter", cause: "no-stake", message: "Proposals here are for stakers."}, stakeHref: "https://dex.test/staking/details?id=simple%3A17", stakeTicker: "HONEY"});
         const gate = screen.getByTestId("gate-not-a-voter");
-        expect(gate).toHaveTextContent("No stake");
+        expect(gate).toHaveTextContent("Only stakers can propose");
         expect(gate).toHaveTextContent("Proposals here are for stakers. Stake HONEY in one of its rewards on the DEX; you can propose from the next block on.");
         expect(within(gate).getByTestId("stake-on-dex")).toHaveAttribute("href", "https://dex.test/staking/details?id=simple%3A17");
     });
 
-    it("No voters and Full are warnings with their titles", () => {
+    it("no voters and every slot in use are warnings with their titles", () => {
         const none = area({status: {kind: "blocked", cause: "no-voters", message: "This DAO has nobody who can vote yet (1119)."}});
-        expect(screen.getByTestId("gate-blocked")).toHaveTextContent("No voters");
+        expect(screen.getByTestId("gate-blocked")).toHaveTextContent("Nobody can vote here yet");
         none.unmount();
         area({status: {kind: "blocked", cause: "full", message: "10 of 10 proposal slots are in use. Wait for one to be settled (1120)."}});
-        expect(screen.getByTestId("gate-blocked")).toHaveTextContent("Full");
+        expect(screen.getByTestId("gate-blocked")).toHaveTextContent("Every proposal slot is in use");
         expect(screen.getByTestId("gate-blocked")).toHaveTextContent("Wait for one to be settled (1120).");
         expect(screen.queryByTestId("submit-proposal")).toBeNull();
     });

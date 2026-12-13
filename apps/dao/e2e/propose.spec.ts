@@ -272,7 +272,7 @@ test.describe("who may propose", () => {
         await page.goto("/dao/2/propose");
         await connectWallet(page);
 
-        await expect(page.getByTestId("gate-not-a-voter")).toContainText("Not a member");
+        await expect(page.getByTestId("gate-not-a-voter")).toContainText("Only members can propose");
         await expect(page.getByTestId("gate-not-a-voter")).toContainText("Proposals here are for members. Ask a member to propose adding you.");
         await expect(page.getByTestId("gate-not-a-voter").getByRole("link")).toHaveCount(0);
         await expect(page.getByTestId("submit-proposal")).toHaveCount(0);

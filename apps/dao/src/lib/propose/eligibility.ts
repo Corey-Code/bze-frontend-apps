@@ -77,7 +77,7 @@ export function proposerStatus(input: EligibilityInput): ProposerStatus {
         : {kind: 'not-a-voter', cause: 'no-stake', message: noStakeText(null)};
 }
 
-/** A certain block on proposing (R3): what the New proposal button and the composer's top say instead. */
+/** A certain block on proposing: what the New proposal button and the composer's top say instead. */
 export interface ProposeBlock {
     cause: NotAVoterCause | BlockedCause;
     /** The short reason, e.g. "Only members can propose". */

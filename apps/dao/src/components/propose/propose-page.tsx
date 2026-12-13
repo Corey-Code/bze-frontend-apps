@@ -180,7 +180,7 @@ const Composer = ({deps, view, relations, wallet, sign, link, onLinkUsed}: Compo
     const firstSource = sources.ok ? sources.value[0] : undefined;
     const stakeHref = firstSource ? dexSourceHref(getDexApp().href, firstSource) : null;
     const stakeTicker = firstSource ? coins.ticker(firstSource.stakingDenom) : null;
-    // R3: a wallet that certainly cannot propose (e.g. opened by link) is told so at the top, not only under the form
+    // a wallet that certainly cannot propose (e.g. opened by link) is told so at the top, not only under the form
     const block = proposeBlock(status, stakeTicker);
 
     return (

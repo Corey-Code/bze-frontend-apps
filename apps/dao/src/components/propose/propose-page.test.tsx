@@ -33,7 +33,7 @@ import type {DaoViewDeps} from "@/lib/dao-view-loader";
 import type {RelationDeps} from "@/lib/propose/relations";
 import {ProposePage} from "./propose-page";
 
-function deps(dao: Dao, params: DaoParams = PARAMS, open: unknown[] = []): DaoViewDeps {
+function deps(dao: Dao, params: DaoParams = PARAMS, open: unknown[] = [], chain: Record<string, unknown> = {}): DaoViewDeps {
     return {
         chain: {
             getDao: vi.fn(async (id: string) => (id === dao.id ? dao : null)),
@@ -44,6 +44,7 @@ function deps(dao: Dao, params: DaoParams = PARAMS, open: unknown[] = []): DaoVi
             getOpenProposals: vi.fn(async () => open),
             getStakeSources: vi.fn(async () => []),
             getVotingPower: vi.fn(async () => ({current: "1", proposals: []})),
+            ...chain,
         },
         scan: {
             daoDetail: vi.fn(async () => null),
@@ -76,9 +77,9 @@ const nominationChain = (meadowSeq: string | null): NominationChain => ({
     getDaoByAddress: async (address: string) => (address === MEADOW ? pageDao({id: "12", address: MEADOW, name: "Meadow DAO", admin_seq: meadowSeq ?? "0"}) : null),
 });
 
-const renderPage = (dao: Dao, over: {nominating?: Dao[]; meadowSeq?: string | null; params?: DaoParams; open?: unknown[]} = {}) => render(
+const renderPage = (dao: Dao, over: {nominating?: Dao[]; meadowSeq?: string | null; params?: DaoParams; open?: unknown[]; chain?: Record<string, unknown>} = {}) => render(
     <ChakraProvider value={defaultSystem}>
-        <ProposePage id={dao.id} deps={deps(dao, over.params, over.open)} relationDeps={relationDeps(over.nominating)} nominationChain={nominationChain(over.meadowSeq === undefined ? "0" : over.meadowSeq)} />
+        <ProposePage id={dao.id} deps={deps(dao, over.params, over.open, over.chain)} relationDeps={relationDeps(over.nominating)} nominationChain={nominationChain(over.meadowSeq === undefined ? "0" : over.meadowSeq)} />
     </ChakraProvider>,
 );
 
@@ -113,7 +114,7 @@ describe("the composer's top", () => {
     });
 });
 
-describe("a wallet that cannot propose (R3)", () => {
+describe("a wallet that cannot propose", () => {
     it("opened by link, a non-member of a member list is told at the top, above the form", async () => {
         nav.address = FOURTH;
         window.history.replaceState(null, "", "/dao/4/propose?shortcut=join");
@@ -136,6 +137,39 @@ describe("a wallet that cannot propose (R3)", () => {
         const notice = await screen.findByTestId("propose-blocked");
         expect(notice).toHaveAttribute("data-cause", "full");
         expect(notice).toHaveTextContent("Every proposal slot is in use");
+    });
+
+    const stakeDao = pageDao({type: "DAO_TYPE_STAKE", members: [], electorate: {sr_ids: ["000000000017"], dr_denom: ""}});
+    const staked = {getStakeSources: vi.fn(async () => [{kind: "sr", id: "17", stakingDenom: "ubze", lockDays: 7, staked: "700", own: "0"}])};
+
+    it("no stake in a closed Stakers DAO says so at the top, naming the token to stake", async () => {
+        nav.address = FOURTH;
+        renderPage(stakeDao, {chain: {...staked, getVotingPower: vi.fn(async () => ({current: "0", proposals: []}))}});
+        const notice = await screen.findByTestId("propose-blocked");
+        expect(notice).toHaveAttribute("data-cause", "no-stake");
+        expect(notice).toHaveTextContent("Only stakers can propose");
+        expect(notice).toHaveTextContent("Proposals here are for stakers. Stake BZE in one of its rewards on the DEX");
+    });
+
+    it("a Stakers DAO with nobody staked says so at the top", async () => {
+        renderPage(stakeDao);
+        const notice = await screen.findByTestId("propose-blocked");
+        expect(notice).toHaveAttribute("data-cause", "no-voters");
+        expect(notice).toHaveTextContent("Nobody can vote here yet");
+    });
+
+    it("some stake (maybe) gets no notice at the top", async () => {
+        nav.address = FOURTH;
+        renderPage(stakeDao, {chain: staked});
+        expect(await screen.findByTestId("proposer-note")).toHaveTextContent("You have stake in this DAO");
+        expect(screen.queryByTestId("propose-blocked")).toBeNull();
+    });
+
+    it("without a wallet there is no notice at the top", async () => {
+        nav.address = undefined;
+        renderPage(pageDao());
+        expect(await screen.findByTestId("gate-wallet")).toBeInTheDocument();
+        expect(screen.queryByTestId("propose-blocked")).toBeNull();
     });
 
     it("a member who can propose gets no notice at the top", async () => {

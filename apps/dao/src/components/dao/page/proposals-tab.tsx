@@ -1,6 +1,6 @@
 'use client';
 
-import {useEffect} from 'react';
+import {useEffect, useId} from 'react';
 import NextLink from 'next/link';
 import {Box, Button, chakra, Flex, Table} from '@chakra-ui/react';
 import {LuPlus} from 'react-icons/lu';
@@ -24,6 +24,7 @@ import type {DaoView, DaoViewDeps} from '@/lib/dao-view-loader';
 import {proposeBlock} from '@/lib/propose/eligibility';
 import type {ProposalRow} from '@/lib/proposal-model';
 import {Pill} from './bits';
+import {useCoinFormat} from './use-coin-format';
 
 type NameOf = (address: string) => string | undefined;
 
@@ -226,7 +227,7 @@ const ProposalCards = ({rows, loading, nowMs, nameOf, closed}: Omit<RowsProps, '
     </Flex>
 );
 
-/** What the New proposal button checks: the composer's eligibility for this wallet (R3). */
+/** What the New proposal button checks: the composer's eligibility for this wallet. */
 export interface ProposerEligibility {
     deps: DaoViewDeps;
     view: Pick<DaoView, 'dao' | 'params' | 'openProposals' | 'sources'>;
@@ -241,14 +242,19 @@ const NewProposalLink = ({daoId}: {daoId: string}) => (
 
 /** The button, disabled with the reason under it when the wallet certainly cannot propose; active otherwise ("maybe" included). */
 const CheckedNewProposal = ({daoId, eligibility}: {daoId: string; eligibility: ProposerEligibility}) => {
-    const block = proposeBlock(useProposerStatus(eligibility.deps, eligibility.view, eligibility.wallet));
+    const coins = useCoinFormat();
+    const reasonId = useId();
+    const {sources} = eligibility.view;
+    // the no-stake text names the first source's token, as the composer does
+    const stakeTicker = sources.ok && sources.value[0] ? coins.ticker(sources.value[0].stakingDenom) : null;
+    const block = proposeBlock(useProposerStatus(eligibility.deps, eligibility.view, eligibility.wallet), stakeTicker);
     if (!block) return <NewProposalLink daoId={daoId} />;
     return (
         <Flex direction="column" align={{base: 'stretch', md: 'flex-end'}} gap="6px" maxW={{md: '360px'}} flexBasis={{base: '100%', md: 'auto'}}>
-            <Button variant={hgVariant('primary')} h="40px" px="18px" gap="8px" fontSize="14px" borderRadius="12px" disabled data-testid="new-proposal">
+            <Button variant={hgVariant('primary')} h="40px" px="18px" gap="8px" fontSize="14px" borderRadius="12px" disabled aria-describedby={reasonId} data-testid="new-proposal">
                 <LuPlus size={16} aria-hidden />New proposal
             </Button>
-            <chakra.p m="0" fontSize="13px" lineHeight="1.5" color="fg.muted" textAlign={{base: 'start', md: 'end'}} data-testid="new-proposal-blocked" data-cause={block.cause}>
+            <chakra.p id={reasonId} m="0" fontSize="13px" lineHeight="1.5" color="fg.muted" textAlign={{base: 'start', md: 'end'}} data-testid="new-proposal-blocked" data-cause={block.cause}>
                 <chakra.strong color="fg">{block.title}</chakra.strong>{`. ${block.message}`}
             </chakra.p>
         </Flex>
