@@ -27,7 +27,7 @@ interface Route {
     allowed?: Record<string, string[]>;
 }
 
-/** The DAO routes of Scan's /api/v1 the app reads. */
+/** The DAO routes of Scan's /api/v1 the app reads, and one block (its time). */
 const ROUTES: Route[] = [
     {pattern: /^daos$/, params: ["type", "q", "member", "source", "pending_admin", "admin", "page", ...PAGE]},
     {pattern: /^daos\/\d+$/, params: []},
@@ -36,6 +36,8 @@ const ROUTES: Route[] = [
     {pattern: /^dao-proposals\/\d+$/, params: []},
     {pattern: /^dao-proposals\/\d+\/votes$/, params: ["option", "page", ...PAGE], allowed: {option: ["yes", "no", "abstain"]}},
     {pattern: /^dao-votes$/, params: ["voter", ...PAGE]},
+    // a block's time: when a proposal was really settled or cancelled
+    {pattern: /^blocks\/\d+$/, params: []},
 ];
 
 const IMMUTABLE = "public, max-age=31536000, immutable";

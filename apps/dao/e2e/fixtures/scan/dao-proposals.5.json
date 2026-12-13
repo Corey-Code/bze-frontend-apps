@@ -1,0 +1,91 @@
+{
+  "source": "hand-written (BFE-354 shape, not recorded): read only for its cancelled_height",
+  "recorded": "2026-11-26",
+  "method": "GET",
+  "path": "/api/scan/dao-proposals/5",
+  "query": {},
+  "status": 200,
+  "body": {
+    "id": 5,
+    "dao_id": 4,
+    "title": "A cancelled idea",
+    "status": "cancelled",
+    "proposer": "bze1qqqpkg3fxqmnu32v2ddxz6r0we7cfzuju395lw",
+    "proposer_label": {
+      "name": "Hive founder",
+      "kind": "user"
+    },
+    "expedited": false,
+    "submit_time": "2026-10-27T11:20:00Z",
+    "voting_end": "2026-10-30T11:20:00Z",
+    "yes": "0",
+    "no": "0",
+    "abstain": "0",
+    "denominator": "10000000000",
+    "settled_height": null,
+    "message_types": [],
+    "dao": {
+      "id": 4,
+      "name": "Stakers club",
+      "type": "stake"
+    },
+    "summary": "Withdrawn by its proposer.",
+    "msgs": [
+      {
+        "@type": "/cosmos.bank.v1beta1.MsgSend",
+        "from_address": "bze1qp5pkg3fxqmnu32v2ddxz6r0we7cfzuje6lt2s",
+        "to_address": "bze1qqq3kg3fxqmnu32v2ddxz6r0we7cfzujuzps7g",
+        "amount": [
+          {
+            "denom": "ubze",
+            "amount": "1000000"
+          }
+        ]
+      }
+    ],
+    "submit_height": 100,
+    "submit_tx_hash": "AB12",
+    "pinned_config": {
+      "min_quorum": "0.400000000000000000",
+      "threshold": "0.500000000000000000",
+      "voting_period": "259200s",
+      "allow_expedite": true,
+      "expedited_period": "86400s",
+      "expedite_quorum": "0.600000000000000000",
+      "expedite_threshold": "0.700000000000000000",
+      "open_submission": false,
+      "proposal_cost": {
+        "denom": "ubze",
+        "amount": "5000000"
+      },
+      "proposal_deposit": {
+        "denom": "ubze",
+        "amount": "9000000"
+      },
+      "deposit_refund_policy": "ONLY_PASSED",
+      "cost_destination": "TREASURY",
+      "kept_deposit_destination": "BURN"
+    },
+    "tally_updated_at": null,
+    "voting_ended": false,
+    "expedite_settleable": false,
+    "retry_deadline": null,
+    "settled_tx_hash": null,
+    "expedited_early": null,
+    "executed": null,
+    "execution_error": null,
+    "deposit_refunded": true,
+    "deposit_destination": null,
+    "deposit_amount": "9000000",
+    "cancelled_height": 1420,
+    "cleaned_height": null,
+    "votes_count": 0,
+    "weight_denom": {
+      "denom": "ubze",
+      "symbol": "BZE",
+      "exponent": 6
+    },
+    "checks": null,
+    "settles": []
+  }
+}

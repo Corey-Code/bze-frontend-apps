@@ -7,8 +7,10 @@ import {LuPlus} from 'react-icons/lu';
 import {HgCard, hgVariant, Notice, Shimmer} from '@bze/bze-ui-kit';
 import {Pagination, PrevNext} from '@/components/ui/pagination';
 import {useProposalsUrl} from '@/hooks/useDaoTabUrl';
+import {useAsync} from '@/hooks/useAsync';
 import {useNow} from '@/hooks/useNow';
 import {usePagedList} from '@/hooks/usePagedList';
+import {loadRowCloseTimes, rowNeedsCloseTime} from '@/lib/close-times';
 import {boardAddress} from '@/lib/dao-shell';
 import {formatDay, formatRelative} from '@/lib/format';
 import {clampPage, cursorCount, rangeCount} from '@/lib/pagination';
@@ -88,9 +90,15 @@ interface RowsProps {
     grouped: boolean;
     nowMs: number;
     nameOf: NameOf;
+    /** The close time of a finished row, by row id, once read (`loadRowCloseTimes`). */
+    closed: Record<string, string>;
 }
 
-const whenOf = (row: ProposalRow, nowMs: number) => whenLine(row, nowMs, formatRelative(row.votingEnd, nowMs), formatDay(row.votingEnd));
+const whenOf = (row: ProposalRow, nowMs: number, closed: Record<string, string>) => {
+    const at = closed[row.id];
+    return whenLine(row, nowMs, formatRelative(row.votingEnd, nowMs), formatDay(row.votingEnd), at ? {time: at, day: formatDay(at)} : null);
+};
+const NO_TIMES: Record<string, string> = {};
 const byOf = (row: ProposalRow, nameOf: NameOf) => (row.proposer ? `by ${nameOf(row.proposer) ?? boardAddress(row.proposer)}` : '');
 
 const HEAD = {
@@ -123,7 +131,7 @@ const ACTIVE_TINT = 'color-mix(in srgb, var(--chakra-colors-hg-accent) 3.5%, tra
 const RULE = 'color-mix(in srgb, var(--chakra-colors-hg-accent) 35%, transparent)';
 
 /** The proposals as a table (md and up); it scrolls inside its card when narrow, never the page. */
-const ProposalTable = ({rows, loading, grouped, nowMs, nameOf}: RowsProps) => {
+const ProposalTable = ({rows, loading, grouped, nowMs, nameOf, closed}: RowsProps) => {
     const rule = grouped ? activeRuleAfter(rows) : null;
     return (
         <Box display={{base: 'none', md: 'block'}} overflowX="auto" mx={{md: '-24px'}} data-testid="proposal-table">
@@ -171,7 +179,7 @@ const ProposalTable = ({rows, loading, grouped, nowMs, nameOf}: RowsProps) => {
                                     </Table.Cell>
                                     <Table.Cell {...cell}><StatusCell row={row} nowMs={nowMs} /></Table.Cell>
                                     <Table.Cell {...cell} textAlign="end" color="hg.text.secondary" whiteSpace="nowrap" data-testid="row-result">{resultLine(row.tally)}</Table.Cell>
-                                    <Table.Cell {...cell} pe="24px" fontSize="13px" whiteSpace="nowrap" color={isActiveRow(row) ? 'fg' : 'hg.text.faint'} data-testid="row-ends">{whenOf(row, nowMs)}</Table.Cell>
+                                    <Table.Cell {...cell} pe="24px" fontSize="13px" whiteSpace="nowrap" color={isActiveRow(row) ? 'fg' : 'hg.text.faint'} data-testid="row-ends">{whenOf(row, nowMs, closed)}</Table.Cell>
                                 </Table.Row>
                             );
                         })}
@@ -182,7 +190,7 @@ const ProposalTable = ({rows, loading, grouped, nowMs, nameOf}: RowsProps) => {
 };
 
 /** The proposals as cards (below md): the whole card links to the proposal. */
-const ProposalCards = ({rows, loading, nowMs, nameOf}: Omit<RowsProps, 'grouped'>) => (
+const ProposalCards = ({rows, loading, nowMs, nameOf, closed}: Omit<RowsProps, 'grouped'>) => (
     <Flex direction="column" gap="10px" display={{base: 'flex', md: 'none'}} data-testid="proposal-cards">
         {loading
             ? Array.from({length: SKELETON_CARDS}, (_, i) => (
@@ -192,7 +200,7 @@ const ProposalCards = ({rows, loading, nowMs, nameOf}: Omit<RowsProps, 'grouped'
             ))
             : rows.map((row) => {
                 const active = isActiveRow(row);
-                const when = whenOf(row, nowMs);
+                const when = whenOf(row, nowMs, closed);
                 return (
                     <HgCard key={row.id} interactive asChild p="14px" borderRadius="14px" {...(active ? {borderColor: RULE} : {})}>
                         <NextLink href={`/proposal/${row.id}`} data-testid="proposal-card" data-active={active ? 'true' : undefined}>
@@ -238,6 +246,11 @@ export const ProposalsTab = ({deps, daoId, nameOf, newProposal = false}: {deps: 
     const loading = list.loading || list.pastEnd !== null;
     const failed = !!list.error;
     const rows = list.items;
+    // the real close dates of the finished rows on screen (cached, so a page seen before answers at once)
+    const reads = deps.closeTimes;
+    const needClose = rows.filter(rowNeedsCloseTime).map((r) => r.id).join(',');
+    const closeRead = useAsync(reads && needClose ? `${daoId}|${needClose}` : null, () => loadRowCloseTimes(reads!, rows));
+    const closedTimes = closeRead.data ?? NO_TIMES;
     const empty = !loading && !failed && !needsScan && rows.length === 0;
     // Scan orders a numbered page active first; an older Scan (by cursor) lists newest first, so no rule there.
     const grouped = filter === 'all' && list.mode === 'pages';
@@ -321,8 +334,8 @@ export const ProposalsTab = ({deps, daoId, nameOf, newProposal = false}: {deps: 
 
                 {!empty && !failed && !needsScan && (
                     <>
-                        <ProposalTable rows={rows} loading={loading} grouped={grouped} nowMs={nowMs} nameOf={nameOf} />
-                        <ProposalCards rows={rows} loading={loading} nowMs={nowMs} nameOf={nameOf} />
+                        <ProposalTable rows={rows} loading={loading} grouped={grouped} nowMs={nowMs} nameOf={nameOf} closed={closedTimes} />
+                        <ProposalCards rows={rows} loading={loading} nowMs={nowMs} nameOf={nameOf} closed={closedTimes} />
                     </>
                 )}
 

@@ -83,6 +83,30 @@ describe("the Proposals tab", () => {
         expect(within(rows[2]).getByTestId("row-ends")).toHaveTextContent("Voting ended 1 Nov 2026");
     });
 
+    it("the real close dates: an expedited proposal settled early and a cancelled one show their own day; nothing is read for the others", async () => {
+        const d = deps(numbered([
+            item(1, "executed", {expedited: true, settled_height: 1500}), item(2, "cancelled"), item(3, "executed", {settled_height: 1600}), item(4, "cancelled"),
+        ], 4));
+        const blockTime = vi.fn(async (h: number) => ({1500: "2026-10-28T09:00:00Z", 300: "2026-10-27T08:00:00Z"} as Record<number, string>)[h] ?? null);
+        const cancelledHeight = vi.fn(async (id: string) => (id === "2" ? 300 : null));
+        d.closeTimes = {blockTime, cancelledHeight};
+        renderTab(d);
+        const rows = await within(table()).findAllByTestId("proposal-row");
+        await waitFor(() => expect(within(rows[0]).getByTestId("row-ends")).toHaveTextContent("Settled early on 28 Oct 2026"));
+        expect(within(rows[1]).getByTestId("row-ends")).toHaveTextContent("Cancelled on 27 Oct 2026");
+        expect(within(rows[2]).getByTestId("row-ends")).toHaveTextContent("Voting ended 1 Nov 2026");
+        // a cancel block that cannot be read: just "Cancelled", never the planned end
+        expect(within(rows[3]).getByTestId("row-ends")).toHaveTextContent(/^Cancelled$/);
+        expect(blockTime).not.toHaveBeenCalledWith(1600);
+        expect(cancelledHeight.mock.calls.map(([id]) => id).sort()).toEqual(["2", "4"]);
+    });
+
+    it("without the close-time reads a cancelled row says just 'Cancelled'", async () => {
+        renderTab(deps(numbered([item(6, "cancelled")], 1)));
+        const rows = await within(table()).findAllByTestId("proposal-row");
+        expect(within(rows[0]).getByTestId("row-ends")).toHaveTextContent(/^Cancelled$/);
+    });
+
     it("the status segments carry Scan's counts: Active = voting + execution failed, All the sum", async () => {
         renderTab(deps(numbered([item(9, "voting")], 18)));
         await within(table()).findAllByTestId("proposal-row");

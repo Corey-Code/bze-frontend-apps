@@ -23,6 +23,8 @@ test("All lists the active proposals first, tinted and ruled off, with the count
     await expect(rows.nth(2)).toContainText("Old honey budget");
     await expect(rows.nth(2)).not.toHaveAttribute("data-active", "true");
     await expect(rows.nth(3).getByTestId("row-status")).toHaveText("Cancelled");
+    // its real day: the cancel block (from the proposal's own answer) read from BZE Scan
+    await expect(rows.nth(3).getByTestId("row-ends")).toHaveText("Cancelled on 28 Oct 2026");
 
     await expect(page.getByTestId("status-all").getByTestId("status-count")).toHaveText("4");
     await expect(page.getByTestId("status-active").getByTestId("status-count")).toHaveText("2");

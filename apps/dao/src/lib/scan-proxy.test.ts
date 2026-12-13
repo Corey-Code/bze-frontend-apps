@@ -48,8 +48,16 @@ describe("DAO scan proxy", () => {
         expect(fetcher).toHaveBeenCalledWith(`${BASE}/api/v1/daos/4/history?page=3&limit=20`, expect.anything());
     });
 
+    it("forwards one block by height (its time dates a settle or a cancel), without any query, and re-reads it", async () => {
+        fetcher.mockResolvedValue(ok({height: 1500, time: "2026-11-28T09:00:00Z"}));
+        const res = await call("blocks/1500", "?limit=5");
+        expect(fetcher).toHaveBeenCalledWith(`${BASE}/api/v1/blocks/1500`, expect.anything());
+        expect(res.status).toBe(200);
+        expect(res.headers.get("Cache-Control")).toBe("no-store");
+    });
+
     it("answers 404 for a route that is not a DAO route, without calling Scan", async () => {
-        for (const path of ["proposals", "daos/abc", "accounts/bze1x", "dao-proposals/1/evil", "dao-proposals"]) {
+        for (const path of ["proposals", "daos/abc", "accounts/bze1x", "dao-proposals/1/evil", "dao-proposals", "blocks", "blocks/abc", "blocks/1/events"]) {
             expect((await call(path)).status).toBe(404);
         }
         expect(fetcher).not.toHaveBeenCalled();

@@ -192,7 +192,7 @@ const Body = ({deps, data, wallet, nowMs, onRetryScan, refresh, version, peek, o
                 </Flex>
                 <Flex as="aside" display={{base: 'contents', md: 'flex'}} direction="column" gap="20px" flex={{md: '1 1 360px'}} minW="0" data-testid="proposal-aside">
                     {live && <Slot order={1}><YourVoteCard actions={live} model={model} mine={mine} formatWeight={formatWeight} onConnect={onConnect} /></Slot>}
-                    <Slot order={5}><TimelinePanel data={data} nowMs={nowMs} proposerName={data.scanDetail?.proposer_label?.name ?? undefined} /></Slot>
+                    <Slot order={5}><TimelinePanel data={data} nowMs={nowMs} proposerName={data.scanDetail?.proposer_label?.name ?? undefined} closeTimes={deps.closeTimes} /></Slot>
                     <Slot order={6}><MoneyPanel data={data} formatCoin={coins.format} /></Slot>
                 </Flex>
             </Flex>
