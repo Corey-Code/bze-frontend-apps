@@ -49,6 +49,29 @@ function renderHeader(props: { asset?: Asset; badge?: string; stats?: HeaderStat
 
 const card = (label: string) => within(screen.getByTestId("token-stats")).getByText(label).parentElement!;
 
+/**
+ * The value a CSS property gets from the element's style rules at the narrowest (phone) width: rules
+ * outside any media query, or under a `min-width: 0` one. Wider breakpoints' media rules are skipped.
+ */
+function phoneStyle(el: Element, property: string): string | undefined {
+    let value: string | undefined;
+    const walk = (rules: CSSRuleList) => {
+        for (const rule of Array.from(rules)) {
+            if (rule instanceof CSSStyleRule) {
+                if (el.matches(rule.selectorText) && rule.style.getPropertyValue(property)) value = rule.style.getPropertyValue(property);
+            } else if ("media" in rule) {
+                if (/min-width:\s*0(px|rem|em)?\s*\)/.test(String((rule as CSSMediaRule).media.mediaText))) walk((rule as CSSMediaRule).cssRules);
+            } else if ("cssRules" in rule) {
+                walk((rule as CSSGroupingRule).cssRules);
+            }
+        }
+    };
+    for (const sheet of Array.from(document.styleSheets)) {
+        try { walk(sheet.cssRules); } catch { /* a sheet jsdom could not parse */ }
+    }
+    return value;
+}
+
 describe("TokenHeader", () => {
     it("puts the owner badge in the title row after the trust badge, wrapping only as a whole", () => {
         renderHeader({ badge: "Created by you · you are admin" });
@@ -72,16 +95,16 @@ describe("TokenHeader", () => {
     it("with three stat cards, the last one spans the full row on phones", () => {
         renderHeader();
 
-        expect(card("Staked")).toHaveStyle({ gridColumn: "1 / -1" });
-        expect(card("Supply")).not.toHaveStyle({ gridColumn: "1 / -1" });
-        expect(card("You hold")).not.toHaveStyle({ gridColumn: "1 / -1" });
+        expect(phoneStyle(card("Staked"), "grid-column")?.replace(/\s+/g, "")).toBe("1/-1");
+        expect(phoneStyle(card("Supply"), "grid-column")).toBeUndefined();
+        expect(phoneStyle(card("You hold"), "grid-column")).toBeUndefined();
     });
 
     it("with two stat cards (no wallet), each keeps its half of the row", () => {
         renderHeader({ stats: { supply: "4", staked: "2" } });
 
         expect(within(screen.getByTestId("token-stats")).queryByText("You hold")).not.toBeInTheDocument();
-        expect(card("Staked")).not.toHaveStyle({ gridColumn: "1 / -1" });
+        expect(phoneStyle(card("Staked"), "grid-column")).toBeUndefined();
     });
 
     it("a token without a logo (the placeholder) draws its letter disc", () => {
