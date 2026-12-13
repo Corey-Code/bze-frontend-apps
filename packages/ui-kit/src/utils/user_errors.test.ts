@@ -161,13 +161,13 @@ describe('prettyError — DAOs (x/dao)', () => {
 describe('prettyError — wallet and connection', () => {
     it.each([
         ['Request rejected', /You declined the request in your wallet/],
-        ['Request Rejected', /You declined the request in your wallet/],
-        ['User rejected the request.', /You declined the request in your wallet/],
+                ['User rejected the request.', /You declined the request in your wallet/],
         ['Failed to retrieve account from signer', /wallet account changed/],
         ['Signer address does not match', /wallet account changed/],
         ['signers mismatch', /wallet account changed/],
-        ['Not connected', /locked or disconnected/],
+        ['This site is not connected.', /not connected to this site/],
         ['Keplr is locked', /locked or disconnected/],
+        ['The request was rejected.', /You declined the request in your wallet/],
         ['No encoder found for type /bze.dao.v1.MsgFoo', /can't send this kind of action/],
         ['account sequence mismatch, expected 12, got 11: incorrect account sequence', /too soon after another transaction/],
         ['Failed to fetch', /check your transactions before trying again/],
@@ -185,7 +185,16 @@ describe('prettyError — wallet and connection', () => {
     })
 
     it('keeps the chain keys ahead of the wallet texts', () => {
-        expect(prettyError('failed to execute message; message index: 0: order not found')).toMatch(/merged into a newer order/)
+        // holds a chain key (order not found) and wallet phrases (the request was rejected, failed to fetch)
+        const raw = 'failed to execute message; message index: 0: order not found: the request was rejected, failed to fetch'
+        expect(prettyError(raw)).toMatch(/merged into a newer order/)
+    })
+
+    it('passes a chain log that only mentions "locked" or "not connected" through unchanged', () => {
+        const locked = 'failed to execute message; message index: 0: funds are locked until day 5'
+        const notConnected = 'channel channel-9 is not connected to the counterparty'
+        expect(prettyError(locked)).toBe(locked)
+        expect(prettyError(notConnected)).toBe(notConnected)
     })
 })
 

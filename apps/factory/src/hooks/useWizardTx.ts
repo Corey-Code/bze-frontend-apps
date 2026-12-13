@@ -109,7 +109,10 @@ export function useWizardTx<D = unknown>(buildMsgs: () => Msgs | undefined, opti
                 store.resolve(broadcast ?? res.txhash, { status: 'confirmed', height: res.height })
             },
             onFailure: (reason: string, details?: TxFailureDetails) => {
-                const txHash = broadcast ?? details?.txHash
+                // A code with no onBroadcast: the node refused it before any block, so there is no tx to watch
+                // and no fee was charged. It goes to the failed panel like a refusal before the wallet opened.
+                const refusedAtBroadcast = broadcast === undefined && details?.code !== undefined
+                const txHash = refusedAtBroadcast ? undefined : (broadcast ?? details?.txHash)
                 // The wait gave up but the tx may still land: keep watching the hash.
                 if (details?.stage === 'timeout') return
                 if (txHash) {
@@ -125,7 +128,7 @@ export function useWizardTx<D = unknown>(buildMsgs: () => Msgs | undefined, opti
                 // Nothing was broadcast: the wallet didn't sign it, or a check refused it first.
                 setLocal(details?.stage === 'sign'
                     ? { phase: 'declined', input, error: { reason } }
-                    : { phase: 'failed', input, error: { reason } })
+                    : { phase: 'failed', input, error: { reason, details: refusedAtBroadcast ? details?.rawLog : undefined } })
             },
         }).then((ok) => {
             // A refusal that reported nothing (should not happen): never leave "Confirm in your wallet" up.

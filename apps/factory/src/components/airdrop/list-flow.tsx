@@ -317,14 +317,16 @@ export function ListAirdrop({ initialDenom, onTarget }: ListAirdropProps) {
             const after = runRef.current
             if (after?.batches.find(b => b.id === id)?.status === 'sending') {
                 const { failure } = outcome
-                const hash = outcome.broadcast ?? failure?.details?.txHash
-                // Executed in a block with an error code: nobody was paid, the batch waits again.
+                // A code: executed in a block with an error (the fee was spent), or refused by the node at broadcast
+                // (never in a block: no hash to show, no fee). Nobody was paid either way, the batch waits again.
                 const refused = failure?.details?.code !== undefined
+                const inBlock = refused && outcome.broadcast !== undefined
+                const hash = refused && !inBlock ? undefined : (outcome.broadcast ?? failure?.details?.txHash)
                 if (!hash || refused) {
                     commit(markPending(after, id))
                     setBatchPanel(!failure || failure.details?.stage === 'sign'
                         ? { id, phase: 'declined', error: failure ? { reason: failure.reason } : undefined }
-                        : { id, phase: 'failed', hash, error: { reason: failure.reason, details: failure.details?.rawLog, feeSpent: refused } })
+                        : { id, phase: 'failed', hash, error: { reason: failure.reason, details: failure.details?.rawLog, feeSpent: inBlock } })
                 } else {
                     // Broadcast but not confirmed: unclear until the chain check.
                     commit(markUnknown(after, id))

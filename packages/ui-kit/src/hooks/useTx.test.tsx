@@ -228,7 +228,44 @@ describe('useTx toasts and failure details', () => {
             stage: 'chain',
             txHash: 'HASH',
             rawLog: 'failed to execute message; message index: 0: can not buy more than 50 tickets: invalid request',
+            code: 18,
         })
+    })
+
+    // The sequence mismatch the node answers to a transaction sent too soon after another.
+    it('reports a refused broadcast with its code, and never as a transaction to follow', async () => {
+        signAndBroadcastMock.mockResolvedValue({
+            transactionHash: 'HASH',
+            broadcastResponse: { code: 32, log: 'account sequence mismatch, expected 12, got 11: incorrect account sequence' },
+            wait: async () => { throw new Error('Cannot wait for transaction HASH: broadcast failed with code 32') },
+        })
+        const onFailure = vi.fn()
+        const onBroadcast = vi.fn()
+        const { result } = renderHook(() => useBZETx())
+
+        await act(async () => { await result.current.tx([MSG], { fee: FEE, onFailure, onBroadcast, toasts: false }) })
+
+        expect(onBroadcast).not.toHaveBeenCalled()
+        expect(onFailure).toHaveBeenCalledWith(
+            'This was sent too soon after another transaction, while the wallet was still counting it. Wait a few seconds and try again.',
+            { stage: 'chain', txHash: 'HASH', rawLog: 'account sequence mismatch, expected 12, got 11: incorrect account sequence', code: 32 },
+        )
+    })
+
+    it('still reports a transaction that ran in a block as a chain failure with its code, after onBroadcast', async () => {
+        signAndBroadcastMock.mockResolvedValue({
+            transactionHash: 'HASH',
+            broadcastResponse: { code: 0, log: '' },
+            wait: async () => ({ code: 11, txhash: 'HASH', rawLog: 'out of gas in location', height: 10 }),
+        })
+        const onBroadcast = vi.fn()
+        const onFailure = vi.fn()
+        const { result } = renderHook(() => useBZETx())
+
+        await act(async () => { await result.current.tx([MSG], { fee: FEE, onFailure, onBroadcast, toasts: false }) })
+
+        expect(onBroadcast).toHaveBeenCalledWith('HASH')
+        expect(onFailure).toHaveBeenCalledWith('out of gas in location', expect.objectContaining({ stage: 'chain', code: 11 }))
     })
 
     it('keeps the bare code when a refused broadcast has no log', async () => {
@@ -242,7 +279,7 @@ describe('useTx toasts and failure details', () => {
 
         await act(async () => { await result.current.tx([MSG], { fee: FEE, onFailure, toasts: false }) })
 
-        expect(onFailure).toHaveBeenCalledWith(expect.stringContaining('fee token may not have enough liquidity'), expect.objectContaining({ stage: 'chain' }))
+        expect(onFailure).toHaveBeenCalledWith(expect.stringContaining('fee token may not have enough liquidity'), expect.objectContaining({ stage: 'chain', code: 7 }))
     })
 
     it('reports a wait that gave up after broadcast as the timeout stage', async () => {

@@ -81,24 +81,31 @@ const UNPAID_FEE = /spendable balance .*is smaller than .*insufficient funds/;
 const MESSAGE_FAILURE = "failed to execute message";
 
 // Failures that never reach the chain: the wallet, the connection, our own encoders. Matched
-// case-insensitively by substring, after the chain's keys (a chain log never contains these).
-// Sourced from code in this repo or its dependencies: "request rejected" (interchain-kit),
-// "failed to retrieve account from signer", "signer address does not match", "signers mismatch",
-// "signer mismatched" (signing client checks, handled in useTx), "no encoder found for type"
-// (interchainjs), "account sequence mismatch" (cosmos-sdk ante handler). Guessed from memory of
-// Keplr/Leap/WalletConnect/browser behaviour: "rejected by the user", "user rejected", "user denied",
-// "locked", "failed to fetch", "networkerror", "load failed" (Safari), "fetch failed",
-// "econnrefused", "network request failed".
+// case-insensitively by substring, after the chain's keys. Only wallet-specific phrases: a chain log
+// that merely mentions "locked" or "not connected" must pass through unchanged.
+// Sourced (read in code): "the request was rejected" and "this site is not connected" are what BeePocket
+// answers a dapp (beepocket extension/src/dapp: service.ts:344, handlers/sign-direct.ts:46,
+// handlers/key.ts:158 and :80; its lock timeout is only a code, "locked-timeout", with no text);
+// "failed to retrieve account from signer", "signer address does not match", "signers mismatch" and
+// "signer mismatched" are the signer checks in useTx; "no encoder found for type" is interchainjs;
+// "account sequence mismatch" is the cosmos-sdk ante handler.
+// Guessed from memory of the wallets (not verifiable here): Keplr/Leap "request rejected", WalletConnect
+// "user rejected", "wallet is locked" / "keplr is locked" / "unlock your wallet", and the browser's
+// "failed to fetch", "networkerror", "load failed", "fetch failed", "econnrefused", "econnreset".
+// interchain-kit's "Request Rejected" is only a connect-modal header (react/modal/views/Reject.js), not a
+// thrown sign error, so it is not a source for any of these.
 const WALLET_AND_NETWORK: Array<[RegExp, string]> = [
-    [/request rejected|rejected by the user|user rejected|user denied|rejected the request|request was rejected/i,
+    [/the request was rejected|request rejected|user rejected/i,
         "You declined the request in your wallet. Try again when you are ready."],
     [/account sequence mismatch/i,
         "This was sent too soon after another transaction, while the wallet was still counting it. Wait a few seconds and try again."],
     [/no encoder found for type/i,
         "Your wallet can't send this kind of action yet. Please report it to the BZE team."],
+    [/this site is not connected/i,
+        "Your wallet is not connected to this site. Reconnect it and try again."],
     [/failed to retrieve account from signer|signer address does not match|signers mismatch|signer mismatched/i,
         "Your wallet account changed. Reconnect your wallet and try again."],
-    [/wallet is locked|keplr is locked|is locked|unlock your wallet|wallet is not connected|wallet not connected|not connected/i,
+    [/wallet is locked|keplr is locked|unlock your wallet|locked-timeout/i,
         "Your wallet is locked or disconnected. Unlock or reconnect it and try again."],
     [/failed to fetch|fetch failed|networkerror|network error|network request failed|load failed|econnrefused|econnreset|socket hang up/i,
         "The connection to the network dropped. If it dropped while sending, the transaction may have gone through: check your transactions before trying again."],

@@ -137,6 +137,24 @@ describe("useWizardTx", () => {
         });
     });
 
+    it("a broadcast the node refused: failed with the reason and the log, no hash and no fee spent", async () => {
+        const { result } = setup();
+        act(() => result.current.submit());
+        // no onBroadcast: the refused tx is never followed
+        await act(async () => {
+            last().opts.onFailure?.("Sent too soon", { stage: "chain", txHash: "HASH1", rawLog: "account sequence mismatch", code: 32 });
+            last().resolve(false);
+        });
+
+        expect(store.getSnapshot()).toEqual([]);
+        expect(result.current.panelProps).toEqual(expect.objectContaining({
+            status: "failed",
+            error: { reason: "Sent too soon", details: "account sequence mismatch" },
+        }));
+        expect(result.current.panelProps?.hash).toBeUndefined();
+        expect(result.current.panelProps?.error?.feeSpent).toBeUndefined();
+    });
+
     it("a gas pre-flight refusal shows as failed with its reason and nothing spent", async () => {
         const { result } = setup();
         act(() => result.current.submit());
@@ -200,11 +218,11 @@ describe("useWizardTx", () => {
 
         it("found and refused: Failed with the chain's log", async () => {
             const { result } = await slow();
-            getTx.mockResolvedValue({ txhash: "HASH1", code: 32, height: 77, rawLog: "out of gas in location", messages: [] });
+            getTx.mockResolvedValue({ txhash: "HASH1", code: 32, height: 77, rawLog: "account sequence mismatch", messages: [] });
             await act(async () => { await result.current.panelProps?.onCheckStatus?.(); });
             expect(result.current.panelProps).toMatchObject({
                 status: "failed",
-                error: { reason: "out of gas in location", details: "out of gas in location", feeSpent: true },
+                error: { reason: "This was sent too soon after another transaction, while the wallet was still counting it. Wait a few seconds and try again.", details: "account sequence mismatch", feeSpent: true },
             });
         });
 
