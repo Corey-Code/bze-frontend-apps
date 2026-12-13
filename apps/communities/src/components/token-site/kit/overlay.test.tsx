@@ -3,7 +3,7 @@ import {type ReactNode, useState} from "react";
 import {render, screen} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
-import type {DenomBranding} from "@bze/bze-ui-kit";
+import {createHiveGlowSystem, type DenomBranding} from "@bze/bze-ui-kit";
 import {forbidNetwork} from "@bze/vitest-preset/no-network";
 
 vi.mock("@/components/ui/color-mode", () => ({
@@ -113,5 +113,15 @@ describe("TsDialog", () => {
 
         const layer = screen.getByRole("dialog", {name: "Confirm burn"}).closest<HTMLElement>("[data-testid='token-site-layer']")!;
         expect(layer.style.getPropertyValue("--ts-dark-sec")).toBe("#FEDCBA");
+    });
+
+    it("dims the page with the app's dark backdrop, not with the token's text colour", () => {
+        render(
+            <ChakraProvider value={createHiveGlowSystem("communities")}>
+                <TokenSiteTheme kit={KIT}><TsDialog open onClose={vi.fn()} title="Confirm burn"><p>sure?</p></TsDialog></TokenSiteTheme>
+            </ChakraProvider>,
+        );
+
+        expect(screen.getByTestId("token-site-backdrop")).toHaveStyle({background: "var(--chakra-colors-hg-backdrop)"});
     });
 });

@@ -87,7 +87,8 @@ function OverlayLayer({open, onClose, title, icon, children, placement}: LayerPr
             color={ts.fg}
             fontFamily={ts.font}
         >
-            <Box position="absolute" inset="0" bg={`color-mix(in oklab, ${ts.fg} 40%, transparent)`} onClick={onClose} aria-hidden="true"/>
+            {/* The app's backdrop, as behind ui-kit's dialogs and sidebar: dark in both colour modes. */}
+            <Box data-testid="token-site-backdrop" position="absolute" inset="0" bg="hg.backdrop" onClick={onClose} aria-hidden="true"/>
             <Flex
                 ref={panel}
                 role="dialog"
