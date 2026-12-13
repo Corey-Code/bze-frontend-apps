@@ -64,7 +64,7 @@ describe('calculateOptimalInputForOutput', () => {
         expect(calculateOptimalInputForOutput(pool, NATIVE, '2000000000000')).toBeUndefined()
     })
 
-    it('returns undefined for empty reserves or a 100 % fee', () => {
+    it('returns undefined for empty reserves or a 100% fee', () => {
         const empty = { ...pool, reserve_quote: '0' } as LiquidityPoolSDKType
         expect(calculateOptimalInputForOutput(empty, NATIVE, '10')).toBeUndefined()
         const fullFee = { ...pool, fee: '1' } as LiquidityPoolSDKType

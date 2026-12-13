@@ -105,9 +105,6 @@ export function headerClock(p: Pick<ProposalModel, 'status' | 'votingEnded' | 'v
     return left ? `Voting ends ${left} · ${shortStampOf(p.votingEnd, now)}` : `Voting ends ${shortStampOf(p.votingEnd, now)}`;
 }
 
-/** "37.7 %", the page's way of writing a share (a space before the sign). */
-export const spaced = (percent: string): string => percent.replace(/%$/, ' %');
-
 /** A member count as words: "1 member", "5 members". */
 export const membersCount = (n: string | number): string => `${n} ${String(n) === '1' ? 'member' : 'members'}`;
 
@@ -144,7 +141,7 @@ const actionsCount = (n: number) => `${n} ${n === 1 ? 'action' : 'actions'}`;
 function turnoutAndYes(view: TallyView | null): string {
     const quorum = view?.bars.find((b) => b.id === 'quorum');
     const yes = view?.bars.find((b) => b.id === 'threshold');
-    return quorum && yes ? `${spaced(quorum.achieved)} turnout, ${spaced(yes.achieved)} yes` : '';
+    return quorum && yes ? `${quorum.achieved} turnout, ${yes.achieved} yes` : '';
 }
 
 /**
@@ -185,7 +182,7 @@ export function stateCard(
         if (memberList && p.tally) said = ` (${p.tally.yes} of ${membersCount(p.tally.denominator)} said yes)`;
         else {
             const yes = view?.bars.find((b) => b.id === 'expedite-yes');
-            if (yes) said = ` (${spaced(yes.achieved)} of all voting power said yes)`;
+            if (yes) said = ` (${yes.achieved} of all voting power said yes)`;
         }
         return {kind, tone: 'warning', title: 'Can settle early', text: `Expedited and already over its bars${said}. Anyone can settle it now instead of waiting for the end of voting.`};
     }
@@ -222,8 +219,8 @@ export function stateCard(
     }
     if (p.status === 'REJECTED') {
         let why = '';
-        if (quorum && !quorum.met) why = `turnout ${spaced(quorum.achieved)}, below the ${spaced(quorum.required)} quorum`;
-        else if (yes && !yes.met) why = `${spaced(yes.achieved)} yes, not more than the ${spaced(yes.required)} it needed`;
+        if (quorum && !quorum.met) why = `turnout ${quorum.achieved}, below the ${quorum.required} quorum`;
+        else if (yes && !yes.met) why = `${yes.achieved} yes, not more than the ${yes.required} it needed`;
         parts.push(`${[at, why].filter(Boolean).join(' · ')}. Nothing ran.`);
     }
     if (p.status === 'CANCELLED') {

@@ -42,7 +42,7 @@ function RaffleItem({ asset, back, burnerHref }: Pick<GroupProps, 'asset' | 'bac
                     <RaffleFact label="Pot" value={amount(raffle.raffle.pot)} />
                     <RaffleFact label={RAFFLE_ENTRY_PRICE_LABEL} value={amount(raffle.raffle.ticket_price)} />
                     <RaffleFact label="Win chance" value={`1 in ${oneInFromChances(raffle.raffle.chances).toLocaleString('en-US')}`} />
-                    <RaffleFact label="A winner gets" value={`${percentFromRatio(raffle.raffle.ratio)} % of the pot`} />
+                    <RaffleFact label="A winner gets" value={`${percentFromRatio(raffle.raffle.ratio)}% of the pot`} />
                     <RaffleFact
                         label="Time left"
                         value={hourEpochInfo

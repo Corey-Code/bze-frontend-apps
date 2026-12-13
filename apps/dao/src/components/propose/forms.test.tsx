@@ -292,7 +292,7 @@ describe("the change-the-rules form", () => {
         fireEvent.change(screen.getAllByLabelText("Turnout")[0], {target: {value: "45"}});
         expect(last()).toMatchObject({preset: "current", quorumPct: "45"});
         expect(screen.getByTestId("rules-edited").textContent).toContain("Changed from the current rules · 1 field");
-        expect(screen.getByTestId("rules-quorumPct").textContent).toContain("Edited · was 40 %");
+        expect(screen.getByTestId("rules-quorumPct").textContent).toContain("Edited · was 40%");
         fireEvent.click(screen.getByRole("button", {name: "Reset to current"}));
         expect(last()).toEqual(rulesEntry.initialFields(ctxWith()));
         expect(screen.queryByTestId("rules-edited")).toBeNull();

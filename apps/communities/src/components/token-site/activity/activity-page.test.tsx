@@ -233,7 +233,7 @@ describe("ActivityPage", () => {
         expect(within(split).getByTestId("supply-part-staked")).toHaveTextContent("25 NOAD");
         expect(within(split).getByTestId("supply-part-budgets")).toHaveTextContent("7,031 NOAD");
         expect(within(split).getByTestId("supply-part-dex")).toHaveTextContent("964.433611 NOAD");
-        expect(within(split).getByTestId("supply-part-top10")).toHaveTextContent("99.20 %");
+        expect(within(split).getByTestId("supply-part-top10")).toHaveTextContent("99.20%");
         expect(getStakingRewards).toHaveBeenCalled();
 
         const rows = screen.getAllByTestId("holder-row");

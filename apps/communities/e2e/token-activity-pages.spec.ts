@@ -46,7 +46,7 @@ test("the Holders tab splits the supply and ranks the holders", async ({page}) =
     await expect(split.getByTestId("supply-part-staked")).toContainText("20 NOAD");
     await expect(split.getByTestId("supply-part-budgets")).toContainText("7,036 NOAD");
     await expect(split.getByTestId("supply-part-dex")).toContainText("964.433611 NOAD");
-    await expect(split.getByTestId("supply-part-top10")).toContainText("99.20 %");
+    await expect(split.getByTestId("supply-part-top10")).toContainText("99.20%");
     await expect(split.getByTestId("supply-part-rest")).toContainText("14.01 NOAD");
 
     const holders = page.getByTestId("holder-row");
@@ -127,7 +127,7 @@ test("the holder page shows the balance, the stake and the holder's own NOAD mov
     await expect(page.getByText(CREATOR, {exact: true})).toBeVisible();
 
     await expect(page.getByTestId("holder-balance")).toContainText("965,105.382489 NOAD");
-    await expect(page.getByTestId("holder-balance")).toContainText("96.43 % of the supply");
+    await expect(page.getByTestId("holder-balance")).toContainText("96.43% of the supply");
     const staked = page.getByTestId("holder-staked");
     await expect(staked).toContainText("20 NOAD");
     await expect(staked.getByTestId("holder-position")).toContainText("Holders pool");

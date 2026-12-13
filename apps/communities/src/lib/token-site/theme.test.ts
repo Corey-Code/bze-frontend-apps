@@ -90,7 +90,7 @@ describe("tokenSiteSurfaces", () => {
         expect(s).toEqual({card: "#0D0F0D", inset: "#111412", hover: "#151816", border: "#1B1F1C", line: "#262B28", borderStrong: "#2A302C", borderGhost: "#343A36"});
     });
 
-    it("keeps the design shares on light kits: 4 % card, 6 % inset, 11 % border", () => {
+    it("keeps the design shares on light kits: 4% card, 6% inset, 11% border", () => {
         expect(tokenSiteSurfaces(DEFAULT_DENOM_BRANDING.light)).toEqual({card: "#F4F4F5", inset: "#EFEFF1", hover: "#E9EAEC", border: "#E1E2E5", line: "#D4D5D9", borderStrong: "#CED0D4", borderGhost: "#C4C6CB"});
     });
 

@@ -87,8 +87,8 @@ export function supplySplit(input: SupplySplitInput): SupplyPart[] {
 
 /** A share of the supply as the page writes it: "0.70 %", "< 0.01 %" for a sliver, "0 %" for none. */
 export function formatShare(percent: number): string {
-    if (!Number.isFinite(percent) || percent <= 0) return "0 %";
-    if (percent < 0.01) return "< 0.01 %";
+    if (!Number.isFinite(percent) || percent <= 0) return "0%";
+    if (percent < 0.01) return "< 0.01%";
 
-    return `${percent.toFixed(2)} %`;
+    return `${percent.toFixed(2)}%`;
 }

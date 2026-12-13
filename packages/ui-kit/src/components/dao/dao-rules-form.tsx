@@ -227,7 +227,6 @@ export const DaoRulesForm = ({
     const free = config && freeProposalsWarning(config, params.max_open_proposals) !== null ? config : undefined;
 
     const set = (patch: Partial<DaoRulesDraft>) => onChange(presetId, {...rules, ...patch});
-    const pct = (v: string) => `${v.trim()} %`;
     const coinText = (amount: string, denom: string) => (rulesAmountSet(amount) ? `${prettyAmount(amount.trim())} ${tickerOf(denom || nativeDenom)}` : 'none');
     const base = baseline?.rules;
     const stakers = voters === 'members' ? 'Members only' : 'Stakers only';
@@ -323,7 +322,7 @@ export const DaoRulesForm = ({
     const numberField = (key: 'quorumPct' | 'thresholdPct' | 'votingDays' | 'expeditedDays' | 'expediteQuorumPct' | 'expediteThresholdPct', label: string, tip: string, unit = '', prefix?: string) => {
         const unitKey = key === 'votingDays' || key === 'expeditedDays' ? unitKeyOf(key) : undefined;
         return (
-            <FieldShell label={label} htmlFor={fid(key)} tip={tip} edited={edited(key)} was={base ? (unitKey ? durationFieldText(base[key], base[unitKey]) : pct(base[key])) : undefined} error={errorOf(key)} testId={`rules-${key}`}>
+            <FieldShell label={label} htmlFor={fid(key)} tip={tip} edited={edited(key)} was={base ? (unitKey ? durationFieldText(base[key], base[unitKey]) : `${base[key].trim()}%`) : undefined} error={errorOf(key)} testId={`rules-${key}`}>
                 {unitKey ? (
                     <DurationBox
                         id={fid(key)}

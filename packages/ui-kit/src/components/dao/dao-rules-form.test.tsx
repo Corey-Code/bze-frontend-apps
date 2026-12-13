@@ -156,7 +156,7 @@ describe('DaoRulesForm', () => {
         expect(screen.getByTestId('preset-simple-majority').textContent).toContain('Edited')
         expect(screen.getByTestId('rules-edited').textContent).toContain('Edited from Simple majority · 2 fields')
         expect(screen.getByTestId('rules-quorumPct').getAttribute('data-edited')).toBe('')
-        expect(screen.getByTestId('rules-quorumPct').textContent).toContain('Edited · was 40 %')
+        expect(screen.getByTestId('rules-quorumPct').textContent).toContain('Edited · was 40%')
         expect(screen.getByTestId('rules-group-propose').textContent).toContain('Edited · was Members only')
         expect(screen.getByTestId('rules-thresholdPct').getAttribute('data-edited')).toBeNull()
         fireEvent.click(screen.getByRole('button', {name: 'Reset to Simple majority'}))
@@ -187,7 +187,7 @@ describe('DaoRulesForm', () => {
             baselineId: 'current',
         })
         expect(screen.getByTestId('rules-edited').textContent).toMatch(/^Changed from the current rules · \d+ fields/)
-        expect(screen.getByTestId('rules-quorumPct').textContent).toContain('was 33.4 %')
+        expect(screen.getByTestId('rules-quorumPct').textContent).toContain('was 33.4%')
         expect(screen.getByRole('button', {name: 'Reset to current'})).toBeTruthy()
     })
 

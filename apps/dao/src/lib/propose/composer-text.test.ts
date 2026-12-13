@@ -13,7 +13,7 @@ const ctx: CardTextContext = {
 const plain = (segments: Segment[]) => segments.map((s) => (s.strong ? `*${s.text}*` : s.text)).join("");
 
 describe("sizeLine", () => {
-    it("says nothing below 80 % of the byte limit", () => {
+    it("says nothing below 80% of the byte limit", () => {
         expect(sizeLine(0, 20000, 0, 16)).toEqual({level: "ok", text: null});
         expect(sizeLine(3620, 20000, 2, 16)).toEqual({level: "ok", text: null});
         expect(sizeLine(15999, 20000, 16, 16)).toEqual({level: "ok", text: null});

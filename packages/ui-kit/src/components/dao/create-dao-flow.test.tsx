@@ -184,7 +184,7 @@ describe('CreateDaoFlow with a locked type and staking token', () => {
 
         fireEvent.change(screen.getByTestId('rules-expediteQuorumPct-input'), {target: {value: '10'}})
         expect(screen.getByTestId('step-error').textContent).toBe('Fix 1 field to continue.')
-        expect(screen.getByTestId('rules-expediteQuorumPct').textContent).toContain('At least the turnout for a normal vote (33.4 %).')
+        expect(screen.getByTestId('rules-expediteQuorumPct').textContent).toContain('At least the turnout for a normal vote (33.4%).')
         fireEvent.change(screen.getByTestId('rules-expediteQuorumPct-input'), {target: {value: '70'}})
         expect(screen.queryByTestId('step-error')).toBeNull()
         expect(screen.getByTestId('preset-token-community').getAttribute('data-checked')).toBe('')
@@ -265,7 +265,7 @@ describe('the review', () => {
         // the done Rules step names the preset (the review row of a DAO shows the rules sentence)
         expect(screen.getByTestId('step-rules').textContent).not.toContain('Token community')
         expect(screen.getByTestId('step-rules').textContent).toContain('Custom rules')
-        expect(screen.getByTestId('review-rules').textContent).toContain('at least 40 % of all members')
+        expect(screen.getByTestId('review-rules').textContent).toContain('at least 40% of all members')
     })
 })
 

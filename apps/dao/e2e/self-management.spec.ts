@@ -147,11 +147,11 @@ test.describe("rename and rules", () => {
         await expect(page.getByTestId("rules-form").getByRole("status")).toHaveText("Quorum: the share of all members that must vote.");
         await page.getByTestId("rules-quorumPct-input").fill("0");
         await expect(page.getByTestId("action-error")).toContainText("quorum must be above 0%");
-        await expect(page.getByTestId("rules-quorumPct").getByTestId("rules-field-error")).toHaveText("Above 0 % and at most 100 %.");
+        await expect(page.getByTestId("rules-quorumPct").getByTestId("rules-field-error")).toHaveText("Above 0% and at most 100%.");
 
         await page.getByTestId("rules-quorumPct-input").fill("45");
         await expect(page.getByTestId("rules-edited")).toContainText("Changed from the current rules · 1 field");
-        await expect(page.getByTestId("rules-quorumPct")).toContainText("Edited · was 40 %");
+        await expect(page.getByTestId("rules-quorumPct")).toContainText("Edited · was 40%");
         const change = page.getByTestId("rules-diff").getByTestId("config-change");
         await expect(change).toHaveCount(1);
         await expect(change).toContainText(/quorum40%45%/i);

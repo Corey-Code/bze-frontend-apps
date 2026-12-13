@@ -15,7 +15,7 @@ import {
 
 const VALID = "bze1sx6ep2vtlzsdj73tseeq3ydahqyt0ey2gs3tg0";
 
-describe("transferFeeError (0 to 5 %)", () => {
+describe("transferFeeError (0 to 5%)", () => {
     it.each(["0", "5", "0.01", "4.99", " 1 "])("accepts %s", (v) => expect(transferFeeError(v)).toBe(""));
     it.each([
         ["5.01", /at most 5%/],
@@ -27,7 +27,7 @@ describe("transferFeeError (0 to 5 %)", () => {
     ])("refuses %j", (v, message) => expect(transferFeeError(v)).toMatch(message));
 });
 
-describe("gasSurchargeError (0 to 200 %)", () => {
+describe("gasSurchargeError (0 to 200%)", () => {
     it.each(["0", "200", "50.25", "199.99"])("accepts %s", (v) => expect(gasSurchargeError(v)).toBe(""));
     it.each([
         ["200.01", /at most 200%/],

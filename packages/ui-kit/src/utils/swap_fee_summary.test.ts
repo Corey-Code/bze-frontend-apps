@@ -15,7 +15,7 @@ const base = { route, amountIn: new BigNumber("10000000"), payDenom: TOKEN, asse
 const text = (lines: ReturnType<typeof buildSwapFeeLines>, key: string) => lines.find((l) => l.key === key)?.text;
 
 describe("DEFAULT_MAX_SLIPPAGE", () => {
-    it("is 1 %", () => expect(DEFAULT_MAX_SLIPPAGE).toBe(1));
+    it("is 1%", () => expect(DEFAULT_MAX_SLIPPAGE).toBe(1));
 });
 
 describe("buildSwapFeeLines", () => {

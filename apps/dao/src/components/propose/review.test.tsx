@@ -10,7 +10,7 @@ const renderMeter = (size: number, count = 1) => render(
 );
 
 describe("SizeMeter", () => {
-    it("shows nothing below 80 % of the byte limit: no counter, no bar", () => {
+    it("shows nothing below 80% of the byte limit: no counter, no bar", () => {
         const {container} = renderMeter(15999, 16);
         expect(screen.queryByTestId("size-meter")).toBeNull();
         expect(screen.queryByRole("meter")).toBeNull();

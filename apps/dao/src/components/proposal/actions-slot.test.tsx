@@ -184,7 +184,7 @@ describe("the proposal's actions", () => {
         expect(screen.getByTestId("settle-button")).toHaveTextContent("Settle now");
         await userEvent.click(screen.getByTestId("settle-button"));
         expect(screen.getByTestId("settle-outcome")).toHaveAttribute("data-outcome", "pass");
-        expect(screen.getByTestId("settle-outcome")).toHaveTextContent("It passes: 45 % turnout (needs 40 %), 75 % yes (needs more than 50 %).");
+        expect(screen.getByTestId("settle-outcome")).toHaveTextContent("It passes: 45% turnout (needs 40%), 75% yes (needs more than 50%).");
         await userEvent.click(screen.getByTestId("settle-confirm"));
         expect(txMock.mock.calls[0][0][0].typeUrl).toBe("/bze.dao.MsgSettleProposal");
     });

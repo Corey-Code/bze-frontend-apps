@@ -108,7 +108,7 @@ describe('the Token community deposit follows the supply', () => {
 
     const depositFor = (supply: string | undefined) => presetRules('token-community', honey, () => supply).depositAmount
 
-    it('is about 0.005 % of the total supply, rounded to a round number', () => {
+    it('is about 0.005% of the total supply, rounded to a round number', () => {
         expect(depositFor('20000000')).toBe('1000')
         expect(depositFor('64000000')).toBe('3000')
         expect(depositFor('1000000000')).toBe('50000')
@@ -673,10 +673,10 @@ describe('the rules form model', () => {
         const c = ctx()
         expect(rulesFieldErrors(sm, c)).toEqual({})
         expect(rulesFieldErrors({...sm, allowExpedite: true, expeditedDays: '10'}, c)).toEqual({expeditedDays: 'At most the voting duration (7 days).'})
-        expect(rulesFieldErrors({...sm, allowExpedite: true, expediteQuorumPct: '30'}, c)).toEqual({expediteQuorumPct: 'At least the turnout for a normal vote (40 %).'})
-        expect(rulesFieldErrors({...sm, allowExpedite: true, expediteThresholdPct: '20'}, c)).toEqual({expediteThresholdPct: 'At least the yes share for a normal vote (50 %).'})
+        expect(rulesFieldErrors({...sm, allowExpedite: true, expediteQuorumPct: '30'}, c)).toEqual({expediteQuorumPct: 'At least the turnout for a normal vote (40%).'})
+        expect(rulesFieldErrors({...sm, allowExpedite: true, expediteThresholdPct: '20'}, c)).toEqual({expediteThresholdPct: 'At least the yes share for a normal vote (50%).'})
         expect(rulesFieldErrors({...sm, costAmount: '0.0000001'}, c)).toEqual({cost: 'BZE has at most 6 decimals.'})
-        expect(rulesFieldErrors({...sm, quorumPct: '0', thresholdPct: 'x'}, c)).toEqual({quorumPct: 'Above 0 % and at most 100 %.', thresholdPct: 'Enter a percentage.'})
+        expect(rulesFieldErrors({...sm, quorumPct: '0', thresholdPct: 'x'}, c)).toEqual({quorumPct: 'Above 0% and at most 100%.', thresholdPct: 'Enter a percentage.'})
         expect(rulesFieldErrors({...sm, votingDays: '91'}, c).votingDays).toMatch(/^Between /)
         // hidden: the same expedite values say nothing, and the config still builds
         const hidden = {...sm, expeditedDays: '10', expediteQuorumPct: '30'}
@@ -805,18 +805,18 @@ describe('rulesSentence', () => {
 
     it('writes the voting duration with the shared duration text', () => {
         const hour = configOf({...presetRules('simple-majority'), votingDays: '1', votingUnit: 'hours'})
-        expect(rulesSentence(hour, 'members')).toBe('A proposal passes when at least 40 % of all members vote and more than 50 % of the yes and no votes are yes, after 1 hour. No expedited voting.')
+        expect(rulesSentence(hour, 'members')).toBe('A proposal passes when at least 40% of all members vote and more than 50% of the yes and no votes are yes, after 1 hour. No expedited voting.')
         expect(rulesSentence({...hour, voting_period: '3603s'}, 'members')).toContain('after 1 hour.')
         expect(rulesSentence(sc, 'members')).toContain('after 3 days.')
     })
 
     it('a member list settles an expedited vote right away', () => {
-        expect(rulesSentence(sc, 'members')).toMatch(/With expedite, more than 50 % of ALL members voting yes settles it right away\.$/)
+        expect(rulesSentence(sc, 'members')).toMatch(/With expedite, more than 50% of ALL members voting yes settles it right away\.$/)
     })
 
     it('a stakers DAO settles it early, at the earliest the params delay after submission', () => {
         expect(rulesSentence(sc, 'voting power', {minExpediteDelay: '86400s'}))
-            .toMatch(/With expedite, more than 50 % of ALL voting power voting yes settles it early, at the earliest 1 day after submission\.$/)
+            .toMatch(/With expedite, more than 50% of ALL voting power voting yes settles it early, at the earliest 1 day after submission\.$/)
         expect(rulesSentence(sc, 'voting power', {minExpediteDelay: '43200s'})).toContain('at the earliest 12 hours after submission.')
         expect(rulesSentence(sc, 'voting power', {minExpediteDelay: '?'})).toContain('at the earliest the minimum expedite delay after submission.')
         expect(rulesSentence(sc, 'voting power', {minExpediteDelay: '0s'})).toMatch(/settles it right away\.$/)

@@ -1,5 +1,5 @@
 import {describe, expect, it} from "vitest";
-import {countdown, deadlineOf, headerClock, membersCount, pagePill, shortStampOf, spaced, stampOf, stateCard, tallyWithYes} from "./proposal-view";
+import {countdown, deadlineOf, headerClock, membersCount, pagePill, shortStampOf, stampOf, stateCard, tallyWithYes} from "./proposal-view";
 import {tallyView} from "./proposal-tally";
 import {CONFIG} from "@/test/proposal-fixtures";
 import type {ScanOutcome, SettleAttempt} from "./proposal-model";
@@ -51,10 +51,6 @@ describe("dates and the countdown", () => {
         expect(headerClock(p, NOW, true)).toBe("Voting ends in 3 days 4 h");
         expect(headerClock({...p, expedited: true}, Date.parse("2026-11-21T15:00:00Z"), true)).toBe("Expedited · ends in 22 h");
     });
-
-    it("puts a space before the percent sign", () => {
-        expect(spaced("37.7%")).toBe("37.7 %");
-    });
 });
 
 const outcome = (over: Partial<ScanOutcome>): ScanOutcome => ({
@@ -76,7 +72,7 @@ describe("stateCard", () => {
     it("voting ended: waiting to be settled, with the outcome and what runs", () => {
         const card = stateCard({...base, votingEnded: true}, passing, NOW, false)!;
         expect(card).toMatchObject({kind: "settle", tone: "warning", title: "Waiting to be settled"});
-        expect(card.text).toBe("Voting has ended. Anyone can settle it now: it passes (64 % turnout, 100 % yes) and runs its 1 action in the same transaction.");
+        expect(card.text).toBe("Voting has ended. Anyone can settle it now: it passes (64% turnout, 100% yes) and runs its 1 action in the same transaction.");
         const rejected = tallyView(CONFIG, {denominator: "1000", yes: "10", no: "0", abstain: "0"}, false);
         expect(stateCard({...base, votingEnded: true}, rejected, NOW, false)!.text).toContain("it is rejected");
         expect(stateCard({...base, votingEnded: true}, null, NOW, false)!.text).toBe("Voting has ended. Anyone can settle it now; the chain counts the votes then.");
@@ -106,18 +102,18 @@ describe("stateCard", () => {
     it("finished: how it was settled and what ran; an archived one says it is Scan's record", () => {
         const done = stateCard({...base, status: "EXECUTED", outcome: outcome({settledHeight: 9580112})}, passing, NOW, false)!;
         expect(done).toMatchObject({kind: "finished", tone: "success"});
-        expect(done.text).toBe("Settled at block 9,580,112 · 64 % turnout · 100 % yes. Its action ran.");
+        expect(done.text).toBe("Settled at block 9,580,112 · 64% turnout · 100% yes. Its action ran.");
         expect(stateCard({...base, status: "EXECUTED"}, passing, NOW, false, "The 1,000 HONEY deposit went back to the proposer.")!.text)
-            .toBe("Settled · 64 % turnout · 100 % yes. Its action ran. The 1,000 HONEY deposit went back to the proposer.");
+            .toBe("Settled · 64% turnout · 100% yes. Its action ran. The 1,000 HONEY deposit went back to the proposer.");
         expect(stateCard({...base, status: "EXPIRED"}, passing, NOW, false)!.text).toBe("It passed, but its action kept failing until the retry deadline. Nothing ran.");
     });
 
     it("rejected: says which bar it missed, nothing ran, where the deposit went", () => {
         const low = tallyView(CONFIG, {denominator: "1000", yes: "150", no: "60", abstain: "0"}, false);
         expect(stateCard({...base, status: "REJECTED", outcome: outcome({settledHeight: 1500})}, low, NOW, false, "The 9 BZE deposit went to the treasury (only refunded if it passes).")!.text)
-            .toBe("Settled at block 1,500 · turnout 21 %, below the 40 % quorum. Nothing ran. The 9 BZE deposit went to the treasury (only refunded if it passes).");
+            .toBe("Settled at block 1,500 · turnout 21%, below the 40% quorum. Nothing ran. The 9 BZE deposit went to the treasury (only refunded if it passes).");
         const no = tallyView(CONFIG, {denominator: "1000", yes: "200", no: "300", abstain: "0"}, false);
-        expect(stateCard({...base, status: "REJECTED"}, no, NOW, false)!.text).toBe("Settled · 40 % yes, not more than the 50 % it needed. Nothing ran.");
+        expect(stateCard({...base, status: "REJECTED"}, no, NOW, false)!.text).toBe("Settled · 40% yes, not more than the 50% it needed. Nothing ran.");
     });
 
     it("cancelled by its proposer, with the block Scan saw", () => {
@@ -134,13 +130,13 @@ describe("stateCard", () => {
 
         it("a single settle that executed", () => {
             expect(stateCard({...base, status: "EXECUTED", outcome: outcome({settledHeight: 4555797, settles: [attempt({})]})}, passing, NOW, false)!.text)
-                .toBe("Settled at block 4,555,797 · 64 % turnout · 100 % yes. Its action ran.");
+                .toBe("Settled at block 4,555,797 · 64% turnout · 100% yes. Its action ran.");
         });
 
         it("a failed settle then a successful retry", () => {
             const settles = [failed, attempt({height: 4555821})];
             expect(stateCard({...base, status: "EXECUTED", outcome: outcome({settledHeight: 4555821, settles})}, passing, NOW, false)!.text)
-                .toBe("Settled at block 4,555,797 · actions ran on retry at 4,555,821 · 64 % turnout · 100 % yes. Its action ran.");
+                .toBe("Settled at block 4,555,797 · actions ran on retry at 4,555,821 · 64% turnout · 100% yes. Its action ran.");
         });
 
         it("a failed settle, a failed retry, then an expiry", () => {
@@ -151,7 +147,7 @@ describe("stateCard", () => {
 
         it("an expedited early settle", () => {
             expect(stateCard({...base, status: "EXECUTED", outcome: outcome({settledHeight: 1500, expeditedEarly: true, settles: [attempt({height: 1500, expeditedEarly: true})]})}, passing, NOW, false)!.text)
-                .toBe("Settled at block 1,500 · 64 % turnout · 100 % yes. Its action ran.");
+                .toBe("Settled at block 1,500 · 64% turnout · 100% yes. Its action ran.");
         });
 
         it("a rejected one counts at its only settle", () => {
@@ -161,7 +157,7 @@ describe("stateCard", () => {
 
         it("a Scan answer without settles, or with none, reads as before", () => {
             const old = stateCard({...base, status: "EXECUTED", outcome: outcome({settledHeight: 4555821})}, passing, NOW, false)!.text;
-            expect(old).toBe("Settled at block 4,555,821 · 64 % turnout · 100 % yes. Its action ran.");
+            expect(old).toBe("Settled at block 4,555,821 · 64% turnout · 100% yes. Its action ran.");
             expect(stateCard({...base, status: "EXECUTED", outcome: outcome({settledHeight: 4555821, settles: []})}, passing, NOW, false)!.text).toBe(old);
             expect(stateCard({...base, status: "EXPIRED", outcome: outcome({settledHeight: 4600000, settles: []})}, passing, NOW, false)!.text)
                 .toBe("It passed, but its action kept failing until the retry deadline. Nothing ran.");

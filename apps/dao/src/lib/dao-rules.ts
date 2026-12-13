@@ -25,9 +25,6 @@ const durationText = (duration: string): string => {
     return seconds === null ? duration : formatDuration(seconds);
 };
 
-/** "33.4 %": the boards put a space before the sign. */
-const pct = (ratio: string): string => formatRatio(ratio).replace(/%$/, ' %');
-
 /** "2-day" from "2 days" for "a 2-day vote"; a compound duration stays as it is ("1 day 6 hours"). */
 const asAdjective = (duration: string): string => {
     const simple = /^(\d+) (day|hour|minute|second)s?$/.exec(duration);
@@ -42,10 +39,10 @@ function memberExpedite(length: string, config: DaoConfig): string {
     const quorum = new BigNumber(config.expedite_quorum);
     const threshold = new BigNumber(config.expedite_threshold);
     if (quorum.isFinite() && threshold.isFinite() && quorum.lte(threshold)) {
-        const bar = threshold.eq(0.5) ? 'half' : pct(config.expedite_threshold);
+        const bar = threshold.eq(0.5) ? 'half' : formatRatio(config.expedite_threshold);
         return `Allowed: ${length} vote that settles as soon as more than ${bar} of all members vote yes`;
     }
-    return `Allowed: ${length} vote that settles early when ${pct(config.expedite_quorum)} of members vote and more than ${pct(config.expedite_threshold)} of all members vote yes`;
+    return `Allowed: ${length} vote that settles early when ${formatRatio(config.expedite_quorum)} of members vote and more than ${formatRatio(config.expedite_threshold)} of all members vote yes`;
 }
 
 /** The deposit sentence of D3: what happens to it, by refund policy and where a kept one goes. */
@@ -75,8 +72,8 @@ export function describeRules(
 ): RulesView {
     const stake = type === 'DAO_TYPE_STAKE';
     const rows: RuleRow[] = [
-        {id: 'quorum', label: DAO_RULE_NAMES.turnout, value: stake ? `${pct(config.min_quorum)} of all voting power must vote` : `${pct(config.min_quorum)} of members must vote`},
-        {id: 'threshold', label: DAO_RULE_NAMES.yes, value: `More than ${pct(config.threshold)} of yes + no`},
+        {id: 'quorum', label: DAO_RULE_NAMES.turnout, value: stake ? `${formatRatio(config.min_quorum)} of all voting power must vote` : `${formatRatio(config.min_quorum)} of members must vote`},
+        {id: 'threshold', label: DAO_RULE_NAMES.yes, value: `More than ${formatRatio(config.threshold)} of yes + no`},
         {id: 'voting-period', label: DAO_RULE_NAMES.votingTime, value: durationText(config.voting_period)},
     ];
 
@@ -86,7 +83,7 @@ export function describeRules(
         const length = asAdjective(durationText(config.expedited_period));
         const delay = params ? secondsOf(params.min_expedite_delay) : null;
         const value = stake
-            ? `Allowed: ${length} vote that settles early when ${pct(config.expedite_quorum)} vote and more than ${pct(config.expedite_threshold)} of all voting power says yes`
+            ? `Allowed: ${length} vote that settles early when ${formatRatio(config.expedite_quorum)} vote and more than ${formatRatio(config.expedite_threshold)} of all voting power says yes`
                 + (delay !== null && delay > 0 ? `, at the earliest ${formatDuration(delay)} after submission` : '')
             : memberExpedite(length, config);
         rows.push({id: 'expedited', label: 'Expedited', value});

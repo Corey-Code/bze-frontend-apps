@@ -32,10 +32,10 @@ describe("TallyPanel", () => {
         // 300 / 100 / 50 of the 450 cast
         expect(Array.from(screen.getByTestId("tally-stack").children).map((c) => c.getAttribute("data-option"))).toEqual(["yes", "no", "abstain"]);
         expect(screen.getByTestId("tally-yes")).toHaveTextContent("Yes 300 HONEY");
-        expect(within(screen.getByTestId("bar-quorum")).getByTestId("bar-value")).toHaveTextContent("45 %");
+        expect(within(screen.getByTestId("bar-quorum")).getByTestId("bar-value")).toHaveTextContent("45%");
         expect(within(screen.getByTestId("bar-quorum")).getByTestId("bar-met")).toHaveTextContent("Met");
-        expect(within(screen.getByTestId("bar-quorum")).getByTestId("bar-text")).toHaveTextContent("Needs at least 40 % of 1000 HONEY");
-        expect(within(screen.getByTestId("bar-threshold")).getByTestId("bar-text")).toHaveTextContent("Needs more than 50 % of yes + no");
+        expect(within(screen.getByTestId("bar-quorum")).getByTestId("bar-text")).toHaveTextContent("Needs at least 40% of 1000 HONEY");
+        expect(within(screen.getByTestId("bar-threshold")).getByTestId("bar-text")).toHaveTextContent("Needs more than 50% of yes + no");
         expect(screen.getByTestId("tally-verdict")).toHaveTextContent("If voting ended now, this proposal would pass.");
         expect(screen.getByTestId("tally-panel")).toHaveTextContent("Counted against 1000 HONEY, the voting power when it was submitted, and the rules it started with.");
         expect(screen.getByText("Updated every 60 s while voting")).toBeInTheDocument();
@@ -52,8 +52,8 @@ describe("TallyPanel", () => {
         expect(yes).toHaveTextContent("Yes of all members");
         expect(within(yes).getByTestId("bar-value")).toHaveTextContent("2 of 5");
         expect(within(yes).getByTestId("bar-met")).toHaveTextContent("Not met yet");
-        expect(within(yes).getByTestId("bar-text")).toHaveTextContent("Needs more than 50 %, so 3 of 5");
-        expect(within(screen.getByTestId("bar-quorum")).getByTestId("bar-text")).toHaveTextContent("Needs at least 40 % of members");
+        expect(within(yes).getByTestId("bar-text")).toHaveTextContent("Needs more than 50%, so 3 of 5");
+        expect(within(screen.getByTestId("bar-quorum")).getByTestId("bar-text")).toHaveTextContent("Needs at least 40% of members");
         expect(within(panel).getByText("Expedited")).toBeInTheDocument();
         expect(panel).toHaveTextContent("Counted against 5 members, the voting power when it was submitted");
     });
@@ -88,7 +88,7 @@ describe("TallyPanel", () => {
         wrap(<TallyPanel model={modelOf({status: "CANCELLED"})} formatWeight={(a) => `${a} HONEY`} />);
         const panel = screen.getByTestId("tally-panel");
         expect(screen.getByTestId("tally-yes")).toHaveTextContent("Yes 300 HONEY");
-        expect(within(screen.getByTestId("bar-quorum")).getByTestId("bar-value")).toHaveTextContent("45 %");
+        expect(within(screen.getByTestId("bar-quorum")).getByTestId("bar-value")).toHaveTextContent("45%");
         expect(screen.queryByTestId("tally-verdict")).toBeNull();
         expect(screen.queryAllByTestId("bar-met")).toHaveLength(0);
         expect(panel).not.toHaveTextContent(/Met|pass|regular bars/);

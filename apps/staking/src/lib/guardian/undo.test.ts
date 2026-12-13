@@ -76,7 +76,7 @@ describe("buildUndoMessages: one message per undo, signed by the gov module acco
 
     it("refuses rate-limit quotas the chain refuses, or that change nothing", () => {
         const update = (send: string, recv: string) => buildUndoMessages(GOV, sel({rateLimits: [{denom: "ubze", channelId: "channel-0", send, recv}]}), STATE, LIMITS);
-        expect(errorOf(update("0", "0"))).toBe("At least one quota for ubze on channel-0 must be above 0 %.");
+        expect(errorOf(update("0", "0"))).toBe("At least one quota for ubze on channel-0 must be above 0%.");
         expect(errorOf(update("101", "5"))).toBe("The quotas for ubze on channel-0 must be whole percents from 0 to 100.");
         expect(errorOf(update("1.5", "5"))).toBe("The quotas for ubze on channel-0 must be whole percents from 0 to 100.");
         expect(errorOf(update("10", "5"))).toBe("The quotas for ubze on channel-0 are what they are now: change one or untick it.");

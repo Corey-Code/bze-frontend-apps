@@ -30,7 +30,7 @@ export function supplyShareText(balance: BigNumber.Value, supply: BigNumber.Valu
     if (!total.gt(0)) return undefined;
     const share = formatShare(new BigNumber(balance).div(total).times(100).toNumber());
 
-    return share === "< 0.01 %" ? "less than 0.01 % of the supply" : `${share} of the supply`;
+    return share === "< 0.01%" ? "less than 0.01% of the supply" : `${share} of the supply`;
 }
 
 function BalanceCard({asset, address, supply}: { asset: Asset; address: string; supply?: string | null }) {

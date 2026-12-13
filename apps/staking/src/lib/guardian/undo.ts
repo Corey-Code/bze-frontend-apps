@@ -152,7 +152,7 @@ export function buildUndoMessages(authority: string, s: UndoSelection, state: Gu
         const send = parsePercent(update.send);
         const recv = parsePercent(update.recv);
         if (send === undefined || recv === undefined) return refuse(`The quotas for ${name} must be whole percents from 0 to 100.`);
-        if (send === "0" && recv === "0") return refuse(`At least one quota for ${name} must be above 0 %.`);
+        if (send === "0" && recv === "0") return refuse(`At least one quota for ${name} must be above 0%.`);
         if (send === current.maxPercentSend && recv === current.maxPercentRecv) return refuse(`The quotas for ${name} are what they are now: change one or untick it.`);
         if (!/^[1-9][0-9]*$/.test(current.durationHours)) return refuse(`The window of the rate limit for ${name} could not be read.`);
         // every other field of the limit stays as it is on chain

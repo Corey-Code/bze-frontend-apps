@@ -159,12 +159,10 @@ export function rowStatus(row: Pick<ProposalRow, 'status' | 'votingEnd'>, nowMs:
     }
 }
 
-const spaced = (percent: string): string => percent.replace(/%$/, ' %');
-
 /** The "Yes · turnout" cell: "87.9 % · 37.7 %" (both rounded down); "—" without a tally. */
 export function resultLine(tally: ProposalTally | null): string {
     if (!tally) return '—';
-    return `${spaced(yesShare(tally))} · ${spaced(turnoutShare(tally))}`;
+    return `${yesShare(tally)} · ${turnoutShare(tally)}`;
 }
 
 /**

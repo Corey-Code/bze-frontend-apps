@@ -52,7 +52,7 @@ test.describe("a static-list DAO", () => {
         await expect(page.getByTestId("rules-list")).toHaveCount(0);
         await page.getByTestId("rules-toggle").click();
         const rules = page.getByTestId("control-panel").getByTestId("rules-list");
-        await expect(rules.getByTestId("rule-quorum")).toContainText("40 % of members must vote");
+        await expect(rules.getByTestId("rule-quorum")).toContainText("40% of members must vote");
         await expect(rules.getByTestId("rule-cost")).toContainText("None");
         await expect(rules.getByTestId("rule-deposit")).toContainText("None");
         await expect(page.getByText("Proposals are free here")).toHaveCount(0);

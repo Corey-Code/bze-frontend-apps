@@ -107,8 +107,8 @@ describe("the Yes and Turnout columns", () => {
 
 describe("the Yes · turnout column", () => {
     it("one cell, the board's spacing, a dash without a tally", () => {
-        expect(resultLine({yes: "7500", no: "500", abstain: "0", denominator: "10000"})).toBe("93.75 % · 80 %");
-        expect(resultLine({yes: "0", no: "0", abstain: "5", denominator: "10"})).toBe("— · 50 %");
+        expect(resultLine({yes: "7500", no: "500", abstain: "0", denominator: "10000"})).toBe("93.75% · 80%");
+        expect(resultLine({yes: "0", no: "0", abstain: "5", denominator: "10"})).toBe("— · 50%");
         expect(resultLine(null)).toBe("—");
     });
 });

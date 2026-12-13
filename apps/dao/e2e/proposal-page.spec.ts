@@ -43,10 +43,10 @@ test.describe("a static-list proposal in voting", () => {
         // a member list counts the turnout in members
         await expect(page.getByTestId("bar-quorum").getByTestId("bar-value")).toHaveText("1 of 2");
         await expect(page.getByTestId("bar-quorum").getByTestId("bar-met")).toHaveText("Met");
-        await expect(page.getByTestId("bar-quorum").getByTestId("bar-text")).toHaveText("Needs at least 40 % of members");
+        await expect(page.getByTestId("bar-quorum").getByTestId("bar-text")).toHaveText("Needs at least 40% of members");
         await expect(page.getByTestId("bar-quorum")).toHaveAttribute("data-met", "true");
-        await expect(page.getByTestId("bar-threshold").getByTestId("bar-value")).toHaveText("100 %");
-        await expect(page.getByTestId("bar-threshold").getByTestId("bar-text")).toHaveText("Needs more than 50 % of yes + no");
+        await expect(page.getByTestId("bar-threshold").getByTestId("bar-value")).toHaveText("100%");
+        await expect(page.getByTestId("bar-threshold").getByTestId("bar-text")).toHaveText("Needs more than 50% of yes + no");
         await expect(page.getByTestId("bar-expedite-yes")).toHaveCount(0);
         await expect(page.getByTestId("tally-verdict")).toHaveText("If voting ended now, this proposal would pass.");
         await expect(page.getByTestId("money-none")).toHaveText("None: proposals in this DAO are free.");
@@ -153,13 +153,13 @@ test.describe("a stake proposal in voting", () => {
         ]);
 
         await expect(page.getByTestId("tally-yes")).toContainText("BZE");
-        await expect(page.getByTestId("bar-quorum").getByTestId("bar-value")).toHaveText("80 %");
-        await expect(page.getByTestId("bar-quorum").getByTestId("bar-text")).toContainText("Needs at least 40 % of");
-        await expect(page.getByTestId("bar-threshold").getByTestId("bar-value")).toHaveText("93.75 %");
-        await expect(page.getByTestId("bar-expedite-quorum").getByTestId("bar-value")).toHaveText("80 %");
-        await expect(page.getByTestId("bar-expedite-quorum").getByTestId("bar-text")).toHaveText("Needs at least 60 %");
-        await expect(page.getByTestId("bar-expedite-yes").getByTestId("bar-value")).toHaveText("75 %");
-        await expect(page.getByTestId("bar-expedite-yes").getByTestId("bar-text")).toContainText("Needs more than 70 % of");
+        await expect(page.getByTestId("bar-quorum").getByTestId("bar-value")).toHaveText("80%");
+        await expect(page.getByTestId("bar-quorum").getByTestId("bar-text")).toContainText("Needs at least 40% of");
+        await expect(page.getByTestId("bar-threshold").getByTestId("bar-value")).toHaveText("93.75%");
+        await expect(page.getByTestId("bar-expedite-quorum").getByTestId("bar-value")).toHaveText("80%");
+        await expect(page.getByTestId("bar-expedite-quorum").getByTestId("bar-text")).toHaveText("Needs at least 60%");
+        await expect(page.getByTestId("bar-expedite-yes").getByTestId("bar-value")).toHaveText("75%");
+        await expect(page.getByTestId("bar-expedite-yes").getByTestId("bar-text")).toContainText("Needs more than 70% of");
         await expect(page.getByTestId("bar-expedite-yes")).toHaveAttribute("data-met", "true");
         // the expedite pair first, then the regular bars
         await expect(page.getByTestId("tally-panel")).toContainText("To settle early (expedite bars, against all");

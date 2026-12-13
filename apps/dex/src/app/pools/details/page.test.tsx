@@ -226,7 +226,7 @@ describe("Pool details page Remove Liquidity form", () => {
     // An odd number of base units: half of it is not a whole base unit.
     const ODD_SHARES = "50000000000001";
 
-    it("clears the amount and the percentage after a removal, so the next 50 % is half of what is left", async () => {
+    it("clears the amount and the percentage after a removal, so the next 50% is half of what is left", async () => {
         userShares = new BigNumber(ODD_SHARES);
         const view = renderPage();
         openRemoveTab();
@@ -264,7 +264,7 @@ describe("Pool details page Remove Liquidity form", () => {
         expect(screen.getByRole("button", { name: "50%" })).toHaveAttribute("aria-pressed", "true");
     });
 
-    it("sends the exact LP balance in base units at 100 %, leaving no dust", async () => {
+    it("sends the exact LP balance in base units at 100%, leaving no dust", async () => {
         userShares = new BigNumber(ODD_SHARES);
         renderPage();
         openRemoveTab();

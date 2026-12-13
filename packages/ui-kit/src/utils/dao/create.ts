@@ -164,19 +164,19 @@ export const DAO_RULE_PRESETS: {id: Exclude<DaoRulePresetId, 'custom'>; name: st
         id: 'small-council',
         name: 'Small council',
         forWhom: '3–15 people who act fast',
-        summary: '3-day vote · 50 % turnout · more than half yes · expedited: more than half of all members settles it at once',
+        summary: '3-day vote · 50% turnout · more than half yes · expedited: more than half of all members settles it at once',
     },
     {
         id: 'simple-majority',
         name: 'Simple majority',
         forWhom: 'Any DAO, calm and predictable',
-        summary: '7-day vote · 40 % turnout · more than half yes · no expedited votes',
+        summary: '7-day vote · 40% turnout · more than half yes · no expedited votes',
     },
     {
         id: 'token-community',
         name: 'Token community',
         forWhom: 'Stakers DAOs with many voters',
-        summary: '7-day vote · 33.4 % turnout · more than half yes · expedited after 1 day with 66.7 % of all stake · a deposit, kept if rejected',
+        summary: '7-day vote · 33.4% turnout · more than half yes · expedited after 1 day with 66.7% of all stake · a deposit, kept if rejected',
     },
 ];
 
@@ -789,9 +789,9 @@ export const rulesSentence = (config: DaoConfig, voters: string, stake?: {minExp
     const period = durationText(durationSeconds(config.voting_period));
     const q = trimNumber(percentFromRatio(config.min_quorum));
     const t = trimNumber(percentFromRatio(config.threshold));
-    const base = `A proposal passes when at least ${q} % of all ${voters} vote and more than ${t} % of the yes and no votes are yes, after ${period}.`;
+    const base = `A proposal passes when at least ${q}% of all ${voters} vote and more than ${t}% of the yes and no votes are yes, after ${period}.`;
     if (!config.allow_expedite) return `${base} No expedited voting.`;
-    const yes = `With expedite, more than ${trimNumber(percentFromRatio(config.expedite_threshold))} % of ALL ${voters} voting yes`;
+    const yes = `With expedite, more than ${trimNumber(percentFromRatio(config.expedite_threshold))}% of ALL ${voters} voting yes`;
     if (!stake) return `${base} ${yes} settles it right away.`;
     const delay = parseDurationSeconds(stake.minExpediteDelay);
     if (delay === 0) return `${base} ${yes} settles it right away.`;
@@ -1087,10 +1087,10 @@ export const rulesFieldErrors = (
 
     const quorum = pct(rules.quorumPct);
     if (!quorum) errors.quorumPct = 'Enter a percentage.';
-    else if (!quorum.isGreaterThan(0) || quorum.isGreaterThan(100)) errors.quorumPct = 'Above 0 % and at most 100 %.';
+    else if (!quorum.isGreaterThan(0) || quorum.isGreaterThan(100)) errors.quorumPct = 'Above 0% and at most 100%.';
     const threshold = pct(rules.thresholdPct);
     if (!threshold) errors.thresholdPct = 'Enter a percentage.';
-    else if (!threshold.isGreaterThan(0) || !threshold.isLessThan(100)) errors.thresholdPct = 'Above 0 % and below 100 %.';
+    else if (!threshold.isGreaterThan(0) || !threshold.isLessThan(100)) errors.thresholdPct = 'Above 0% and below 100%.';
     const voting = durationFieldSeconds(rules.votingDays, rules.votingUnit);
     if (voting === undefined) errors.votingDays = `Enter a number of ${rules.votingUnit ?? 'days'}.`;
     else if (min !== undefined && max !== undefined && (voting < min || voting > max)) errors.votingDays = `Between ${durationText(min)} and ${durationText(max)}.`;
@@ -1111,12 +1111,12 @@ export const rulesFieldErrors = (
         }
         const eq = pct(rules.expediteQuorumPct);
         if (!eq) errors.expediteQuorumPct = 'Enter a percentage.';
-        else if (!eq.isGreaterThan(0) || eq.isGreaterThan(100)) errors.expediteQuorumPct = 'Above 0 % and at most 100 %.';
-        else if (quorum && eq.isLessThan(quorum)) errors.expediteQuorumPct = `At least the turnout for a normal vote (${rules.quorumPct.trim()} %).`;
+        else if (!eq.isGreaterThan(0) || eq.isGreaterThan(100)) errors.expediteQuorumPct = 'Above 0% and at most 100%.';
+        else if (quorum && eq.isLessThan(quorum)) errors.expediteQuorumPct = `At least the turnout for a normal vote (${rules.quorumPct.trim()}%).`;
         const et = pct(rules.expediteThresholdPct);
         if (!et) errors.expediteThresholdPct = 'Enter a percentage.';
-        else if (!et.isGreaterThan(0) || !et.isLessThan(100)) errors.expediteThresholdPct = 'Above 0 % and below 100 %.';
-        else if (threshold && et.isLessThan(threshold)) errors.expediteThresholdPct = `At least the yes share for a normal vote (${rules.thresholdPct.trim()} %).`;
+        else if (!et.isGreaterThan(0) || !et.isLessThan(100)) errors.expediteThresholdPct = 'Above 0% and below 100%.';
+        else if (threshold && et.isLessThan(threshold)) errors.expediteThresholdPct = `At least the yes share for a normal vote (${rules.thresholdPct.trim()}%).`;
     }
 
     const coin = (amount: string, denom: string): string | undefined => {

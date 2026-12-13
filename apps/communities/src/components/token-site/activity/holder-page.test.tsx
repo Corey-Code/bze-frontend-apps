@@ -74,9 +74,9 @@ beforeEach(() => {
 
 describe("supplyShareText", () => {
     it.each([
-        ["965105382489", "1000880000000", "96.43 % of the supply"],
-        ["614317350", "1000880000000", "0.06 % of the supply"],
-        ["1", "1000880000000", "less than 0.01 % of the supply"],
+        ["965105382489", "1000880000000", "96.43% of the supply"],
+        ["614317350", "1000880000000", "0.06% of the supply"],
+        ["1", "1000880000000", "less than 0.01% of the supply"],
     ])("writes %s of %s as %s", (balance, supply, text) => {
         expect(supplyShareText(balance, supply)).toBe(text);
     });
@@ -93,7 +93,7 @@ describe("HolderPage", () => {
         expect(await screen.findByText("NOAD holder · #6 of 8")).toBeInTheDocument();
         expect(screen.getByRole("heading", {level: 1, name: "bze142…ar263"})).toBeInTheDocument();
         await waitFor(() => expect(screen.getByTestId("holder-balance")).toHaveTextContent("614.31735 NOAD"));
-        expect(screen.getByTestId("holder-balance")).toHaveTextContent("0.06 % of the supply");
+        expect(screen.getByTestId("holder-balance")).toHaveTextContent("0.06% of the supply");
         await waitFor(() => expect(screen.getByTestId("holder-staked")).toHaveTextContent("Not staking NOAD in the holders pool or any program."));
 
         const rows = await screen.findAllByTestId("activity-row");

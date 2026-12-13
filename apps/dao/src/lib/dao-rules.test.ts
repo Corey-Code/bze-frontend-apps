@@ -16,26 +16,26 @@ describe("describeRules", () => {
     it("turnout, yes and the voting time in the boards' words", () => {
         const rules = describeRules("DAO_TYPE_STAKE", config(), PARAMS, fmt);
         expect(rules.rows.map((r) => r.label)).toEqual(["Turnout", "Yes", "Voting time", "Expedited", "Who can propose", "Proposal cost", "Deposit"]);
-        expect(value(rules, "quorum")).toBe("40 % of all voting power must vote");
-        expect(value(rules, "threshold")).toBe("More than 50 % of yes + no");
+        expect(value(rules, "quorum")).toBe("40% of all voting power must vote");
+        expect(value(rules, "threshold")).toBe("More than 50% of yes + no");
         expect(value(rules, "voting-period")).toBe("3 days");
         expect(value(rules, "expedited")).toBe("Not allowed");
     });
 
     it("says members for a static list", () => {
         const rules = describeRules("DAO_TYPE_STATIC_LIST", config(), null, fmt);
-        expect(value(rules, "quorum")).toBe("40 % of members must vote");
+        expect(value(rules, "quorum")).toBe("40% of members must vote");
         expect(value(rules, "who-proposes")).toBe("Members only");
     });
 
     it("expedited voting: a <n>-day vote, its bars, and the earliest settle time, which only stake DAOs have", () => {
         const c = config({allow_expedite: true, expedited_period: "172800s", expedite_quorum: "0.5", expedite_threshold: "0.667"});
         expect(value(describeRules("DAO_TYPE_STAKE", c, PARAMS, fmt), "expedited")).toBe(
-            "Allowed: 2-day vote that settles early when 50 % vote and more than 66.7 % of all voting power says yes, at the earliest 1 day after submission",
+            "Allowed: 2-day vote that settles early when 50% vote and more than 66.7% of all voting power says yes, at the earliest 1 day after submission",
         );
         // quorum ≤ threshold: the yes bar is the whole rule (D2)
         expect(value(describeRules("DAO_TYPE_STATIC_LIST", c, PARAMS, fmt), "expedited")).toBe(
-            "Allowed: 2-day vote that settles as soon as more than 66.7 % of all members vote yes",
+            "Allowed: 2-day vote that settles as soon as more than 66.7% of all members vote yes",
         );
         const half = config({allow_expedite: true, expedited_period: "86400s", expedite_quorum: "0.5", expedite_threshold: "0.5"});
         expect(value(describeRules("DAO_TYPE_STATIC_LIST", half, PARAMS, fmt), "expedited")).toBe(
@@ -44,7 +44,7 @@ describe("describeRules", () => {
         // a quorum above the yes bar keeps both bars
         const both = config({allow_expedite: true, expedited_period: "86400s", expedite_quorum: "0.8", expedite_threshold: "0.5"});
         expect(value(describeRules("DAO_TYPE_STATIC_LIST", both, PARAMS, fmt), "expedited")).toBe(
-            "Allowed: 1-day vote that settles early when 80 % of members vote and more than 50 % of all members vote yes",
+            "Allowed: 1-day vote that settles early when 80% of members vote and more than 50% of all members vote yes",
         );
     });
 

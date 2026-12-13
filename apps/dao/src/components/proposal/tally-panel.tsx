@@ -5,7 +5,7 @@ import {DAO_RULE_NAMES} from '@bze/bze-ui-kit';
 import {Box, chakra, Flex, SimpleGrid} from '@chakra-ui/react';
 import {tallyView, type TallyBar} from '@/lib/proposal-tally';
 import type {ProposalModel} from '@/lib/proposal-model';
-import {membersCount, spaced} from '@/lib/proposal-view';
+import {membersCount} from '@/lib/proposal-view';
 import {Caption, Card, Note, OPTION_COLOR, Pill, Swatch} from './ui';
 
 interface Props {
@@ -28,12 +28,12 @@ function labelOf(bar: TallyBar, memberList: boolean): string {
 
 /** What the bar has reached: a share, or on a member list "2 of 5" for the bars counted against every member. */
 function valueOf(bar: TallyBar, memberList: boolean): string {
-    return memberList && bar.id !== 'threshold' ? `${bar.part} of ${bar.whole}` : spaced(bar.achieved);
+    return memberList && bar.id !== 'threshold' ? `${bar.part} of ${bar.whole}` : bar.achieved;
 }
 
 /** The line under the meter: what it needs, and of what. */
 function needOf(bar: TallyBar, memberList: boolean, denominator: string): string {
-    const need = `Needs ${bar.comparison} ${spaced(bar.required)}`;
+    const need = `Needs ${bar.comparison} ${bar.required}`;
     switch (bar.id) {
         case 'threshold':
             return `${need} of yes + no`;

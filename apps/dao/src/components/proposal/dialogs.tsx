@@ -9,7 +9,7 @@ import {cancelNotice, VOTE_CHOICES, type VoteChoice} from '@/lib/proposal-action
 import {optionLabel, type MyVote} from '@/lib/proposal-loader';
 import type {ProposalModel} from '@/lib/proposal-model';
 import {tallyView} from '@/lib/proposal-tally';
-import {deadlineOf, dayOf, membersCount, spaced, tallyWithYes} from '@/lib/proposal-view';
+import {deadlineOf, dayOf, membersCount, tallyWithYes} from '@/lib/proposal-view';
 import type {TreasuryWarnings} from '@/lib/treasury-check';
 import type {ProposalActions} from './actions-slot';
 import {SettleButton} from './state-card';
@@ -139,14 +139,14 @@ const VoteSettleForm = ({actions, model, mine, formatWeight, effects, warnings}:
         <Flex direction="column" gap="16px" data-testid="vote-and-settle-dialog">
             {after && yes && turnout && (
                 <Flex direction="column" gap="10px" p="16px" borderRadius="14px" bgImage="linear-gradient(180deg, color-mix(in srgb, var(--chakra-colors-hg-success) 10%, transparent), color-mix(in srgb, var(--chakra-colors-hg-success) 2%, transparent))" borderWidth="1px" borderColor="hg.success/35">
-                    <chakra.strong fontSize="15px">{memberList ? `With your yes: ${after.yes} of ${membersCount(after.denominator)}` : `With your yes: ${spaced(yes.achieved)} of all voting power`}</chakra.strong>
+                    <chakra.strong fontSize="15px">{memberList ? `With your yes: ${after.yes} of ${membersCount(after.denominator)}` : `With your yes: ${yes.achieved} of all voting power`}</chakra.strong>
                     <Rows
                         labelWidth="1fr"
                         size="13px"
                         py="6px"
                         rows={[
-                            {label: memberList ? 'Yes of all members' : 'Yes of all voting power', value: <>{spaced(yes.achieved)} <chakra.span color="hg.success.text">{`· needs more than ${spaced(yes.required)}${tick(yes.met)}`}</chakra.span></>},
-                            {label: DAO_RULE_NAMES.turnout, value: <>{spaced(turnout.achieved)} <chakra.span color="hg.success.text">{`· needs ${spaced(turnout.required)}${tick(turnout.met)}`}</chakra.span></>},
+                            {label: memberList ? 'Yes of all members' : 'Yes of all voting power', value: <>{yes.achieved} <chakra.span color="hg.success.text">{`· needs more than ${yes.required}${tick(yes.met)}`}</chakra.span></>},
+                            {label: DAO_RULE_NAMES.turnout, value: <>{turnout.achieved} <chakra.span color="hg.success.text">{`· needs ${turnout.required}${tick(turnout.met)}`}</chakra.span></>},
                         ]}
                     />
                 </Flex>
@@ -176,7 +176,7 @@ const SettleForm = ({actions, model, warnings, nowMs}: {actions: ProposalActions
     const quorum = view?.bars.find((b) => b.id === 'quorum');
     const threshold = view?.bars.find((b) => b.id === 'threshold');
     const numbers = quorum && threshold
-        ? `${spaced(quorum.achieved)} turnout (needs ${spaced(quorum.required)}), ${spaced(threshold.achieved)} yes (needs more than ${spaced(threshold.required)}).`
+        ? `${quorum.achieved} turnout (needs ${quorum.required}), ${threshold.achieved} yes (needs more than ${threshold.required}).`
         : '';
     const reason = s.reason ? <Small testId="settle-reason">{s.reason}</Small> : null;
 

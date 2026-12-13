@@ -126,11 +126,11 @@ describe("topWallets", () => {
 
 describe("formatShare", () => {
     it.each([
-        [99.19733, "99.20 %"],
-        [0.70498, "0.70 %"],
-        [0.0014, "< 0.01 %"],
-        [0, "0 %"],
-        [Number.NaN, "0 %"],
+        [99.19733, "99.20%"],
+        [0.70498, "0.70%"],
+        [0.0014, "< 0.01%"],
+        [0, "0%"],
+        [Number.NaN, "0%"],
     ])("writes %s as %s", (percent, text) => {
         expect(formatShare(percent)).toBe(text);
     });

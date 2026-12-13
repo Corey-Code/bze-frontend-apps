@@ -15,7 +15,7 @@ test("All lists the active proposals first, tinted and ruled off, with the count
     // 9 is still in voting on the chain but past its end (30 Oct): ready to settle
     await expect(rows.nth(0).getByTestId("row-status")).toHaveText("Ready to settle");
     await expect(rows.nth(0).getByTestId("row-expedited")).toBeVisible();
-    await expect(rows.nth(0).getByTestId("row-result")).toHaveText("93.75 % · 80 %");
+    await expect(rows.nth(0).getByTestId("row-result")).toHaveText("93.75% · 80%");
     await expect(page.getByTestId("proposal-table").getByRole("columnheader")).toHaveText(["#", "Proposal", "Status", "Yes · turnout", "When"]);
     await expect(rows.nth(0).getByTestId("proposal-link")).toHaveAttribute("href", "/proposal/9");
     await expect(rows.nth(1).getByTestId("row-status")).toHaveText("Passed · execution failed");

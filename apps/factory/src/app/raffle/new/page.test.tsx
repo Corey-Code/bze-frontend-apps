@@ -227,7 +227,7 @@ describe("/raffle/new", { timeout: 20_000 }, () => {
             // The price for one entry, in the contribution wording every app uses.
             expect(q.getByLabelText(/^Contribution per entry \(TOK\)/)).toBeInTheDocument();
             expect(step("How it plays")).not.toHaveTextContent(/ticket/i);
-            expect(q.queryByText("Each ticket wins with a chance of 1 %.")).not.toBeInTheDocument();
+            expect(q.queryByText("Each ticket wins with a chance of 1%.")).not.toBeInTheDocument();
             expect(q.queryByTestId("raffle-sentence")).not.toBeInTheDocument();
             await userEvent.click(button(step("How it plays"), "Continue"));
             expect(step("How it plays")).toHaveTextContent("14 days · 10 TOK per entry · 1 in 100 · winner gets 25%");
