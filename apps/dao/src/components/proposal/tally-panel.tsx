@@ -45,7 +45,8 @@ function needOf(bar: TallyBar, memberList: boolean, denominator: string): string
     }
 }
 
-const Meter = ({bar, memberList, denominator, open}: {bar: TallyBar; memberList: boolean; denominator: string; open: boolean}) => {
+/** `verdict` false (a cancelled proposal): the value only, no Met / Not met. */
+const Meter = ({bar, memberList, denominator, open, verdict}: {bar: TallyBar; memberList: boolean; denominator: string; open: boolean; verdict: boolean}) => {
     const label = labelOf(bar, memberList);
     const value = valueOf(bar, memberList);
     const need = needOf(bar, memberList, denominator);
@@ -55,9 +56,11 @@ const Meter = ({bar, memberList, denominator, open}: {bar: TallyBar; memberList:
                 <chakra.span color="hg.text.secondary" fontWeight="600">{label}</chakra.span>
                 <Flex as="span" gap="8px" align="center">
                     <strong data-testid="bar-value">{value}</strong>
-                    <chakra.span fontSize="12px" fontWeight="600" color={bar.met ? 'hg.success.text' : 'hg.warning.text'} data-testid="bar-met">
-                        {bar.met ? 'Met' : open ? 'Not met yet' : 'Not met'}
-                    </chakra.span>
+                    {verdict && (
+                        <chakra.span fontSize="12px" fontWeight="600" color={bar.met ? 'hg.success.text' : 'hg.warning.text'} data-testid="bar-met">
+                            {bar.met ? 'Met' : open ? 'Not met yet' : 'Not met'}
+                        </chakra.span>
+                    )}
                 </Flex>
             </Flex>
             <Box position="relative" h="10px" borderRadius="999px" bg="hg.inset" overflow="visible" role="img" aria-label={`${label}: ${value}, ${need.charAt(0).toLowerCase()}${need.slice(1)}`}>
@@ -78,17 +81,19 @@ const Group = ({caption, children}: {caption?: string; children: ReactNode}) => 
 
 /**
  * The tally (E2, E3): the votes cast as one bar, the amounts, each bar met or not against the rules pinned at
- * submission (the expedite pair first, for an expedited proposal) and what that means if voting ended now.
+ * submission (the expedite pair first, for an expedited proposal) and what that means: if voting ended now, once it
+ * is settled, or for the settled outcome. A cancelled proposal shows the numbers only, with no verdict.
  */
 export const TallyPanel = ({model, formatWeight}: Props) => {
     const {tally, config} = model;
     const view = tallyView(config, tally, model.expedited);
     const memberList = model.daoType === 'DAO_TYPE_STATIC_LIST';
     const open = model.status === 'VOTING';
+    const verdict = model.status !== 'CANCELLED';
     const denominator = tally ? (memberList ? membersCount(tally.denominator) : formatWeight(tally.denominator)) : '';
     // "against all 5 members", but "against the 1 member"
     const againstAll = memberList && tally?.denominator === '1' ? `the ${denominator}` : `all ${denominator}`;
-    const meter = (bar: TallyBar) => <Meter key={bar.id} bar={bar} memberList={memberList} denominator={denominator} open={open} />;
+    const meter = (bar: TallyBar) => <Meter key={bar.id} bar={bar} memberList={memberList} denominator={denominator} open={open} verdict={verdict} />;
     const regular = view?.bars.filter((b) => b.id === 'quorum' || b.id === 'threshold') ?? [];
     // the board leads the expedite pair with the yes bar
     const fast = (['expedite-yes', 'expedite-quorum'] as const).map((id) => view?.bars.find((b) => b.id === id)).filter((b): b is TallyBar => !!b);
@@ -129,13 +134,18 @@ export const TallyPanel = ({model, formatWeight}: Props) => {
             )}
             {view && !model.expedited && <Group>{regular.map(meter)}</Group>}
             {view && tally && (
-                <Note tone={view.passesRegular ? 'success' : 'warning'}>
-                    <span data-testid="tally-verdict">
-                        {open
-                            ? <>If voting ended now, this proposal would <strong>{view.passesRegular ? 'pass' : 'not pass'}</strong>.</>
-                            : view.passesRegular ? 'The tally meets the regular bars.' : 'The tally does not meet the regular bars.'}
-                    </span>
-                    {` Counted against ${denominator}, the voting power when it was submitted, and the rules it started with.`}
+                <Note tone={!verdict ? 'neutral' : view.passesRegular ? 'success' : 'warning'}>
+                    {verdict && (
+                        <span data-testid="tally-verdict">
+                            {!open
+                                ? view.passesRegular ? 'The tally meets the regular bars.' : 'The tally does not meet the regular bars.'
+                                : model.votingEnded
+                                    // settling checks exactly these regular bars
+                                    ? <>{"When it's settled, this proposal will "}<strong>{view.passesRegular ? 'pass' : 'not pass'}</strong>.</>
+                                    : <>If voting ended now, this proposal would <strong>{view.passesRegular ? 'pass' : 'not pass'}</strong>.</>}
+                        </span>
+                    )}
+                    {`${verdict ? ' ' : ''}Counted against ${denominator}, the voting power when it was submitted, and the rules it started with.`}
                 </Note>
             )}
         </Card>
