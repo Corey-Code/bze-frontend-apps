@@ -289,7 +289,7 @@ describe("Create an order-book market (/market/new)", { timeout: 20_000 }, () =>
             queryParams.current = new URLSearchParams({ base: "utok", quote: "ubze" });
             renderPage();
             await userEvent.click(createButton());
-            expect(screen.getByRole("heading", { name: "You declined in the wallet" })).toBeInTheDocument();
+            expect(screen.getByRole("heading", { name: "Not sent" })).toBeInTheDocument();
             await userEvent.click(screen.getByRole("button", { name: "Edit answers" }));
             expect(step("Pair")).toHaveTextContent("TOK priced in BZE");
             expect(createButton()).toBeEnabled();

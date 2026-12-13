@@ -40,7 +40,7 @@ export interface WizardTxOptions<D> {
 type Local<D> =
     | { phase: 'idle' }
     | { phase: 'confirm'; input: D | undefined }
-    | { phase: 'declined'; input: D | undefined }
+    | { phase: 'declined'; input: D | undefined; error: TxPanelError }
     | { phase: 'failed'; input: D | undefined; error: TxPanelError }
 
 function useCurrentHref(): string {
@@ -124,7 +124,7 @@ export function useWizardTx<D = unknown>(buildMsgs: () => Msgs | undefined, opti
                 }
                 // Nothing was broadcast: the wallet didn't sign it, or a check refused it first.
                 setLocal(details?.stage === 'sign'
-                    ? { phase: 'declined', input }
+                    ? { phase: 'declined', input, error: { reason } }
                     : { phase: 'failed', input, error: { reason } })
             },
         }).then((ok) => {
@@ -205,7 +205,7 @@ export function useWizardTx<D = unknown>(buildMsgs: () => Msgs | undefined, opti
     const base = { onRetry: retry, onEdit: edit, onContinue: cont, onCheckStatus: checkStatus, onKeepWaiting: keepWaiting }
     let panelProps: TxPanelProps | undefined
     if (local.phase === 'confirm') panelProps = { ...base, status: 'confirm' }
-    else if (local.phase === 'declined') panelProps = { ...base, status: 'declined' }
+    else if (local.phase === 'declined') panelProps = { ...base, status: 'declined', error: local.error }
     else if (local.phase === 'failed') panelProps = { ...base, status: 'failed', error: local.error }
     else if (entry?.status === 'confirmed') panelProps = { ...base, status: 'confirmed', hash: entry.hash, height: entry.height }
     else if (entry?.status === 'failed') panelProps = { ...base, status: 'failed', hash: entry.hash, error: failedPanel(entry) }

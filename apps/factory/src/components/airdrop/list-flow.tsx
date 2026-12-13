@@ -323,7 +323,7 @@ export function ListAirdrop({ initialDenom, onTarget }: ListAirdropProps) {
                 if (!hash || refused) {
                     commit(markPending(after, id))
                     setBatchPanel(!failure || failure.details?.stage === 'sign'
-                        ? { id, phase: 'declined' }
+                        ? { id, phase: 'declined', error: failure ? { reason: failure.reason } : undefined }
                         : { id, phase: 'failed', hash, error: { reason: failure.reason, details: failure.details?.rawLog, feeSpent: refused } })
                 } else {
                     // Broadcast but not confirmed: unclear until the chain check.

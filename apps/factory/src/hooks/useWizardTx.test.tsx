@@ -104,6 +104,8 @@ describe("useWizardTx", () => {
             last().resolve(false);
         });
         expect(result.current.panelProps?.status).toBe("declined");
+        // the error text reaches the panel: a failure without a hash is "Not sent", whatever the cause
+        expect(result.current.panelProps?.error).toEqual({ reason: "Request rejected" });
         expect(store.getSnapshot()).toEqual([]);
 
         act(() => result.current.panelProps?.onRetry());
@@ -198,11 +200,11 @@ describe("useWizardTx", () => {
 
         it("found and refused: Failed with the chain's log", async () => {
             const { result } = await slow();
-            getTx.mockResolvedValue({ txhash: "HASH1", code: 32, height: 77, rawLog: "account sequence mismatch", messages: [] });
+            getTx.mockResolvedValue({ txhash: "HASH1", code: 32, height: 77, rawLog: "out of gas in location", messages: [] });
             await act(async () => { await result.current.panelProps?.onCheckStatus?.(); });
             expect(result.current.panelProps).toMatchObject({
                 status: "failed",
-                error: { reason: "account sequence mismatch", details: "account sequence mismatch", feeSpent: true },
+                error: { reason: "out of gas in location", details: "out of gas in location", feeSpent: true },
             });
         });
 

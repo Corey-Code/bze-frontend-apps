@@ -518,7 +518,7 @@ describe("Create a liquidity pool (/pool/new)", { timeout: 20_000 }, () => {
             await answerAmounts("10", "20");
             await answerFees();
             await userEvent.click(createButton());
-            expect(screen.getByRole("heading", { name: "You declined in the wallet" })).toBeInTheDocument();
+            expect(screen.getByRole("heading", { name: "Not sent" })).toBeInTheDocument();
             await userEvent.click(screen.getByRole("button", { name: "Edit answers" }));
             expect(step("Starting amounts")).toHaveTextContent("10 TOK + 20 BZE");
             expect(createButton()).toBeEnabled();

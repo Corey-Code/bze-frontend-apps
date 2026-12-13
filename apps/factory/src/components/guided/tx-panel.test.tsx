@@ -40,9 +40,13 @@ describe("TxPanel", () => {
         expect(h.onContinue).toHaveBeenCalledOnce();
     });
 
-    it("declined: nothing left the wallet, Try again or Edit answers", async () => {
-        const h = renderPanel({ status: "declined" });
-        expect(screen.getByText("Nothing left your wallet. Your answers are still here.")).toBeInTheDocument();
+    it("not sent: the heading, the error text below it, Try again or Edit answers", async () => {
+        const h = renderPanel({ status: "declined", error: { reason: "Your wallet is locked or disconnected." } });
+        expect(screen.getByRole("heading", { name: "Not sent" })).toBeInTheDocument();
+        expect(screen.getByText("Your wallet is locked or disconnected.")).toBeInTheDocument();
+        expect(screen.getByText("Your answers are still here.")).toBeInTheDocument();
+        expect(screen.queryByText(/Nothing left your wallet/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/You declined/)).not.toBeInTheDocument();
         await userEvent.click(screen.getByRole("button", { name: "Try again" }));
         await userEvent.click(screen.getByRole("button", { name: "Edit answers" }));
         expect(h.onRetry).toHaveBeenCalledOnce();
@@ -68,7 +72,8 @@ describe("TxPanel", () => {
     it("failed before the wallet opened: the reason, nothing spent, no Details", () => {
         renderPanel({ status: "failed", error: { reason: "Not enough BZE for the network fee" } });
         expect(screen.getByText("Not enough BZE for the network fee")).toBeInTheDocument();
-        expect(screen.getByText("Nothing left your wallet. Your answers are still here.")).toBeInTheDocument();
+        expect(screen.getByText("Your answers are still here.")).toBeInTheDocument();
+        expect(screen.queryByText(/Nothing left your wallet/)).not.toBeInTheDocument();
         expect(screen.queryByRole("button", { name: "Details" })).not.toBeInTheDocument();
     });
 

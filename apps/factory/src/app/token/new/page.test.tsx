@@ -430,7 +430,7 @@ describe("Create a token (/token/new)", { timeout: 20_000 }, () => {
             renderPage();
             await answerAll();
             await userEvent.click(createButton());
-            expect(screen.getByRole("heading", { name: "You declined in the wallet" })).toBeInTheDocument();
+            expect(screen.getByRole("heading", { name: "Not sent" })).toBeInTheDocument();
             expect(savedDraft()?.form).toMatchObject({ name: "Honey", symbol: "HONEY", initialSupply: "1000000" });
 
             await userEvent.click(screen.getByRole("button", { name: "Edit answers" }));

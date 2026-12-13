@@ -80,6 +80,30 @@ const errorsMap: { [key: string]: string } = {
 const UNPAID_FEE = /spendable balance .*is smaller than .*insufficient funds/;
 const MESSAGE_FAILURE = "failed to execute message";
 
+// Failures that never reach the chain: the wallet, the connection, our own encoders. Matched
+// case-insensitively by substring, after the chain's keys (a chain log never contains these).
+// Sourced from code in this repo or its dependencies: "request rejected" (interchain-kit),
+// "failed to retrieve account from signer", "signer address does not match", "signers mismatch",
+// "signer mismatched" (signing client checks, handled in useTx), "no encoder found for type"
+// (interchainjs), "account sequence mismatch" (cosmos-sdk ante handler). Guessed from memory of
+// Keplr/Leap/WalletConnect/browser behaviour: "rejected by the user", "user rejected", "user denied",
+// "locked", "failed to fetch", "networkerror", "load failed" (Safari), "fetch failed",
+// "econnrefused", "network request failed".
+const WALLET_AND_NETWORK: Array<[RegExp, string]> = [
+    [/request rejected|rejected by the user|user rejected|user denied|rejected the request|request was rejected/i,
+        "You declined the request in your wallet. Try again when you are ready."],
+    [/account sequence mismatch/i,
+        "This was sent too soon after another transaction, while the wallet was still counting it. Wait a few seconds and try again."],
+    [/no encoder found for type/i,
+        "Your wallet can't send this kind of action yet. Please report it to the BZE team."],
+    [/failed to retrieve account from signer|signer address does not match|signers mismatch|signer mismatched/i,
+        "Your wallet account changed. Reconnect your wallet and try again."],
+    [/wallet is locked|keplr is locked|is locked|unlock your wallet|wallet is not connected|wallet not connected|not connected/i,
+        "Your wallet is locked or disconnected. Unlock or reconnect it and try again."],
+    [/failed to fetch|fetch failed|networkerror|network error|network request failed|load failed|econnrefused|econnreset|socket hang up/i,
+        "The connection to the network dropped. If it dropped while sending, the transaction may have gone through: check your transactions before trying again."],
+];
+
 export const prettyError = (err: string|undefined): string|undefined => {
     if (!err) return undefined;
 
@@ -94,6 +118,12 @@ export const prettyError = (err: string|undefined): string|undefined => {
     for (const [key, value] of Object.entries(errorsMap)) {
         if (err.includes(key)) {
             return value;
+        }
+    }
+
+    for (const [pattern, text] of WALLET_AND_NETWORK) {
+        if (pattern.test(err)) {
+            return text;
         }
     }
 

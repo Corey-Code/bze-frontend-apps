@@ -156,3 +156,35 @@ describe('prettyError — DAOs (x/dao)', () => {
         expect(prettyError('broadcast failed with code 7')).toMatch(/fee token/)
     })
 })
+
+// Failures that never reach the chain: the wallet, the connection, our own encoders.
+describe('prettyError — wallet and connection', () => {
+    it.each([
+        ['Request rejected', /You declined the request in your wallet/],
+        ['Request Rejected', /You declined the request in your wallet/],
+        ['User rejected the request.', /You declined the request in your wallet/],
+        ['Failed to retrieve account from signer', /wallet account changed/],
+        ['Signer address does not match', /wallet account changed/],
+        ['signers mismatch', /wallet account changed/],
+        ['Not connected', /locked or disconnected/],
+        ['Keplr is locked', /locked or disconnected/],
+        ['No encoder found for type /bze.dao.v1.MsgFoo', /can't send this kind of action/],
+        ['account sequence mismatch, expected 12, got 11: incorrect account sequence', /too soon after another transaction/],
+        ['Failed to fetch', /check your transactions before trying again/],
+        ['TypeError: NetworkError when attempting to fetch resource.', /check your transactions before trying again/],
+    ])('maps %s', (raw, expected) => {
+        expect(prettyError(raw)).toMatch(expected)
+    })
+
+    it('says the transaction may have gone through when the connection drops', () => {
+        expect(prettyError('Failed to fetch')).toMatch(/may have gone through/)
+    })
+
+    it('shows an unknown error with its own text', () => {
+        expect(prettyError('something odd happened')).toBe('something odd happened')
+    })
+
+    it('keeps the chain keys ahead of the wallet texts', () => {
+        expect(prettyError('failed to execute message; message index: 0: order not found')).toMatch(/merged into a newer order/)
+    })
+})
