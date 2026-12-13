@@ -314,7 +314,8 @@ describe('DaoRulesForm', () => {
         expect(trigger.getAttribute('role')).toBe('combobox')
         expect(trigger.textContent).toContain('Only if it passes')
         fireEvent.click(trigger)
-        const options = await screen.findAllByRole('option')
+        // the choices of the list it opens (the duration fields' unit pickers have options of their own)
+        const options = within(await screen.findByRole('listbox')).getAllByRole('option')
         expect(options.map(o => o.textContent)).toEqual(['Always', 'Only if it passes', 'Never'])
     })
 
