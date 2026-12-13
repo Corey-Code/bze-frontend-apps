@@ -50,7 +50,7 @@ vi.mock("@bze/bze-ui-kit", async (importOriginal) => ({
         const amount = balances[denom] ?? new BigNumber(0);
         return {amount, inputValue: amount.dividedBy(1e6).toFixed(), isLoading: false};
     },
-    useGasFeeEstimate: () => ({displayAmount: new BigNumber("0.02"), ticker: "BZE", isLoading: false}),
+    useGasFeeEstimate: () => ({estimate: {denom: "ubze", amount: new BigNumber("20000")}, displayAmount: new BigNumber("0.02"), ticker: "BZE", isLoading: false}),
     useTradingFees: () => ({fees: {}, isLoading: false}),
     useFeeEstimate: () => ({isLoading: false, maxSpendReserve: () => undefined, resolvedFee: resolvedTakerFee}),
     useCanAffordTx: () => ({canAfford: true, message: "", isLoading: false}),

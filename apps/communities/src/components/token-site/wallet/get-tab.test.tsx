@@ -170,6 +170,33 @@ describe("GetTab", () => {
         expect(screen.getByTestId("get-quote")).toHaveTextContent("DEX fee≈ 0.25 PAGE");
     });
 
+    it("shows the whole route's swap fee in the token paid with, with the pool count", async () => {
+        // Fees are 0.6 % of the output taken without fees: 0.6 % of the 10 USDC sold over two pools.
+        findOptimalRoute.mockReturnValue({
+            ...route(["pool-usdc-bze", "pool-bze-page"], "1234567.9"),
+            totalFees: new BigNumber("6000"), outputWithoutFees: new BigNumber("1000000"), feesPerHop: [new BigNumber(3000), new BigNumber(3000)],
+        });
+        const user = renderTab();
+
+        await user.type(amountField(), "10");
+
+        expect(screen.getByTestId("get-quote")).toHaveTextContent("Swap Fee≈ 0.06 USDC (2 pools)");
+    });
+
+    it("falls back to BZE for the DEX fee when the wallet lacks the community token", async () => {
+        // The chain takes the fee in PAGE only when the wallet holds enough of it, else in BZE.
+        useFeeEstimate.mockImplementation(() => ({
+            resolvedFee: (balances[T] ?? new BigNumber(0)).gte(250000) ? {denom: T, amount: "250000"} : {denom: "ubze", amount: "100000"},
+            maxSpendReserve: () => undefined, isLoading: false,
+        }));
+        balances[T] = new BigNumber(100);
+        const user = renderTab();
+
+        await user.type(amountField(), "10");
+
+        expect(screen.getByTestId("get-quote")).toHaveTextContent("DEX fee≈ 0.1 BZE");
+    });
+
     it("starts at 1% max slippage", () => {
         renderTab();
 

@@ -51,6 +51,8 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => {
         ticker: "BZE",
         isNative: true,
         isLoading: false,
+        // The network fee the summary shows: 0.02 BZE.
+        estimate: { denom: "ubze", amount: new BigNumber(20000) },
     };
     // One reference across renders, like the real hook's callbacks: the page's router is memoised
     // on them, so a new function per render would hide anything the router keeps between quotes.
@@ -223,6 +225,41 @@ beforeEach(() => {
     mocks.poolsLoading = false;
     mocks.marketsLoading = false;
     localStorage.clear();
+});
+
+describe("Swap page fee summary", () => {
+    const row = (label: string) => screen.getByText(label).parentElement as HTMLElement;
+
+    it("shows the swap fee, the DEX fee and the network fee, each in its own token", () => {
+        setupBzeUsdc();
+        mocks.takerFee = { denom: "uusdc", amount: "250000" };
+        renderSwap();
+        fireEvent.change(fromInput(), { target: { value: "1000" } });
+
+        // 0.3 % of the 1000 BZE sold, in BZE; one pool, so no pool count.
+        expect(row("Swap Fee").textContent).toMatch(/≈ 2\.99\d* BZE$|≈ 3 BZE$/);
+        expect(row("DEX fee")).toHaveTextContent("≈ 0.25 USDC");
+        expect(row("Network fee")).toHaveTextContent("≈ 0.02 BZE");
+    });
+
+    it("totals the pool fees of every hop in the sold token and counts the pools", () => {
+        // ATOM sorts first, so ATOM is sold; it reaches BZE through USDC (two 0.3 % pools).
+        mocks.liquidAssets = [makeAsset("ATOM", "uatom"), makeAsset("BZE", "ubze")];
+        mocks.pools = [bzeUsdcPool(), pool("2", "uusdc", "uatom", "1000000000", "100000000")];
+        mocks.balances.set("uatom", new BigNumber(1000).shiftedBy(6));
+        mocks.balances.set("ubze", new BigNumber(10).shiftedBy(6));
+        mocks.useMaxSpendable.mockImplementation((denom: string) => ({ amount: new BigNumber(1000).shiftedBy(6), inputValue: "1000", isLoading: false, denom }));
+        renderSwap();
+        fireEvent.change(fromInput(), { target: { value: "1" } });
+
+        const text = row("Swap Fee").textContent ?? "";
+        expect(text).toContain("(2 pools)");
+        expect(text).toContain("ATOM");
+        // Two 0.3 % hops of 1 ATOM: just under 0.006 ATOM, which the first hop alone (0.003) is not.
+        const amount = Number(/≈ ([\d.]+) ATOM/.exec(text)?.[1]);
+        expect(amount).toBeGreaterThan(0.0058);
+        expect(amount).toBeLessThan(0.006);
+    });
 });
 
 describe("Swap page Max button", () => {
