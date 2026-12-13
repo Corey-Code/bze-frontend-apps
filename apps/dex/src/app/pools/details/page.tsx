@@ -38,7 +38,9 @@ import {
     getBurnerApp, AppLink,
     HaltedBadge, HaltedNotice, useHaltedDenoms,
     hgVariant, HgCard, FeaturedCard, HeroGlow, Notice, StatusPill, DaoSourceNotice, daoStakingRewardSource,
+    NotFoundCard, useAssetsContext,
 } from "@bze/bze-ui-kit";
+import NextLink from "next/link";
 import BigNumber from "bignumber.js";
 import {bze} from "@bze/bzejs";
 import {useChain} from "@interchain-kit/react";
@@ -223,7 +225,12 @@ const AddLiquidityTab = ({baseAsset, quoteAsset, pool, calculateSharesFromAmount
         const success = await tx([msg])
 
         setIsSubmitting(false)
-        if (success && onAddLiquiditySuccess) onAddLiquiditySuccess()
+        if (!success) return
+
+        // A filled form after success invites adding the same amounts again by mistake.
+        setAddLiquidityBaseAmount('')
+        setAddLiquidityQuoteAmount('')
+        if (onAddLiquiditySuccess) onAddLiquiditySuccess()
         //eslint-disable-next-line
     }, [pool, addLiquidityBaseAmount, addLiquidityQuoteAmount, addLiquiditySlippage, expectedShares, quoteBalance, baseBalance, baseAsset, quoteAsset, address, affordability.canAfford, affordability.message])
 
@@ -414,7 +421,12 @@ const RemoveLiquidityTab = ({pool, userShares, userReserveBase, userReserveQuote
         const success = await tx([msg]);
 
         setIsSubmitting(false);
-        if (success) onRemove();
+        if (!success) return;
+
+        // The old amount may now be the whole remaining position: clear it, like the Lock form.
+        setRemoveAmount('');
+        setRemovePercentage(0);
+        onRemove();
     }, [pool, address, removeAmount, userShares, removeSlippage, minimumBaseAmount, minimumQuoteAmount, baseAsset, quoteAsset, toast, tx, onRemove, feeCheck.canAfford, feeCheck.message]);
 
     return (
@@ -838,7 +850,7 @@ const LockTab = ({ pool, userShares, rewardsMap, addressData, onLockSuccess }: L
                 </Flex>
             )}
 
-            <DaoSourceNotice source={selectedReward ? daoStakingRewardSource(selectedReward.reward_id) : undefined} action="stake"/>
+            <DaoSourceNotice source={selectedReward ? daoStakingRewardSource(selectedReward.reward_id) : undefined} action="stake" noun="reward"/>
 
             <SubmitButton
                 onClick={handleLock}
@@ -1043,7 +1055,7 @@ const UserPosition = ({
                             Unlock
                         </RewardsStakingButton>
                     </Flex>
-                    <DaoSourceNotice source={daoStakingRewardSource(item.rewardId)} action="exit"/>
+                    <DaoSourceNotice source={daoStakingRewardSource(item.rewardId)} action="exit" noun="reward"/>
                     </Flex>
                 ))}
                 {lpSharesPendingUnlock && lpSharesPendingUnlock.length > 0 && (
@@ -1064,6 +1076,8 @@ const UserPosition = ({
     )
 }
 
+const NOT_FOUND_DESCRIPTION = "We couldn't find one for this link. It may be on mainnet or testnet only.";
+
 const PoolDetailsPageContent = () => {
     const [activeTab, setActiveTab] = useState<'add' | 'remove' | 'lock'>('add');
 
@@ -1079,6 +1093,9 @@ const PoolDetailsPageContent = () => {
         calculateOppositeAmount,
         calculateSharesFromAmounts,
     } = useLiquidityPool(idParam ?? '')
+    // The first load of the pools, not a wallet's balances, decides whether the id names no pool.
+    const {isLoadingData, isLoading} = useAssetsContext()
+    const isLoadingPools = isLoadingData ?? isLoading
     const {asset: baseAsset, isLoading: isLoadingBaseAsset} = useAsset(pool?.base || '')
     const {asset: quoteAsset, isLoading: isLoadingQuoteAsset} = useAsset(pool?.quote || '')
     // A governance-halted pool refuses new liquidity; removing it (and the other tabs) stays open.
@@ -1103,14 +1120,12 @@ const PoolDetailsPageContent = () => {
         if (baseAssetIsUsdc) return toBigNumber(poolBaseReservesAmount);
 
         return baseAssetTotalUsdcValue(toBigNumber(poolBaseReservesAmount))
-        //eslint-disable-next-line
-    }, [poolBaseReservesAmount])
+    }, [poolBaseReservesAmount, baseAssetIsUsdc, baseAssetTotalUsdcValue])
     const poolQuoteReservesUsdValue = useMemo(() => {
         if (quoteAssetIsUsdc) return toBigNumber(poolQuoteReservesAmount);
 
         return quoteAssetTotalUsdcValue(toBigNumber(poolQuoteReservesAmount))
-        //eslint-disable-next-line
-    }, [poolQuoteReservesAmount])
+    }, [poolQuoteReservesAmount, quoteAssetIsUsdc, quoteAssetTotalUsdcValue])
     const hasPoolData = useMemo(() => poolData !== undefined, [poolData]);
 
     const onLiquidityChanged = useCallback(() => {
@@ -1159,6 +1174,24 @@ const PoolDetailsPageContent = () => {
     const validatorPageUrl = useMemo(() => getValidatorPageUrl(), []);
 
     const pair = `${baseAsset?.ticker ?? ''}/${quoteAsset?.ticker ?? ''}`
+
+    // An id that names no pool: once the pools have loaded, show the shared card and no forms.
+    if (!isLoadingPools && !pool) {
+        return (
+            <Box position="relative" minH="100vh">
+                <HeroGlow strength="inner" h="420px"/>
+                <Box position="relative" zIndex="1" w="full" maxW="1000px" mx="auto" px={{base: '16px', md: '24px'}} pt="32px" pb="80px">
+                    <NotFoundCard
+                        title="Pool not found"
+                        description={NOT_FOUND_DESCRIPTION}
+                        actionLabel="Browse all pools"
+                        href="/pools"
+                        linkAs={NextLink}
+                    />
+                </Box>
+            </Box>
+        );
+    }
 
     return (
         <Box position="relative" minH="100vh">

@@ -18,7 +18,7 @@ export interface DaoSourceUsageProposal {
 
 export interface DaoSourceUsage {
     daos: DaoSourceUsageDao[];
-    /** The open proposals of those DAOs. */
+    /** The proposals of those DAOs still being voted on (status voting, voting end not passed). */
     openProposals: DaoSourceUsageProposal[];
 }
 
@@ -71,6 +71,13 @@ const asList = (body: unknown): ScanList | null => {
         nextCursor: typeof body.next_cursor === 'string' && body.next_cursor ? body.next_cursor : null,
         supported: body.supported !== false,
     };
+}
+
+/** Voting is over once its end has passed; an end Scan did not give (or that does not parse) keeps it open. */
+const votingEnded = (votingEnd: string | null, nowMs: number): boolean => {
+    if (votingEnd === null) return false;
+    const end = Date.parse(votingEnd);
+    return !Number.isNaN(end) && end <= nowMs;
 }
 
 const idOf = (v: unknown): string | null => (typeof v === 'number' || typeof v === 'string') && String(v) !== '' ? String(v) : null;
@@ -138,11 +145,14 @@ export function createDaoSourceUsageReader(options: DaoSourceUsageReaderOptions 
                 const dao = isObject(item.dao) ? item.dao : undefined;
                 const daoId = idOf(item.dao_id) ?? idOf(dao?.id);
                 if (!id || !daoId || !ids.has(daoId)) continue;
+                const votingEnd = typeof item.voting_end === 'string' ? item.voting_end : null;
+                // still in status voting until someone settles it, but no stake change matters any more
+                if (votingEnded(votingEnd, now())) continue;
                 openProposals.push({
                     id,
                     title: typeof item.title === 'string' ? item.title : '',
                     daoId,
-                    votingEnd: typeof item.voting_end === 'string' ? item.voting_end : null,
+                    votingEnd,
                 });
             }
             cursor = list.nextCursor;

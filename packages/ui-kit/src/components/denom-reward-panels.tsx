@@ -91,6 +91,8 @@ export interface DenomRewardPanelProps {
     item: DenomRewardHolderItem;
     /** Called after the transaction succeeded (refresh the data, close the modal). */
     onDone?: () => void;
+    /** What the DAO notice calls the reward ("This <noun>'s stake…"); the notice's own default when omitted. */
+    noun?: string;
 }
 
 export interface DenomRewardStakePanelProps extends DenomRewardPanelProps {
@@ -99,7 +101,7 @@ export interface DenomRewardStakePanelProps extends DenomRewardPanelProps {
 }
 
 /** Stake into a DR, or add to an existing position (which pays out the pending prizes first). */
-export const DenomRewardStakePanel = ({item, initialAmount, onDone}: DenomRewardStakePanelProps) => {
+export const DenomRewardStakePanel = ({item, initialAmount, onDone, noun}: DenomRewardStakePanelProps) => {
     const {denomReward, position} = item;
     const denom = denomReward.staking_denom;
     const [input, setInput] = useState(() => sanitizeNumberInput(initialAmount ?? ''));
@@ -191,7 +193,7 @@ export const DenomRewardStakePanel = ({item, initialAmount, onDone}: DenomReward
                 </Panel>
             )}
 
-            <DaoSourceNotice source={daoDenomRewardSource(denom)} action="stake"/>
+            <DaoSourceNotice source={daoDenomRewardSource(denom)} action="stake" noun={noun}/>
             {isTopUp && (
                 <Note>
                     Adding pays out your pending prizes first, in the same transaction
@@ -304,7 +306,7 @@ const formatUnlockDate = (date: Date) =>
     date.toLocaleString(undefined, {dateStyle: 'medium', timeStyle: 'short'});
 
 /** Exit a DR: pays the pending prizes, then releases the whole stake (after the lock, if any). */
-export const DenomRewardExitPanel = ({item, onDone}: DenomRewardPanelProps) => {
+export const DenomRewardExitPanel = ({item, onDone, noun}: DenomRewardPanelProps) => {
     const {denomReward, position} = item;
     const denom = denomReward.staking_denom;
     const coins = claimableCoins(position);
@@ -352,7 +354,7 @@ export const DenomRewardExitPanel = ({item, onDone}: DenomRewardPanelProps) => {
                     </Notice>
                 </Box>
             )}
-            <DaoSourceNotice source={daoDenomRewardSource(denom)} action="exit"/>
+            <DaoSourceNotice source={daoDenomRewardSource(denom)} action="exit" noun={noun}/>
             <Note>Exiting is all or nothing: your whole stake leaves this compounded reward.</Note>
             {!afford.isLoading && !afford.canAfford && afford.message && <FeeError>{afford.message}</FeeError>}
             <NetworkFee fee={afford.gasFee}/>

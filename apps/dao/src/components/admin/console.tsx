@@ -10,6 +10,7 @@ import {useAdminFlow} from '@/hooks/useAdminFlow';
 import {useAsync} from '@/hooks/useAsync';
 import type {ActionKind} from '@/hooks/useActionFlow';
 import {consoleRole} from '@/lib/admin/access';
+import {LEDGER_NOTE} from '@/lib/ledger-note';
 import type {NominationChain} from '@/lib/admin/nomination';
 import type {DaoView} from '@/lib/dao-view-loader';
 import {browserStorage} from '@/lib/browser-storage';
@@ -24,7 +25,7 @@ const SENT: Record<ActionKind, string> = {
     withdraw: 'The nomination is withdrawn.',
     'hand-over': 'The DAO now belongs to its voters.',
     accept: 'You are now the admin of this DAO.',
-    vote: 'Sent.', 'vote-settle': 'Sent.', settle: 'Sent.', cancel: 'Sent.', cleanup: 'Sent.',
+    vote: 'Sent.', 'vote-settle': 'Sent.', settle: 'Sent.', retry: 'Sent.', cancel: 'Sent.', cleanup: 'Sent.',
 };
 
 interface Props {
@@ -135,8 +136,8 @@ export const Console = ({view, relations, wallet, flowWallet, nominationChain, r
 
             {panels && role === 'nominee' && !done && <AcceptPanel {...panels} chain={nominationChain} />}
 
-            {flow.state.phase === 'idle' && (
-                <chakra.p m="0" fontSize="12px" color="hg.text.faint" data-testid="ledger-note">These transactions are signed in direct mode, which a Ledger cannot approve yet. Use a software wallet.</chakra.p>
+            {flow.state.phase === 'idle' && role !== 'none' && (
+                <chakra.p m="0" fontSize="12px" color="hg.text.faint" data-testid="ledger-note">{LEDGER_NOTE}</chakra.p>
             )}
         </Flex>
     );

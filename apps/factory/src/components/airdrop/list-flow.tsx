@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
     Badge,
     Button,
+    chakra,
     Field,
     HStack,
     Input,
@@ -466,9 +467,16 @@ export function ListAirdrop({ initialDenom, onTarget }: ListAirdropProps) {
     const gasInDenom = afford.gasFee.denom === denom ? afford.gasFee.amount : new BigNumber(0)
     const left = new BigNumber(balance.amount).minus(total).minus(listValid ? gasInDenom : 0)
 
-    const aside = (
+    // Nothing to pay yet: a short hint instead of an empty "You will pay" box.
+    const aside = !listValid ? (
+        <VStack as="section" aria-label="You will pay" align="stretch" gap="12px" p="18px"
+            borderRadius="hg.lg" borderWidth="1px" borderColor="hg.hairline" bg="hg.card">
+            <chakra.h3 m="0" fontSize="14px" fontWeight="700">You will pay</chakra.h3>
+            <Text fontSize="14px" color="fg.muted">Add wallets to see what you will pay.</Text>
+        </VStack>
+    ) : (
         <PayPanel
-            rows={listValid ? [{ label: 'Sent to wallets', coin: { denom, amount: parsed.total } }] : []}
+            rows={[{ label: 'Sent to wallets', coin: { denom, amount: parsed.total } }]}
             txKind={spec}
             footer={asset && address && !activeRun ? (
                 <HStack justify="space-between" gap="12px">
@@ -531,6 +539,7 @@ export function ListAirdrop({ initialDenom, onTarget }: ListAirdropProps) {
                 ...(k > 1 ? [{ label: 'Transactions', text: `${k}, one network fee each` }] : []),
             ]}
             txKind={spec}
+            getsLabel="They get"
             gets={[{ label: 'Wallets', value: `${count} wallets receive ${ticker}` }]}
             permanent={["This action can't be undone"]}
             submitLabel={`Airdrop to ${count} wallets`}
@@ -570,8 +579,10 @@ export function ListAirdrop({ initialDenom, onTarget }: ListAirdropProps) {
 
     return (
         <AirdropForm
-            status="List saved in this browser"
+            // The draft is saved as soon as there is a list; no list, nothing saved.
+            status={text.trim() !== '' ? 'List saved in this browser' : undefined}
             aside={aside}
+            locked={!activeRun && wizard.locked}
         >
             <TargetQuestion
                 {...steps.step('target')}

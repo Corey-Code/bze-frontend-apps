@@ -51,7 +51,16 @@ describe("Home: What are you building today?", () => {
         expect(screen.getAllByText("Start here")).toHaveLength(1);
     });
 
-    it.each([["dao", "Create a DAO", "unsupported"], ["dao", "Create a DAO", "loading"], ["dao", "Create a DAO", "error"], ["contest", "Create a trading contest", "ready"]] as const)("the %s tile is Coming soon and not a link (dao params: %s)", (id, title, status) => {
+    it.each(["ready", "loading", "error"] as const)("the dao tile is a live link while the dao params are %s", (status) => {
+        daoParams.status = status;
+        renderPage();
+        const link = tile("dao");
+        expect(link.tagName).toBe("A");
+        expect(link).toHaveAttribute("href", "/dao/new");
+        expect(within(link).queryByText("Coming soon")).not.toBeInTheDocument();
+    });
+
+    it.each([["dao", "Create a DAO", "unsupported"], ["contest", "Create a trading contest", "ready"]] as const)("the %s tile is Coming soon and not a link (dao params: %s)", (id, title, status) => {
         daoParams.status = status;
         renderPage();
         const t = tile(id);

@@ -3,6 +3,7 @@ import {fireEvent, render, screen, waitFor} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
 import BigNumber from "bignumber.js";
+import {nominateEntry, withdrawEntry} from "@/lib/actions/admin";
 import type {Dao, DaoControllerResponse, TxLanding} from "@bze/bze-ui-kit";
 
 const txMock = vi.hoisted(() => vi.fn());
@@ -84,6 +85,7 @@ function renderConsole(dao: Dao, over: {wallet?: string | null; relations?: Rela
 
 const landed = () => txMock.mockImplementation(async (_msgs, o) => { o.onBroadcast("H1"); o.onSuccess({height: 5, txhash: "H1", code: 0}); return true; });
 const administered = full({admin: WALLET});
+const LEDGER = "DAO transactions are signed in direct mode, which a Ledger can't approve yet. Use a software wallet.";
 
 beforeEach(() => {
     txMock.mockReset();
@@ -98,11 +100,19 @@ describe("who gets the console", () => {
         expect(screen.queryByTestId("execute-panel")).toBeNull();
         expect(screen.queryByTestId("nominate-panel")).toBeNull();
         for (const id of ["accept-checking", "accept-card", "stale-card", "accept-submit"]) expect(screen.queryByTestId(id)).toBeNull();
+        // nothing to sign, so no Ledger note
+        expect(screen.queryByTestId("ledger-note")).toBeNull();
+    });
+
+    it("a wallet that is not connected gets no Ledger note either", () => {
+        renderConsole(administered, {wallet: null});
+        expect(screen.queryByTestId("ledger-note")).toBeNull();
     });
 
     it("the voters of a self-owned DAO have none: it has no admin", () => {
         renderConsole(full({admin: DAO_ADDRESS}), {wallet: DAO_ADDRESS});
         expect(screen.getByTestId("no-console")).toHaveTextContent("governed by its voters");
+        expect(screen.queryByTestId("ledger-note")).toBeNull();
     });
 
     it("the admin sees every operation", () => {
@@ -116,6 +126,17 @@ describe("who gets the console", () => {
         const ids = [...document.querySelectorAll("[data-testid=execute-panel], [data-testid=hand-over-card], [data-testid=handover-panel]")].map((e) => e.getAttribute("data-testid"));
         expect(ids).toEqual(["execute-panel", "hand-over-card", "handover-panel"]);
         expect(screen.queryByText("← Founders")).toBeNull();
+        // the admin signs here, so the one Ledger note of the app
+        expect(screen.getByTestId("ledger-note").textContent).toBe(LEDGER);
+    });
+
+    it("names the handover cards by the action's one name, the composer's", () => {
+        renderConsole(administered);
+        expect(screen.getByTestId("hand-over-title")).toHaveTextContent(/^Change admin$/);
+        expect(screen.getByTestId("handover-title")).toHaveTextContent(/^Change admin to its own voters$/);
+        expect(screen.getByTestId("hand-over-title")).toHaveTextContent(nominateEntry.label);
+        expect(screen.getByTestId("hand-over-card")).not.toHaveTextContent(/Hand over|Nominate a successor/);
+        expect(screen.getByTestId("handover-panel")).not.toHaveTextContent("Hand the DAO to its voters");
     });
 
     it("the hero of a stake DAO names its stakers", () => {
@@ -337,7 +358,8 @@ describe("nominate, withdraw, hand over", () => {
         expect(screen.getByTestId("nominate-pending")).toHaveTextContent("1112");
         expect(screen.getByTestId("withdraw-panel")).toHaveTextContent("Pending");
         expect(screen.getByTestId("withdraw-nominee")).toHaveTextContent(`${OTHER.slice(0, 7)}…${OTHER.slice(-4)} was nominated. They haven't accepted yet.`);
-        expect(screen.getByTestId("withdraw-submit")).toHaveTextContent("Withdraw nomination");
+        expect(screen.getByTestId("withdraw-submit")).toHaveTextContent(/^Withdraw the pending admin nomination$/);
+        expect(screen.getByTestId("withdraw-submit")).toHaveTextContent(withdrawEntry.label);
         expect(screen.queryByTestId("nominee")).toBeNull();
         expect(screen.getByTestId("handover-blocked")).toHaveTextContent("1112");
         expect(screen.queryByTestId("handover-submit")).toBeNull();
@@ -407,6 +429,7 @@ describe("accept a nomination", () => {
         expect(card).not.toHaveTextContent("DAO #");
         expect(screen.queryByTestId("stale-card")).toBeNull();
         expect(screen.queryByTestId("execute-panel")).toBeNull();
+        expect(screen.getByTestId("ledger-note").textContent).toBe(LEDGER);
     });
 
     it("has none of the old texts: who nominated, what the nominee takes over, the warning, Not now, the back link", async () => {

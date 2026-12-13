@@ -109,7 +109,7 @@ test.describe("a member of a free DAO", () => {
         await pick(page, "pay");
 
         const editor = page.getByTestId("action-editor");
-        await expect(editor).toContainText("cosmos.bank MsgSend from the DAO's address");
+        await expect(editor).toContainText("Paid from the DAO's address");
         await expect(page.getByTestId("pay-held")).toHaveText("Treasury holds 5,000 TBZE.");
 
         // the coin field lists the treasury's coins, and Max fills the whole balance
@@ -272,7 +272,7 @@ test.describe("who may propose", () => {
         await page.goto("/dao/2/propose");
         await connectWallet(page);
 
-        await expect(page.getByTestId("gate-not-a-voter")).toContainText("Not a member");
+        await expect(page.getByTestId("gate-not-a-voter")).toContainText("Only members can propose");
         await expect(page.getByTestId("gate-not-a-voter")).toContainText("Proposals here are for members. Ask a member to propose adding you.");
         await expect(page.getByTestId("gate-not-a-voter").getByRole("link")).toHaveCount(0);
         await expect(page.getByTestId("submit-proposal")).toHaveCount(0);
@@ -403,6 +403,8 @@ test.describe("on a phone (board I5)", () => {
 test.describe("failures", () => {
     test("a DAO that does not exist", async ({page}) => {
         await page.goto("/dao/9/propose");
-        await expect(page.getByText("DAO not found")).toBeVisible();
+        await expect(page.getByTestId("not-found-card")).toContainText("DAO not found");
+        await expect(page.getByTestId("not-found-card")).toContainText("We couldn't find one for this link. It may be on mainnet or testnet only.");
+        await expect(page.getByTestId("not-found-card").getByRole("link", {name: "All DAOs"})).toHaveAttribute("href", "/");
     });
 });

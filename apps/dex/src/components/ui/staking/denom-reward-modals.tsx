@@ -21,6 +21,9 @@ import {DexDialog} from "@/components/ui/dialog";
 import {RewardStakingAlert, TYPE_STAKING, TYPE_UNLOCK} from "@/components/ui/staking/rewards-staking-alerts";
 import {RewardsStakingButton} from "@/components/ui/staking/rewards-staking-buttons";
 
+/** The dialog calls a denom reward a "compounded reward", so its DAO notice does too. */
+const DAO_NOTICE_NOUN = "compounded reward";
+
 interface DenomRewardActionModalProps {
     item: DenomRewardHolderItem;
     /** The step the dialog opens on; without one it opens on the overview with every action. */
@@ -48,9 +51,9 @@ export const DenomRewardActionModal = ({item, action: initialAction, initialAmou
     return (
         <DexDialog title={title} onClose={onClose}>
             {action === undefined && <DenomRewardOverview item={item} hasWallet={hasWallet} onAction={setAction}/>}
-            {action === 'stake' && <DenomRewardStakePanel item={item} initialAmount={initialAmount} onDone={onDone}/>}
+            {action === 'stake' && <DenomRewardStakePanel item={item} initialAmount={initialAmount} onDone={onDone} noun={DAO_NOTICE_NOUN}/>}
             {action === 'claim' && <DenomRewardClaimPanel item={item} onDone={onDone}/>}
-            {action === 'exit' && <DenomRewardExitPanel item={item} onDone={onDone}/>}
+            {action === 'exit' && <DenomRewardExitPanel item={item} onDone={onDone} noun={DAO_NOTICE_NOUN}/>}
         </DexDialog>
     );
 };

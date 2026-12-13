@@ -249,3 +249,39 @@ describe("asset details page — Communities and Factory links", () => {
         expect(screen.queryByRole("link", { name: /Factory/ })).not.toBeInTheDocument();
     });
 });
+
+describe("asset details page — unknown asset", () => {
+    beforeEach(() => {
+        useAssetMock.mockReset();
+        useBlockedIbcInboundMock.mockReset().mockReturnValue([]);
+    });
+
+    it("shows the shared not found card with a link back to all assets", () => {
+        useAssetMock.mockReturnValue({ asset: undefined, isLoading: false });
+
+        renderPage();
+
+        expect(screen.getByTestId("not-found-card")).toBeInTheDocument();
+        expect(screen.getByText("Asset not found")).toBeInTheDocument();
+        expect(screen.getByText("We couldn't find one for this link. It may be on mainnet or testnet only.")).toBeInTheDocument();
+        expect(screen.getByRole("link", { name: /Browse all assets/ })).toHaveAttribute("href", "/assets");
+        expect(screen.queryByRole("region", { name: "Asset details" })).not.toBeInTheDocument();
+    });
+
+    it("does not show the card while the asset is loading", () => {
+        useAssetMock.mockReturnValue({ asset: undefined, isLoading: true });
+
+        renderPage();
+
+        expect(screen.queryByTestId("not-found-card")).not.toBeInTheDocument();
+        expect(screen.queryByText("Asset not found")).not.toBeInTheDocument();
+    });
+
+    it("does not show the card for a known asset", () => {
+        useAssetMock.mockReturnValue({ asset: BZE, isLoading: false });
+
+        renderPage();
+
+        expect(screen.queryByTestId("not-found-card")).not.toBeInTheDocument();
+    });
+});

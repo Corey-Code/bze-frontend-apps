@@ -5,16 +5,18 @@ import NextLink from 'next/link';
 import {useSearchParams} from 'next/navigation';
 import {Box, chakra, Flex} from '@chakra-ui/react';
 import {useChain} from '@interchain-kit/react';
-import {getChainName, HeroGlow, PageContainer, PageState, Shimmer} from '@bze/bze-ui-kit';
+import {getChainName, HeroGlow, NotFoundCard, PageContainer, PageState, Shimmer} from '@bze/bze-ui-kit';
 import {useAsync} from '@/hooks/useAsync';
 import {useDaoExtras} from '@/hooks/useDaoExtras';
-import {liveDaoViewDeps, liveNominationChain, liveProposalDeps, liveRelationDeps, liveSubDaoDeps} from '@/lib/dao-chain';
+import {useLiveTreasury} from '@/hooks/useLiveTreasury';
+import {liveDaoViewDeps, liveNominationChain, liveProposalDeps, liveRelationDeps, liveSubDaoDeps, liveTreasuryScan} from '@/lib/dao-chain';
 import {actionsFor, DAO_FEATURES} from '@/lib/dao-actions';
 import type {NominationNoticeDeps} from '@/lib/dao-nominations';
 import type {SubDaoDeps} from '@/lib/dao-subdaos';
 import {parseDaoTab} from '@/lib/dao-tabs';
 import {loadDaoView, type DaoView, type DaoViewDeps} from '@/lib/dao-view-loader';
 import type {ProposalDeps} from '@/lib/proposal-loader';
+import type {TreasuryScan} from '@/lib/treasury-activity';
 import {proposerStatus} from '@/lib/propose/eligibility';
 import {shortcutApplies, shortcutHref} from '@/lib/propose/shortcuts';
 import {Unsupported} from '../unsupported';
@@ -25,22 +27,24 @@ import {MyPower} from './my-power';
 import {NominationNotices} from './nomination-notice';
 import {ProposalsTab} from './proposals-tab';
 import {TreasuryPanel} from './panels';
+import {TreasuryTab} from './treasury-tab';
 import {VotersPanel} from './voters-panels';
-import {Note} from './bits';
 
 interface Deps {
     deps: DaoViewDeps;
     proposalDeps: ProposalDeps;
     subDaoDeps: SubDaoDeps;
     nominationDeps: NominationNoticeDeps;
+    treasuryScan: TreasuryScan;
 }
 
 const liveNominationDeps: NominationNoticeDeps = {nominations: liveRelationDeps, staleness: liveNominationChain};
 
-const Body = ({deps, proposalDeps, subDaoDeps, nominationDeps, view, wallet}: Deps & {view: DaoView; wallet: string | null}) => {
+const Body = ({deps, proposalDeps, subDaoDeps, nominationDeps, treasuryScan, view, wallet}: Deps & {view: DaoView; wallet: string | null}) => {
     const {dao} = view;
     const tab = parseDaoTab(useSearchParams()?.get('tab'));
     const extras = useDaoExtras(deps, dao.id);
+    const treasury = useLiveTreasury(deps, dao.address, view.treasury);
 
     // Names Scan knows (creator, admin, controller, the DAO) and the DAOs of the admin chain.
     const labels = new Map<string, string>();
@@ -90,13 +94,16 @@ const Body = ({deps, proposalDeps, subDaoDeps, nominationDeps, view, wallet}: De
                             </Box>
                         )}
                         <Box minW="0" order={{base: 3, lg: 0}}>
-                            <TreasuryPanel treasury={view.treasury} />
+                            <TreasuryPanel treasury={treasury} sendTo={wallet ? dao.address : undefined} />
                         </Box>
                     </Flex>
                 </chakra.div>
             )}
-            {tab === 'proposals' && <ProposalsTab deps={proposalDeps} daoId={dao.id} nameOf={nameOf} newProposal={actions.newProposal} />}
-            {tab === 'history' && <HistoryTab deps={deps} daoId={dao.id} daoAddress={dao.address} nameOf={nameOf} creator={detail?.creator} />}
+            {tab === 'proposals' && <ProposalsTab deps={proposalDeps} daoId={dao.id} nameOf={nameOf} newProposal={actions.newProposal} eligibility={{deps, view, wallet}} />}
+            {tab === 'history' && <HistoryTab deps={deps} daoId={dao.id} daoAddress={dao.address} nameOf={nameOf} creator={detail?.creator} proposals={proposalDeps.scan} />}
+            {tab === 'treasury' && (
+                <TreasuryTab scan={treasuryScan} daoId={dao.id} daoAddress={dao.address} nameOf={nameOf} denoms={view.treasury.ok ? view.treasury.value.map((c) => c.denom) : []} />
+            )}
         </DaoShell>
     );
 };
@@ -108,7 +115,7 @@ const Loading = () => (
     </Flex>
 );
 
-const Page = ({id, deps, proposalDeps, subDaoDeps, nominationDeps}: Deps & {id: string}) => {
+const Page = ({id, deps, proposalDeps, subDaoDeps, nominationDeps, treasuryScan}: Deps & {id: string}) => {
     const {address} = useChain(getChainName());
     const [reload, setReload] = useState(0);
     const result = useAsync(`${id}:${reload}`, () => loadDaoView(deps, id));
@@ -129,21 +136,16 @@ const Page = ({id, deps, proposalDeps, subDaoDeps, nominationDeps}: Deps & {id: 
             )}
             {data?.state === 'unsupported' && <Unsupported />}
             {data?.state === 'not-found' && (
-                <Note
-                    tone="neutral"
-                    title="Not found"
-                    testId="dao-not-found"
-                    action={(
-                        <chakra.a asChild display="inline-flex" alignItems="center" h="32px" px="12px" borderRadius="12px" fontSize="13px" fontWeight="600" color="fg" textDecoration="none" bg="hg.secondaryFill" borderWidth="1px" borderColor="hg.lineStrong">
-                            <NextLink href="/">All DAOs</NextLink>
-                        </chakra.a>
-                    )}
-                >
-                    {/^\d+$/.test(id) ? `No DAO #${id} on this network. It may be on mainnet or testnet only.` : 'There is no such DAO on this network.'}
-                </Note>
+                <NotFoundCard
+                    title="DAO not found"
+                    description="We couldn't find one for this link. It may be on mainnet or testnet only."
+                    actionLabel="All DAOs"
+                    href="/"
+                    linkAs={NextLink}
+                />
             )}
             {data?.state === 'ok' && (
-                <Body deps={deps} proposalDeps={proposalDeps} subDaoDeps={subDaoDeps} nominationDeps={nominationDeps} view={data.view} wallet={address ?? null} />
+                <Body deps={deps} proposalDeps={proposalDeps} subDaoDeps={subDaoDeps} nominationDeps={nominationDeps} treasuryScan={treasuryScan} view={data.view} wallet={address ?? null} />
             )}
         </PageContainer>
         </Box>
@@ -152,17 +154,19 @@ const Page = ({id, deps, proposalDeps, subDaoDeps, nominationDeps}: Deps & {id: 
 
 /**
  * The page of one DAO: the shared header and tabs (`DaoShell`), then the tab in `?tab=` (`daoTabHref`):
- * Overview (who controls it, who votes, the wallet's power, the treasury), Proposals or History.
+ * Overview (who controls it, who votes, the wallet's power, the treasury), Proposals, History or Treasury (the money moved).
  */
-export const DaoPage = ({id, deps = liveDaoViewDeps, proposalDeps = liveProposalDeps, subDaoDeps = liveSubDaoDeps, nominationDeps = liveNominationDeps}: {
+export const DaoPage = ({id, deps = liveDaoViewDeps, proposalDeps = liveProposalDeps, subDaoDeps = liveSubDaoDeps, nominationDeps = liveNominationDeps, treasuryScan = liveTreasuryScan}: {
     id: string;
     deps?: DaoViewDeps;
     proposalDeps?: ProposalDeps;
     subDaoDeps?: SubDaoDeps;
     /** The nominations of this DAO to run others (D2's notice). */
     nominationDeps?: NominationNoticeDeps;
+    /** The Treasury tab's Scan reads. */
+    treasuryScan?: TreasuryScan;
 }) => (
     <Suspense fallback={<PageContainer pt={{base: '20px', md: '28px'}} pb={{base: '48px', md: '64px'}}><Loading /></PageContainer>}>
-        <Page id={id} deps={deps} proposalDeps={proposalDeps} subDaoDeps={subDaoDeps} nominationDeps={nominationDeps} />
+        <Page id={id} deps={deps} proposalDeps={proposalDeps} subDaoDeps={subDaoDeps} nominationDeps={nominationDeps} treasuryScan={treasuryScan} />
     </Suspense>
 );

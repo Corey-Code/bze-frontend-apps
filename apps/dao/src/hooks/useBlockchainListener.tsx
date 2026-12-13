@@ -7,6 +7,7 @@ import {
     isBurnEvent, isCoinbaseEvent, isEpochStartEvent, getMintedAmount,
 } from "@bze/bze-ui-kit";
 import {useChain} from "@interchain-kit/react";
+import type {AddressWatchRegistry} from "@/contexts/address-watch";
 
 const dispatchBlockEvents = (events: TendermintEvent[]) => {
     if (!events) return;
@@ -35,7 +36,11 @@ const dispatchBlockEvents = (events: TendermintEvent[]) => {
     }
 };
 
-export function useBlockchainListener() {
+/**
+ * The app's chain feed: supply / epoch events, the wallet's balance and, through `watched`, the
+ * accounts an open page asked for (the DAO page's treasury: payments in, proposal payouts out).
+ */
+export function useBlockchainListener(watched?: AddressWatchRegistry | null) {
     const [isConnected, setIsConnected] = useState(false);
     const {address: rawAddress} = useChain(getChainName());
 
@@ -64,6 +69,12 @@ export function useBlockchainListener() {
         addressRef.current = address;
     }, [address]);
 
+    // Read at event time too, so a page that starts or stops watching needs no new subscription.
+    const watchedRef = useRef(watched);
+    useEffect(() => {
+        watchedRef.current = watched;
+    }, [watched]);
+
     // NewBlock subscription — lives for the component lifetime
     useEffect(() => {
         const rpcEndpoint = getSettings().endpoints.rpcEndpoint;
@@ -73,6 +84,12 @@ export function useBlockchainListener() {
             dispatchBlockEvents(getNewBlockEvents(result));
             if (blockHasAddressTransfer(addressRef.current ?? '', result)) {
                 blockchainEventManager.emit(CURRENT_WALLET_BALANCE_EVENT);
+            }
+            const registry = watchedRef.current;
+            if (registry) {
+                for (const watchedAddress of registry.addresses()) {
+                    if (blockHasAddressTransfer(watchedAddress, result)) registry.notify(watchedAddress);
+                }
             }
         });
     }, []);

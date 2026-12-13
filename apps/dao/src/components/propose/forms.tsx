@@ -132,6 +132,8 @@ export const RulesForm = ({fields, onChange, ctx, error}: ActionFormProps) => {
                     onChange={(presetId: string, rules: DaoRulesDraft) => onChange(rulesToFields(presetId, rules))}
                     params={ctx.params}
                     voters={stake ? 'voting power' : 'members'}
+                    stake={stake}
+                    currentRules={presets[0].rules}
                     presets={presets}
                     baselineId={CURRENT_RULES}
                     coins={ctx.coins}

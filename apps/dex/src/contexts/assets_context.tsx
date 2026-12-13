@@ -58,6 +58,8 @@ export interface AssetsContextType {
     //others
     isLoading: boolean;
     isLoadingPrices: boolean;
+    // Only the first load of the lists (assets, markets, pools), without the wallet's balances.
+    isLoadingData: boolean;
 
 
     // holds a list of blockchains IBC details. It is populated from assets details.
@@ -359,6 +361,7 @@ export function AssetsProvider({ children }: AssetsProviderProps) {
             marketsMap,
             updateMarkets,
             isLoading,
+            isLoadingData: isLoadingInitial,
             marketsDataMap,
             updateMarketsData,
             balancesMap,

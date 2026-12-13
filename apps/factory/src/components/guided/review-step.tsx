@@ -39,6 +39,8 @@ interface ReviewStepProps {
     feeUnknown?: boolean;
     /** You get. */
     gets: ReviewItem[];
+    /** The heading of `gets`. Default "You get"; "They get" when others receive it (airdrops). */
+    getsLabel?: string;
     /** Free rows after "You get" (e.g. "Admin"). */
     extra?: ReviewItem[];
     /** What can't be undone, shown in amber. */
@@ -74,7 +76,7 @@ function Group({ label, children }: { label: string; children: React.ReactNode }
  */
 export function ReviewStep({
     number, total, state, direction, title = 'Review', question = 'Everything right?',
-    leaves, moduleFee, txKind, isLoading, feeUnknown, gets, extra = [], permanent = [],
+    leaves, moduleFee, txKind, isLoading, feeUnknown, gets, getsLabel = 'You get', extra = [], permanent = [],
     submitLabel, onSubmit, disabled, onBack, blocker, children, feeFirst,
 }: ReviewStepProps) {
     const payment = useFeePayment(moduleFee, txKind, spentBesidesFee(leaves, moduleFee), { feeFirst })
@@ -115,7 +117,7 @@ export function ReviewStep({
                 </Group>
 
                 {gets.length > 0 && (
-                    <Group label="You get">
+                    <Group label={getsLabel}>
                         {gets.map((item, i) => <TextRow key={`${item.label}-${i}`} label={item.label} value={item.value} info={item.info} />)}
                     </Group>
                 )}

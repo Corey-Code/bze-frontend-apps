@@ -1,4 +1,5 @@
 import BigNumber from "bignumber.js";
+import {plural, raffleEntriesLimitError} from "@bze/bze-ui-kit";
 
 /** A ticket wins when the chain's draw out of this range lands under `chances` (x/burner `randomRangeMax`). */
 export const RAFFLE_CHANCE_RANGE = 1_000_000;
@@ -272,11 +273,16 @@ export function ticketStrip(entries: RaffleEntry[], height?: number, size = 5): 
     };
 }
 
-/** Why `input` tickets can't be bought, or '' when the balance covers them (fees are checked apart). */
+/**
+ * Why a contribution of `input` entries can't go through, or '' when it fits one transaction and the
+ * balance covers it (fees are checked apart).
+ */
 export function ticketsProblem(input: string, ticketPrice: BigNumber, balance: BigNumber, ticker: string): string {
     const tickets = new BigNumber(input);
-    if (tickets.isNaN() || !tickets.isInteger() || !tickets.gt(0)) return "Buy at least 1 ticket";
-    if (tickets.multipliedBy(ticketPrice).gt(balance)) return `Not enough ${ticker} for ${tickets.toFormat()} ${tickets.eq(1) ? "ticket" : "tickets"}`;
+    if (tickets.isNaN() || !tickets.isInteger() || !tickets.gt(0)) return "Enter at least 1 entry";
+    const limit = raffleEntriesLimitError(tickets);
+    if (limit) return limit;
+    if (tickets.multipliedBy(ticketPrice).gt(balance)) return `Not enough ${ticker} for ${tickets.toFormat()} ${plural(tickets.toNumber(), "entry", "entries")}`;
 
     return "";
 }

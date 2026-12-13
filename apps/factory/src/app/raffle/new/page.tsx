@@ -17,6 +17,7 @@ import {
     useCanAffordTx,
     useEpochs,
     useMaxSpendable,
+    RAFFLE_ENTRY_PRICE_LABEL,
 } from '@bze/bze-ui-kit'
 import { useChain } from '@interchain-kit/react'
 import { useNavigationWithParams } from '@/hooks/useNavigation'
@@ -194,7 +195,7 @@ function RaffleFormContent() {
         refresh()
         if (input) setDone({ input, hash })
     }
-    const { submit, panelProps } = useWizardTx<RaffleDoneInput>(buildMsgs, {
+    const { submit, panelProps, locked } = useWizardTx<RaffleDoneInput>(buildMsgs, {
         title: ticker ? `Start ${ticker} raffle` : 'Start raffle',
         onDone,
     })
@@ -252,6 +253,7 @@ function RaffleFormContent() {
             title={<>Start a burning <GradientText>raffle</GradientText></>}
             subtitle="Fund the starting pot. What's left at the end is burned."
             aside={aside}
+            locked={locked}
         >
             <Question
                 title="Token"
@@ -346,7 +348,7 @@ function RaffleFormContent() {
                         )}
                     </VStack>
                     <TextField
-                        label={`Ticket price (${ticker})`}
+                        label={`${RAFFLE_ENTRY_PRICE_LABEL} (${ticker})`}
                         error={ticketError}
                         value={ticketInput}
                         onChange={setTicketInput}

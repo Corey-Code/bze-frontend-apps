@@ -32,6 +32,11 @@ export interface AssetsContextType {
 
     isLoading: boolean;
     isLoadingPrices: boolean;
+    /**
+     * True only until the first load of the lists (assets, markets, pools) is done; a wallet's
+     * balances loading does not set it, unlike isLoading. Apps that don't provide it leave it undefined.
+     */
+    isLoadingData?: boolean;
 
     ibcChains: IBCData[];
 

@@ -180,4 +180,15 @@ describe("useActionFlow", () => {
         expect(hook.result.current.state).toMatchObject({phase: "failed", kind: "cleanup", batches: 1, error: "refused"});
         expect(hook.result.current.locked).toBe(false);
     });
+
+    it("a retry stays a retry through an unconfirmed send and the check that finds it landed", async () => {
+        const {hook} = setup({
+            send: vi.fn(async (): Promise<TxOutcome> => ({ok: false, stage: "timeout", error: "slow", txHash: "HR", unconfirmed: true})),
+            lookupTx: vi.fn(async (): Promise<TxLanding> => "landed"),
+        });
+        await act(async () => { await hook.result.current.run("retry", MSGS); });
+        expect(hook.result.current.state).toMatchObject({phase: "unconfirmed", kind: "retry", txHash: "HR"});
+        await act(async () => { await hook.result.current.recheck(); });
+        expect(hook.result.current.state).toEqual({phase: "sent", kind: "retry", txHash: "HR", reread: "ok", batches: 0});
+    });
 });

@@ -32,7 +32,7 @@ const ROUTES: {path: string; ready: (page: Page) => Locator}[] = [
     {path: "/tokens", ready: heading(/^Tokens$/)},
     // The token page stacks its groups; the setup chips scroll in their own row (BFE-271).
     {path: `/tokens/token?denom=${NOADMIN}`, ready: (page) => page.getByTestId("burn-item")},
-    {path: `/tokens/token?denom=${MISSING_TOKEN}`, ready: (page) => page.getByText("We couldn't find this token.")},
+    {path: `/tokens/token?denom=${MISSING_TOKEN}`, ready: (page) => page.getByText("Token not found")},
     // Both sections stacked, their actions in two columns (BFE-272).
     {path: "/rewards", ready: (page) => page.getByTestId("reward-group").first()},
     // testnet's one simple reward has finished; a list of one row starts open.

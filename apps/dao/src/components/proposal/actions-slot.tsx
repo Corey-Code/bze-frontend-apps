@@ -12,6 +12,8 @@ import type {AsyncValue} from '@/hooks/useAsync';
 import {sendDaoTx} from '@/lib/dao-tx';
 import {blockedReason, gasState, proposalActions, type GasState, type MyVoteState, type ProposalActionsView, type VoteChoice} from '@/lib/proposal-actions';
 import type {MyVote, ProposalDeps, ProposalPageData} from '@/lib/proposal-loader';
+import type {ProposalModel} from '@/lib/proposal-model';
+import {statusLabel} from '@/lib/proposal-status';
 
 /** The dialog that is open: the vote (with the option picked on the page), vote and settle, settle / retry / mark expired, cancel, clean up. */
 export type ProposalDialog =
@@ -20,6 +22,29 @@ export type ProposalDialog =
     | {kind: 'settle'}
     | {kind: 'cancel'}
     | {kind: 'cleanup'};
+
+/** The dialog's title and the line under it. */
+export interface DialogHead {
+    title: string;
+    sub: string;
+}
+
+/** The head of a dialog as the proposal is when it opens: it then stays, so it always names what was signed. */
+function dialogHead(dialog: ProposalDialog, view: ProposalActionsView, model: ProposalModel): DialogHead {
+    const named = `#${model.id} · ${model.title}`;
+    switch (dialog.kind) {
+        case 'vote': return {title: view.vote?.current ? 'Change your vote' : 'Vote on this proposal', sub: named};
+        case 'vote-settle': return {title: 'Vote yes and settle now?', sub: named};
+        case 'cancel': return {title: 'Cancel your proposal?', sub: named};
+        case 'cleanup': return {title: `Clean up #${model.id}`, sub: `Finished · ${statusLabel(model.status).toLowerCase()}`};
+        case 'settle': {
+            const kind = view.settle?.kind;
+            if (kind === 'retry') return {title: `Retry the actions of #${model.id}`, sub: model.title};
+            if (kind === 'expire') return {title: `Mark #${model.id} expired`, sub: model.title};
+            return {title: `Settle proposal #${model.id}`, sub: `${model.title} · ${kind === 'early' ? 'expedite bars met' : 'voting ended'}`};
+        }
+    }
+}
 
 /** Everything the page's action parts (Your vote, the state card, the dialogs) draw from: one flow, one dialog. */
 export interface ProposalActions {
@@ -32,6 +57,11 @@ export interface ProposalActions {
     /** The wallet's progress text while a transaction is signed and sent. */
     progress: string;
     dialog: ProposalDialog | null;
+    /**
+     * The open dialog's title and subtitle, worked out when it opened and kept until it closes (the result panel
+     * must not rename it). "Only vote yes" in the vote-and-settle dialog turns it into the vote's title.
+     */
+    head: DialogHead | null;
     /** The flow's state when the dialog opened: the dialog shows its form until the flow moves on from it. */
     stateAtOpen: FlowState | null;
     open: (dialog: ProposalDialog) => void;
@@ -58,6 +88,8 @@ export interface ProposalActionsInput {
     lookupTx?: (hash: string) => Promise<TxLanding>;
     /** Set when a retry would fail the same way: Retry is off with this reason. */
     retryOff?: string;
+    /** Called when a vote dialog opens (vote, vote and settle): the page re-reads the wallet's voting power. */
+    onVoteOpen?: () => void;
 }
 
 const myVoteState = (wallet: string | null, mine: AsyncValue<MyVote>): MyVoteState => {
@@ -72,20 +104,21 @@ const myVoteState = (wallet: string | null, mine: AsyncValue<MyVote>): MyVoteSta
  * cancel (the proposer) and clean up. What is offered comes from `proposalActions`; every transaction goes through
  * one `useActionFlow` (its lock is what keeps a transaction from being sent twice) with `daoTxOptions`.
  */
-export function useProposalActions({deps, data, wallet, nowMs, mine, refresh, fingerprint, lookupTx = getTxLanding, retryOff}: ProposalActionsInput): ProposalActions {
+export function useProposalActions({deps, data, wallet, nowMs, mine, refresh, fingerprint, lookupTx = getTxLanding, retryOff, onVoteOpen}: ProposalActionsInput): ProposalActions {
     const {model} = data;
     const {tx, progressTrack} = useSDKTx();
     const {feeDenom} = useSettings();
     const native = useBalance(getChainNativeAssetDenom());
     const feeToken = useBalance(feeDenom || getChainNativeAssetDenom());
     const flow = useActionFlow({
-        send: (msgs) => sendDaoTx(tx, msgs),
+        // the dialog's own panel tells the result and links the transaction: no success toast next to it
+        send: (msgs) => sendDaoTx(tx, msgs, undefined, {successToast: false}),
         refresh,
         fingerprint,
         lookupTx,
         isGone: async () => (await deps.chain.getProposal(model.id)) === null,
     });
-    const [dialog, setDialog] = useState<{open: ProposalDialog; at: FlowState} | null>(null);
+    const [dialog, setDialog] = useState<{open: ProposalDialog; at: FlowState; head: DialogHead} | null>(null);
 
     const gas = gasState({loading: native.isLoading || feeToken.isLoading, nativeEmpty: native.balance.amount.isZero(), feeTokenEmpty: feeToken.balance.amount.isZero()});
     const params = data.params.ok ? data.params.value : null;
@@ -103,12 +136,23 @@ export function useProposalActions({deps, data, wallet, nowMs, mine, refresh, fi
         flow,
         progress: progressTrack,
         dialog: dialog?.open ?? null,
+        head: dialog?.head ?? null,
         stateAtOpen: dialog?.at ?? null,
-        open: (next) => setDialog({open: next, at: flow.state}),
+        open: (next) => {
+            if (next.kind === 'vote' || next.kind === 'vote-settle') onVoteOpen?.();
+            setDialog({open: next, at: flow.state, head: dialogHead(next, view, model)});
+        },
         close: () => setDialog(null),
-        vote: (option) => run('vote', [voteMsg(option)]),
+        vote: (option) => {
+            // "Only vote yes" sends a plain vote from the vote-and-settle dialog: from then on it is the vote's dialog
+            if (!flow.locked && dialog?.open.kind === 'vote-settle') {
+                setDialog({...dialog, head: {title: 'Vote on this proposal', sub: dialog.head.sub}});
+            }
+            run('vote', [voteMsg(option)]);
+        },
         voteAndSettle: () => run('vote-settle', [voteMsg('YES'), settleMsg()]),
-        settle: () => run('settle', [settleMsg()]),
+        // a retry is the same message as a settle; the flow keeps which one it was for the result
+        settle: () => run(view.settle?.kind === 'retry' ? 'retry' : 'settle', [settleMsg()]),
         cancel: () => run('cancel', [buildCancelDaoProposalMsg({proposer: wallet ?? '', proposalId: model.id})]),
         cleanup: () => void flow.runCleanup(buildCleanupDaoProposalMsg({sender: wallet ?? '', proposalId: model.id, limit: 0})),
     };

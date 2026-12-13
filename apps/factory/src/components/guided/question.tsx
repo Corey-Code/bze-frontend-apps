@@ -7,6 +7,7 @@ import { LuArrowUp, LuCheck } from 'react-icons/lu'
 import { hgVariant } from '@bze/bze-ui-kit'
 import type { StepDirection, StepState } from './use-guided-steps'
 import { usePrefersReducedMotion } from './use-reduced-motion'
+import { useGuidedFormLocked } from './guided-form'
 
 export interface StepAction {
     label: React.ReactNode;
@@ -73,6 +74,8 @@ export function Question({ number, total, title, question, state, direction = 'f
     const sectionRef = useRef<HTMLDivElement>(null)
     const headingRef = useRef<HTMLHeadingElement>(null)
     const reducedMotion = usePrefersReducedMotion()
+    // A transaction panel is up: the answers can't change any more.
+    const locked = useGuidedFormLocked()
 
     // Whether this step has opened since the page loaded: the first open step of a fresh page
     // doesn't slide, scroll or steal the focus.
@@ -120,7 +123,7 @@ export function Question({ number, total, title, question, state, direction = 'f
                         <chakra.span fontSize="14px" fontWeight="600" color="fg" minW={0} overflowWrap="anywhere">{summary}</chakra.span>
                     </VStack>
                 </Flex>
-                {onEdit && (
+                {onEdit && !locked && (
                     <Button
                         variant="ghost"
                         size="sm"

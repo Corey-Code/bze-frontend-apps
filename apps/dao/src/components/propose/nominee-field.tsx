@@ -78,7 +78,7 @@ export const NomineeField = ({value, onChange, inputStyle, placeholder = 'Search
     const dao = picked.data && address !== '' ? picked.data : null;
     if (dao) {
         return (
-            <Flex direction="column" gap="8px" data-testid="nominee-picked">
+            <Flex direction="column" gap="8px" w="100%" data-testid="nominee-picked">
                 <Flex align="center" gap="12px" px="14px" py="10px" borderRadius="12px" borderWidth="1px" borderColor="app.border" bg="hg.inset" minW="0">
                     <Flex direction="column" gap="2px" minW="0" flex="1">
                         <chakra.strong fontSize="15px" overflowWrap="anywhere" data-testid="nominee-picked-name">{dao.name}</chakra.strong>
@@ -93,8 +93,8 @@ export const NomineeField = ({value, onChange, inputStyle, placeholder = 'Search
 
     const answer = query.length >= MIN_SEARCH && !looksLikeAddress(typed) ? results.data : undefined;
     return (
-        <Flex direction="column" gap="8px" minW="0">
-            <chakra.div position="relative">
+        <Flex direction="column" gap="8px" w="100%" minW="0">
+            <chakra.div position="relative" w="100%">
                 {search && <chakra.span position="absolute" insetStart="14px" top="50%" transform="translateY(-50%)" color="hg.text.faint" display="inline-flex" aria-hidden zIndex="1"><LuSearch size={16} /></chakra.span>}
                 <Input
                     {...inputStyle}

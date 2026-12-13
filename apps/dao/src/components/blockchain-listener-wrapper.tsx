@@ -14,12 +14,14 @@ import {
     CONNECTION_TYPE_WS,
 } from "@bze/bze-ui-kit";
 import { useDaoContext } from "@/hooks/useDaoContext";
+import { useAddressWatchRegistry } from "@/contexts/address-watch";
 
 const POLLING_INTERVAL = 10 * 1000;
 
 export function BlockchainListenerWrapper() {
     useWalletHealthCheck();
-    const {isConnected} = useBlockchainListener();
+    const watched = useAddressWatchRegistry();
+    const {isConnected} = useBlockchainListener(watched);
     const {
         updateBalances,
         updateMarketsData,
@@ -33,7 +35,9 @@ export function BlockchainListenerWrapper() {
         updateMarketsData()
         updateAssets()
         updateEpochs()
-    }, [updateBalances, updateMarketsData, updateAssets, updateEpochs]);
+        // the watched accounts (a DAO's treasury) are re-read with the wallet when the feed is not live
+        watched?.notifyAll()
+    }, [updateBalances, updateMarketsData, updateAssets, updateEpochs, watched]);
 
     // A tab coming back from a long background stay refreshes once, whatever the feed state.
     useTabResume(refreshAll);

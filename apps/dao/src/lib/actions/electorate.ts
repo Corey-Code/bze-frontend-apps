@@ -100,7 +100,7 @@ const check = (fields: ActionFields, ctx: ActionContext): string | undefined => 
 /** Replace the sources a stake DAO votes with. The whole electorate is sent, not a change. */
 export const electorateEntry: ActionEntry = {
     id: ELECTORATE_ID,
-    label: 'Change who votes (the staking sources)',
+    label: 'Change who votes',
     description: 'Pick the staking rewards and the Denom Reward whose stakers can vote.',
     available: (dao) => dao.type === 'DAO_TYPE_STAKE',
     initialFields: (ctx) => electorateToFields(ctx.dao.electorate),

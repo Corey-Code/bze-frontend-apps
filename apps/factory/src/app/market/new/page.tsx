@@ -8,10 +8,7 @@ import {
     GradientText,
     getChainName,
     getDexApp,
-    prettyAmount,
-    uAmountToBigNumberAmount,
     useAsset,
-    useBalance,
     useCreationFees,
     useMarkets,
 } from '@bze/bze-ui-kit'
@@ -33,7 +30,6 @@ import {
     useGuidedSteps,
 } from '@/components/guided'
 import { dexMarketHref } from '@/lib/create-routes'
-import { notEnoughText } from '@/lib/format'
 import { createMarketMsgValue, marketPairProblem } from '@/lib/market-new'
 import { VOCABULARY } from '@/lib/vocabulary'
 
@@ -60,9 +56,7 @@ function MarketNewContent() {
     const { asset: quoteAsset } = useAsset(quoteDenom)
 
     const fee = fees.createMarketFee
-    const { canPayFee, isLoading: isBalanceLoading } = useFeePayment(fee, CREATE_MARKET_TX_KIND)
-    const { asset: feeAsset } = useAsset(fee?.denom ?? '')
-    const { balance: feeBalance } = useBalance(fee?.denom ?? '')
+    const { canPayFee, isLoading: isBalanceLoading, shortMessage } = useFeePayment(fee, CREATE_MARKET_TX_KIND)
 
     const connected = Boolean(address)
     const baseTicker = baseAsset?.ticker ?? ''
@@ -97,7 +91,7 @@ function MarketNewContent() {
         void updateMarkets()
         if (input) setDone({ input, hash })
     }, [updateMarkets])
-    const { submit, panelProps } = useWizardTx<MarketDoneInput>(buildMsgs, { title: `Create market ${pair}`, onDone })
+    const { submit, panelProps, locked } = useWizardTx<MarketDoneInput>(buildMsgs, { title: `Create market ${pair}`, onDone })
 
     if (done) return <MarketDone input={done.input} hash={done.hash} />
 
@@ -109,8 +103,6 @@ function MarketNewContent() {
         submit({ base: baseDenom, quote: quoteDenom, baseTicker, quoteTicker })
     }
 
-    const feeTicker = feeAsset?.ticker ?? fee?.denom ?? ''
-    const feeBalanceText = prettyAmount(uAmountToBigNumberAmount(feeBalance.amount, feeAsset?.decimals ?? 6))
     const payRows = [{ label: 'Creation fee', coin: fee }]
 
     const aside = (
@@ -129,6 +121,7 @@ function MarketNewContent() {
             title={<>Create an <GradientText>order-book market</GradientText></>}
             subtitle="Open an order book on the DEX."
             aside={aside}
+            locked={locked}
         >
             <Question
                 title="Pair"
@@ -189,7 +182,7 @@ function MarketNewContent() {
                     {!address ? (
                         <SubmitNote>Connect your wallet.</SubmitNote>
                     ) : isComplete && !isBalanceLoading && !canPayFee && (
-                        <SubmitNote tone="error">{notEnoughText(feeTicker, feeBalanceText)}</SubmitNote>
+                        <SubmitNote tone="error">{shortMessage}</SubmitNote>
                     )}
                 </ReviewStep>
             )}

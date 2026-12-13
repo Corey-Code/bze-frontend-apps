@@ -96,4 +96,14 @@ describe('DaoNameField', () => {
         expect(screen.getByTestId('admin-picked-name').textContent).toBe('Hive Council')
         expect(screen.getByTestId('admin-dao-line').textContent).toBe('Hive Council is a DAO: its voters would run this one.')
     })
+
+    it('words the line under a picked DAO as the host asks, or leaves it out', async () => {
+        const search = client({byAddress: vi.fn(async () => hive)})
+        const {rerender} = render(<ChakraProvider value={defaultSystem}><DaoNameField value={ADDRESS} onChange={vi.fn()} search={search} pickedNote={(d) => `${d.name} picked`}/></ChakraProvider>)
+        await act(async () => { await vi.advanceTimersByTimeAsync(10) })
+        expect(screen.getByTestId('admin-dao-line').textContent).toBe('Hive Council picked')
+        rerender(<ChakraProvider value={defaultSystem}><DaoNameField value={ADDRESS} onChange={vi.fn()} search={search} pickedNote={null}/></ChakraProvider>)
+        expect(screen.getByTestId('admin-picked-name').textContent).toBe('Hive Council')
+        expect(screen.queryByTestId('admin-dao-line')).toBeNull()
+    })
 })

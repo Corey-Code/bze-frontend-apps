@@ -147,6 +147,9 @@ async function pickToken(denom = "uhoney") {
 async function signAndContinue() {
     await userEvent.click(button(step("Review"), "Airdrop"));
     expect(await screen.findByRole("heading", { name: "Confirmed" })).toBeInTheDocument();
+    // Confirmed shuts the form: no Edit, no You will pay.
+    expect(screen.queryByRole("button", { name: /^Edit / })).not.toBeInTheDocument();
+    expect(screen.queryByTestId("pay-panel")).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Continue" }));
 }
 
@@ -231,6 +234,9 @@ describe("Airdrop tokens to stakers", { timeout: 20_000 }, () => {
         await userEvent.type(within(amount).getByRole("textbox"), "100");
         expect(screen.queryByTestId("airdrop-sentence")).not.toBeInTheDocument();
         await userEvent.click(button(amount, "Review"));
+        // What the stakers receive is theirs, not the sender's.
+        expect(within(step("Review")).getByRole("region", { name: "They get" })).toBeInTheDocument();
+        expect(within(step("Review")).queryByRole("region", { name: "You get" })).not.toBeInTheDocument();
         await signAndContinue();
 
         expect(refreshMock).toHaveBeenCalled();

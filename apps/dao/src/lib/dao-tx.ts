@@ -24,16 +24,22 @@ export type TxOutcome =
  * Signs and sends x/dao messages with `daoTxOptions` (direct signing, and no signing at all when the fee
  * simulation fails). `onBroadcast` hears the hash as soon as the transaction is out, before anyone knows its fate. ui-kit's
  * transaction toasts (pending, success, failure) show as in every other app, and the page's own panels follow the
- * outcome. The checks before the wallet opens (no wallet, a paused message, no signing client) only toast their
+ * outcome; `extra.successToast: false` drops only the success toast, for a caller whose panel already tells the result. The checks before the wallet opens (no wallet, a paused message, no signing client) only toast their
  * reason, so the outcome then reads "The transaction was not sent." at the `prepare` stage.
  */
-export async function sendDaoTx(signAndSend: SignAndSend, msgs: EncodeObject[], onBroadcast?: (txHash: string) => void): Promise<TxOutcome> {
+export async function sendDaoTx(
+    signAndSend: SignAndSend,
+    msgs: EncodeObject[],
+    onBroadcast?: (txHash: string) => void,
+    extra?: Pick<TxOptions, 'successToast'>,
+): Promise<TxOutcome> {
     let failure: {error: string; details?: TxFailureDetails} | null = null;
     let broadcastHash: string | undefined;
     let success: TxSuccessResponse | undefined;
     try {
         const sent = await signAndSend(msgs, {
             ...daoTxOptions,
+            ...(extra?.successToast !== undefined ? {successToast: extra.successToast} : {}),
             onBroadcast: (hash) => {
                 broadcastHash = hash;
                 onBroadcast?.(hash);

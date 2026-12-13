@@ -15,10 +15,12 @@ type TxOpts = {
     onSuccess?: (res: { txhash: string; height: number; code: number }) => void;
     onFailure?: (reason: string, details?: { stage: string }) => void;
 };
-const { wallet, assetDenoms, feeState, payment, setupState, navigateMock, txMock, refreshAssetsAfterTxMock, daoQueries } = vi.hoisted(() => ({
+const { wallet, assetDenoms, knownAssets, feeState, payment, setupState, navigateMock, txMock, refreshAssetsAfterTxMock, daoQueries } = vi.hoisted(() => ({
     daoQueries: { supported: vi.fn(), byAddress: vi.fn(), controller: vi.fn() },
     wallet: { address: "bze1z3mkcr2jz424w6m49frgjmy9uhlrx69phqwg3l" as string | undefined },
     assetDenoms: { current: [] as string[] },
+    // Listed tokens with a ticker/name, for the native/verified identity checks.
+    knownAssets: { current: [] as { denom: string; ticker: string; name: string; verified: boolean }[] },
     feeState: { fee: { denom: "ubze", amount: "25000000000" } as { denom: string; amount: string } | undefined },
     payment: { canPayFee: true },
     setupState: { pools: [] as { id: string; base: string; quote: string }[] },
@@ -42,6 +44,7 @@ vi.mock("@/hooks/useFeePayment", () => ({
         canPayFee: payment.canPayFee,
         isLoading: false,
         method: payment.canPayFee ? "native" : "insufficient",
+        shortMessage: payment.canPayFee ? undefined : "Not enough BZE: 24,990.004 BZE short.",
         gasFee: { amount: new BigNumber(4000), displayAmount: new BigNumber("0.004"), ticker: "BZE", isLoading: false },
     }),
 }));
@@ -59,7 +62,7 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => {
     return {
         ...actual,
         useAssetsContext: () => ({ refreshAssetsAfterTx: refreshAssetsAfterTxMock }),
-        useAssets: () => ({ assets: assetDenoms.current.map(denom => ({ denom })), denomTicker: (d: string) => d }),
+        useAssets: () => ({ assets: [...assetDenoms.current.map(denom => ({ denom })), ...knownAssets.current], denomTicker: (d: string) => d }),
         useAsset: (denom: string) => ({
             asset: denom === "ubze" ? { denom: "ubze", ticker: "BZE", decimals: 6, logo: "" } : undefined,
             isLoading: false,
@@ -122,7 +125,7 @@ async function answerPermissions(admin?: string) {
     const q = step("Permissions");
     if (admin) {
         await userEvent.click(within(q).getByRole("radio", { name: /Another address/ }));
-        await userEvent.type(within(q).getByPlaceholderText("bze1…"), admin);
+        await userEvent.type(within(q).getByRole("textbox", { name: "Admin DAO or address" }), admin);
     }
     await userEvent.click(button(q, "Review token"));
 }
@@ -149,6 +152,7 @@ beforeEach(() => {
     daoQueries.controller.mockReset().mockResolvedValue({ controller: "bze1x", end_reason: "SELF_OWNED", path: [] });
     wallet.address = ME;
     assetDenoms.current = [];
+    knownAssets.current = [];
     feeState.fee = { denom: "ubze", amount: "25000000000" };
     payment.canPayFee = true;
     setupState.pools = [];
@@ -216,6 +220,44 @@ describe("Create a token (/token/new)", { timeout: 20_000 }, () => {
             await userEvent.type(screen.getByPlaceholderText("e.g. HONEY"), "honey");
             await userEvent.tab();
             expect(screen.getByText("A token with this symbol already exists in your account — pick another one.")).toBeInTheDocument();
+        });
+
+        it("blocks the native token's ticker and name", async () => {
+            renderPage();
+            const q = step("Details");
+            await userEvent.type(within(q).getByPlaceholderText("e.g. Honey"), "beezee");
+            await userEvent.type(within(q).getByPlaceholderText("e.g. HONEY"), "bze");
+            await userEvent.tab();
+            expect(screen.getByText("BeeZee is the name of the chain's native token. Pick another one.")).toBeInTheDocument();
+            expect(screen.getByText("BZE is the ticker of BeeZee, the chain's native token. Pick another one.")).toBeInTheDocument();
+            expect(button(q, "Continue")).toBeDisabled();
+        });
+
+        it("warns, without blocking, when the ticker or name is a verified token's", async () => {
+            knownAssets.current = [
+                { denom: "ibc/ATOM", ticker: "ATOM", name: "Cosmos Hub", verified: true },
+                { denom: "factory/bze1x/uvdl", ticker: "VDL", name: "Vidulum", verified: true },
+            ];
+            renderPage();
+            const q = step("Details");
+            await userEvent.type(within(q).getByPlaceholderText("e.g. Honey"), "vidulum");
+            await userEvent.type(within(q).getByPlaceholderText("e.g. HONEY"), "atom");
+            expect(within(q).getByText("ATOM is already the ticker of Cosmos Hub (verified). Holders may confuse the two.")).toBeInTheDocument();
+            expect(within(q).getByText("Vidulum is already the name of VDL (verified). Holders may confuse the two.")).toBeInTheDocument();
+            expect(button(q, "Continue")).toBeEnabled();
+        });
+
+        it("doesn't warn about unverified tokens or unrelated names", async () => {
+            knownAssets.current = [
+                { denom: "ibc/ATOM", ticker: "ATOM", name: "Cosmos Hub", verified: true },
+                { denom: "factory/bze1x/uhoney", ticker: "HONEY", name: "Honey", verified: false },
+            ];
+            renderPage();
+            const q = step("Details");
+            await userEvent.type(within(q).getByPlaceholderText("e.g. Honey"), "Honey");
+            await userEvent.type(within(q).getByPlaceholderText("e.g. HONEY"), "honey");
+            expect(within(q).queryByText(/Holders may confuse the two/)).not.toBeInTheDocument();
+            expect(button(q, "Continue")).toBeEnabled();
         });
 
         it("takes an optional description up to 512 characters", async () => {
@@ -292,23 +334,50 @@ describe("Create a token (/token/new)", { timeout: 20_000 }, () => {
             const q = step("Permissions");
             await userEvent.click(within(q).getByRole("radio", { name: /Another address/ }));
             expect(button(q, "Review token")).toBeDisabled();
-            await userEvent.type(within(q).getByPlaceholderText("bze1…"), ME);
+            await userEvent.type(within(q).getByRole("textbox", { name: "Admin DAO or address" }), ME);
             await userEvent.tab();
             expect(within(q).getByText("That's your own wallet. Pick My wallet instead.")).toBeInTheDocument();
             expect(button(q, "Review token")).toBeDisabled();
         });
 
         it("shows the DAO line under the address when the other admin is a DAO's account", async () => {
-            daoQueries.byAddress.mockResolvedValue({ id: "7", name: "Honey Guild", type: "DAO_TYPE_STATIC_LIST", address: OTHER });
+            daoQueries.byAddress.mockResolvedValue({ id: "7", name: "Honey Guild", type: "DAO_TYPE_STATIC_LIST", address: OTHER, admin: OTHER });
+            daoQueries.controller.mockResolvedValue({ controller: OTHER, end_reason: "SELF_OWNED", path: [OTHER] });
             renderPage();
             await answerDetails();
             await answerSupply();
             const q = step("Permissions");
             await userEvent.click(within(q).getByRole("radio", { name: /Another address/ }));
-            await userEvent.type(within(q).getByPlaceholderText("bze1…"), OTHER);
+            await userEvent.type(within(q).getByRole("textbox", { name: "Admin DAO or address" }), OTHER);
             expect(await within(q).findByTestId("dao-admin-summary")).toHaveTextContent("DAO Honey Guild (#7)");
             expect(await within(q).findByTestId("dao-admin-controller")).toHaveTextContent("Controlled by its voters");
             expect(button(q, "Review token")).toBeEnabled();
+        });
+
+        it("a typed DAO name that was not picked is no admin: Review stays disabled", async () => {
+            renderPage();
+            await answerDetails();
+            await answerSupply();
+            const q = step("Permissions");
+            await userEvent.click(within(q).getByRole("radio", { name: /Another address/ }));
+            await userEvent.type(within(q).getByRole("textbox", { name: "Admin DAO or address" }), "Honey Guild");
+            expect(button(q, "Review token")).toBeDisabled();
+        });
+
+        it("names a DAO admin by its name in the summary and the review", async () => {
+            daoQueries.byAddress.mockResolvedValue({ id: "7", name: "Honey Guild", type: "DAO_TYPE_STATIC_LIST", address: OTHER, admin: OTHER });
+            renderPage();
+            await answerDetails();
+            await answerSupply();
+            const q = step("Permissions");
+            await userEvent.click(within(q).getByRole("radio", { name: /Another address/ }));
+            await userEvent.type(within(q).getByRole("textbox", { name: "Admin DAO or address" }), OTHER);
+            expect(await within(q).findByTestId("admin-picked-name")).toHaveTextContent("Honey Guild");
+            await waitFor(() => expect(button(q, "Review token")).toBeEnabled());
+            await userEvent.click(button(q, "Review token"));
+            expect(step("Permissions")).toHaveTextContent("Admin: DAO Honey Guild (#7)");
+            expect(step("Review")).toHaveTextContent("AdminDAO Honey Guild (#7)");
+            expect(step("Review")).not.toHaveTextContent(OTHER);
         });
 
         it("shows no DAO line for a plain address", async () => {
@@ -317,7 +386,7 @@ describe("Create a token (/token/new)", { timeout: 20_000 }, () => {
             await answerSupply();
             const q = step("Permissions");
             await userEvent.click(within(q).getByRole("radio", { name: /Another address/ }));
-            await userEvent.type(within(q).getByPlaceholderText("bze1…"), OTHER);
+            await userEvent.type(within(q).getByRole("textbox", { name: "Admin DAO or address" }), OTHER);
             await waitFor(() => expect(daoQueries.byAddress).toHaveBeenCalledWith(OTHER));
             expect(within(q).queryByTestId("dao-admin-summary")).not.toBeInTheDocument();
         });
@@ -355,6 +424,15 @@ describe("Create a token (/token/new)", { timeout: 20_000 }, () => {
             expect(createButton()).toBeEnabled();
         });
 
+        it("repeats the verified-token warning and still allows Create token", async () => {
+            knownAssets.current = [{ denom: "factory/bze1x/uhoney", ticker: "HONEY", name: "Honey Coin", verified: true }];
+            renderPage();
+            await answerAll();
+            const q = step("Review");
+            expect(within(q).getByText("HONEY is already the ticker of Honey Coin (verified). Holders may confuse the two.")).toBeInTheDocument();
+            expect(createButton()).toBeEnabled();
+        });
+
         it("shows the other admin's full address", async () => {
             renderPage();
             await answerAll(OTHER);
@@ -364,7 +442,7 @@ describe("Create a token (/token/new)", { timeout: 20_000 }, () => {
         it.each([
             ["no wallet", () => { wallet.address = undefined; }, "Connect your wallet."],
             ["the fee is unknown", () => { feeState.fee = undefined; }, "Could not load the current fee from the chain. Please refresh and try again."],
-            ["the fee can't be paid", () => { payment.canPayFee = false; }, "Not enough BZE: you hold 10 BZE."],
+            ["the fee can't be paid", () => { payment.canPayFee = false; }, "Not enough BZE: 24,990.004 BZE short."],
         ])("keeps Create token disabled when %s", async (_name, setup, note) => {
             setup();
             renderPage();
@@ -463,6 +541,79 @@ describe("Create a token (/token/new)", { timeout: 20_000 }, () => {
             expect(screen.queryByText("Give it a look")).not.toBeInTheDocument();
             expect(screen.queryByText(/Not now\? Every one of these waits for you on/)).not.toBeInTheDocument();
             expect(savedDraft()).toBeNull();
+        });
+
+        describe("the form while the transaction panel is up", () => {
+            const expectShut = () => {
+                expect(screen.queryByRole("button", { name: /^Edit / })).not.toBeInTheDocument();
+                expect(screen.queryByTestId("pay-panel")).not.toBeInTheDocument();
+                expect(screen.queryByText("Draft saved in this browser")).not.toBeInTheDocument();
+                expect(screen.queryByRole("button", { name: "Start over" })).not.toBeInTheDocument();
+                expect(step("Details")).toHaveTextContent("Honey · HONEY");
+            };
+            const expectOpen = () => {
+                expect(button(step("Details"), "Edit Details")).toBeInTheDocument();
+                expect(button(step("Supply"), "Edit Supply")).toBeInTheDocument();
+                expect(button(step("Permissions"), "Edit Permissions")).toBeInTheDocument();
+                expect(screen.getByTestId("pay-panel")).toBeInTheDocument();
+                expect(screen.getByText("Draft saved in this browser")).toBeInTheDocument();
+                expect(screen.getByRole("button", { name: "Start over" })).toBeInTheDocument();
+            };
+
+            it("waiting for the wallet: Edit and You will pay stay", async () => {
+                txMock.mockImplementation(() => new Promise<boolean>(() => {}));
+                renderPage();
+                await answerAll();
+                await userEvent.click(createButton());
+                expect(screen.getByRole("heading", { name: "Confirm in your wallet" })).toBeInTheDocument();
+                expectOpen();
+            });
+
+            it("sent, waiting for a block: no Edit, no You will pay, no draft status, no Start over", async () => {
+                txMock.mockImplementation((_msgs: unknown, opts: TxOpts) => {
+                    opts.onBroadcast?.("HASH1");
+                    return new Promise<boolean>(() => {});
+                });
+                renderPage();
+                await answerAll();
+                expectOpen();
+                await userEvent.click(createButton());
+                expect(screen.getByRole("heading", { name: "Submitted, waiting for a block" })).toBeInTheDocument();
+                expectShut();
+            });
+
+            it("confirmed: still shut", async () => {
+                renderPage();
+                await answerAll();
+                await userEvent.click(createButton());
+                expect(screen.getByRole("heading", { name: "Confirmed" })).toBeInTheDocument();
+                expectShut();
+            });
+
+            it("Not sent: everything is back", async () => {
+                txMock.mockImplementation(async (_msgs: unknown, opts: TxOpts) => {
+                    opts.onFailure?.("Request rejected", { stage: "sign" });
+                    return false;
+                });
+                renderPage();
+                await answerAll();
+                await userEvent.click(createButton());
+                expect(screen.getByRole("heading", { name: "Not sent" })).toBeInTheDocument();
+                expectOpen();
+            });
+
+            it("failed on chain: everything is back", async () => {
+                txMock.mockImplementation(async (_msgs: unknown, opts: TxOpts) => {
+                    opts.onBroadcast?.("HASH1");
+                    opts.onFailure?.("Out of gas", { stage: "chain", txHash: "HASH1", rawLog: "out of gas", code: 11 } as { stage: string });
+                    return false;
+                });
+                renderPage();
+                await answerAll();
+                await userEvent.click(createButton());
+                expect(screen.getByRole("heading", { name: "The chain didn't accept it" })).toBeInTheDocument();
+                expectOpen();
+            });
         });
     });
 

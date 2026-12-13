@@ -112,6 +112,13 @@ export async function loadDaoView(deps: DaoViewDeps, rawId: string): Promise<Dao
     return {state: 'ok', view: {dao, params, controller, knownDaos, unresolved, treasury, openProposals, sources}};
 }
 
+/**
+ * The treasury read again (W10: coins moved to or from the DAO's address while its page is open).
+ * A failed read is `{ok: false}`; the page keeps what it shows.
+ */
+export const loadTreasury = (deps: DaoViewDeps, daoAddress: string): Promise<Part<DaoCoin[]>> =>
+    settle(() => deps.chain.getBalances(daoAddress));
+
 /** What Scan adds: who created the DAO. Null when Scan does not know the DAO (yet). */
 export const loadDaoExtras = (deps: DaoViewDeps, id: string): Promise<ScanDaoDetail | null> => deps.scan.daoDetail(id);
 

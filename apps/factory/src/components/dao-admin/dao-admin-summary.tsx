@@ -28,12 +28,12 @@ export function OpenDaoLink({ dao }: { dao: Pick<Dao, 'id'> }) {
  */
 export function DaoAdminSummary({ dao, showController = false }: { dao: Dao; showController?: boolean }) {
     const tickerOf = useTickerOf()
-    const controller = useDaoController(showController ? dao : undefined)
+    const control = useDaoController(showController ? dao : undefined)
     return (
         <VStack align="stretch" gap="2px" data-testid="dao-admin-summary">
             <Text fontSize="14px" fontWeight="600" overflowWrap="anywhere">{daoLabel(dao)}</Text>
             <Text fontSize="13px" color="fg.muted" data-testid="dao-admin-type">{daoTypeLine(dao, tickerOf)}</Text>
-            {controller && <Text fontSize="13px" color="fg.muted" data-testid="dao-admin-controller">{daoControllerLine(controller)}</Text>}
+            {control && <Text fontSize="13px" color="fg.muted" data-testid="dao-admin-controller">{daoControllerLine(dao.address, control.controller, control.controllerDao)}</Text>}
         </VStack>
     )
 }
