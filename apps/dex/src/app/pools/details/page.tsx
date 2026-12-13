@@ -38,7 +38,7 @@ import {
     getBurnerApp, AppLink,
     HaltedBadge, HaltedNotice, useHaltedDenoms,
     hgVariant, HgCard, FeaturedCard, HeroGlow, Notice, StatusPill, DaoSourceNotice, daoStakingRewardSource,
-    NotFoundCard,
+    NotFoundCard, useAssetsContext,
 } from "@bze/bze-ui-kit";
 import NextLink from "next/link";
 import BigNumber from "bignumber.js";
@@ -1074,7 +1074,6 @@ const PoolDetailsPageContent = () => {
     const {toPoolsPage, idParam} = useNavigationWithParams()
 
     const {
-        isLoading: isLoadingPools,
         pool,
         poolData,
         userShares,
@@ -1084,6 +1083,9 @@ const PoolDetailsPageContent = () => {
         calculateOppositeAmount,
         calculateSharesFromAmounts,
     } = useLiquidityPool(idParam ?? '')
+    // The first load of the pools, not a wallet's balances, decides whether the id names no pool.
+    const {isLoadingData, isLoading} = useAssetsContext()
+    const isLoadingPools = isLoadingData ?? isLoading
     const {asset: baseAsset, isLoading: isLoadingBaseAsset} = useAsset(pool?.base || '')
     const {asset: quoteAsset, isLoading: isLoadingQuoteAsset} = useAsset(pool?.quote || '')
     // A governance-halted pool refuses new liquidity; removing it (and the other tabs) stays open.

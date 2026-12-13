@@ -10,7 +10,7 @@ import type { Asset } from "@bze/bze-ui-kit";
 const { mocks, HALTED, MARKET, MARKET_ID } = vi.hoisted(() => {
     const HALTED = "factory/bze1creator/uhalt";
     return {
-        mocks: { market: { base: HALTED, quote: "ubze" } as { base: string; quote: string } | undefined, marketsLoading: false, halted: new Set<string>(), tx: vi.fn(), myOrders: [] as unknown[], balance: "0", paused: [] as string[], sell: [] as unknown[], info: vi.fn(), clickable: vi.fn(), fetchOrders: vi.fn(), marketHistory: [] as unknown[], myHistory: [] as unknown[] },
+        mocks: { market: { base: HALTED, quote: "ubze" } as { base: string; quote: string } | undefined, marketsLoading: false, balancesLoading: false, halted: new Set<string>(), tx: vi.fn(), myOrders: [] as unknown[], balance: "0", paused: [] as string[], sell: [] as unknown[], info: vi.fn(), clickable: vi.fn(), fetchOrders: vi.fn(), marketHistory: [] as unknown[], myHistory: [] as unknown[] },
         HALTED,
         MARKET: { base: HALTED, quote: "ubze" },
         MARKET_ID: `${HALTED}/ubze`,
@@ -36,7 +36,9 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => {
     const gasFee = { denom: "ubze", amount: new BigNumber(0), displayAmount: new BigNumber(0), ticker: "BZE", isNative: true, isLoading: false };
     return {
         ...actual,
-        useMarket: () => ({ market: mocks.market, marketId: MARKET_ID, marketData: undefined, isLoading: mocks.marketsLoading }),
+        useMarket: () => ({ market: mocks.market, marketId: MARKET_ID, marketData: undefined }),
+        // isLoadingData = the first load of the lists; isLoading = that or a wallet's balances loading.
+        useAssetsContext: () => ({ isLoadingData: mocks.marketsLoading, isLoading: mocks.marketsLoading || mocks.balancesLoading }),
         useAsset: (denom: string) => ({ asset: assets[denom], isLoading: false }),
         useBalance: (denom: string) => ({ balance: { denom, amount: new BigNumber(0) } }),
         useBalances: () => ({ getBalanceByDenom: (denom: string) => ({ denom, amount: new BigNumber(mocks.balance) }) }),
@@ -87,6 +89,7 @@ function renderPage() {
 beforeEach(() => {
     mocks.market = MARKET;
     mocks.marketsLoading = false;
+    mocks.balancesLoading = false;
     mocks.halted = new Set();
     mocks.paused = [];
     mocks.tx.mockReset();
@@ -501,6 +504,16 @@ describe("trading page for an unknown market", () => {
 
         expect(screen.queryByTestId("not-found-card")).toBeNull();
         expect(screen.queryByText("Market not found")).toBeNull();
+    });
+
+    it("keeps the card and shows no forms while a wallet's balances load", () => {
+        mocks.market = undefined;
+        mocks.balancesLoading = true;
+        renderPage();
+
+        expect(screen.getByTestId("not-found-card")).toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: /^Buy/ })).toBeNull();
+        expect(screen.queryByRole("button", { name: /^Sell/ })).toBeNull();
     });
 
     it("shows the market, not the card, when the id names a market", async () => {

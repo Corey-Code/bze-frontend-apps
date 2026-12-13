@@ -32,7 +32,12 @@ import { AssetsProvider } from "./assets_context";
 
 const Probe = () => {
     const ctx = useContext(AssetsContext);
-    return <span data-testid="loading">{String(ctx?.isLoading)}</span>;
+    return (
+        <>
+            <span data-testid="loading">{String(ctx?.isLoading)}</span>
+            <span data-testid="loading-data">{String(ctx?.isLoadingData)}</span>
+        </>
+    );
 };
 
 beforeEach(() => {
@@ -54,5 +59,22 @@ describe("AssetsProvider loading flag", () => {
             for (const call of calls.initial) call.resolve(call.value);
         });
         expect(screen.getByTestId("loading").textContent).toBe("false");
+    });
+});
+
+describe("AssetsProvider data loading flag", () => {
+    it("tracks only the first load of the lists, not a wallet's balances", async () => {
+        // The balances stay in flight for the whole test.
+        calls.balances.mockReturnValue(new Promise(() => {}));
+        render(<AssetsProvider><Probe /></AssetsProvider>);
+
+        await act(async () => {});
+        expect(screen.getByTestId("loading-data").textContent).toBe("true");
+
+        await act(async () => {
+            for (const call of calls.initial) call.resolve(call.value);
+        });
+        expect(screen.getByTestId("loading-data").textContent).toBe("false");
+        expect(screen.getByTestId("loading").textContent).toBe("true");
     });
 });

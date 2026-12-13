@@ -13,7 +13,7 @@ import {
 import { LuTrendingUp, LuTrendingDown, LuActivity, LuArrowLeft, LuX, LuInfo } from 'react-icons/lu';
 import {useNavigationWithParams} from "@/hooks/useNavigation";
 import {
-    useMarket, useAsset, NotFoundCard,
+    useMarket, useAsset, NotFoundCard, useAssetsContext,
     amountToBigNumberUAmount, prettyAmount, getMaxFillsPerOrder, getTxEventsByHash, getTxResponseEvents, type TxSuccessResponse, priceToBigNumberUPrice, toBigNumber, uAmountToAmount, uAmountToBigNumberAmount, uPriceToPrice, uPriceToMsgPrice,
     getAddressFullMarketOrders, getMarketBuyOrders, getMarketHistory, getMarketSellOrders,
     ActiveOrders, ORDER_TYPE_BUY, ORDER_TYPE_SELL,
@@ -152,7 +152,10 @@ const TradingPageContent = () => {
 
     const {idParam, toExchangePage} = useNavigationWithParams();
 
-    const {marketData, market, marketId, isLoading: isLoadingMarkets} = useMarket(idParam ?? '')
+    const {marketData, market, marketId} = useMarket(idParam ?? '')
+    // The first load of the markets, not a wallet's balances, decides whether the id names no market.
+    const {isLoadingData, isLoading} = useAssetsContext()
+    const isLoadingMarkets = isLoadingData ?? isLoading
     const {asset: baseAsset} = useAsset(market?.base ?? '')
     const {asset: quoteAsset} = useAsset(market?.quote ?? '')
     // A governance-halted market keeps its order book, history and "Your Orders" (cancel works);
