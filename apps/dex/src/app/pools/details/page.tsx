@@ -1103,14 +1103,12 @@ const PoolDetailsPageContent = () => {
         if (baseAssetIsUsdc) return toBigNumber(poolBaseReservesAmount);
 
         return baseAssetTotalUsdcValue(toBigNumber(poolBaseReservesAmount))
-        //eslint-disable-next-line
-    }, [poolBaseReservesAmount])
+    }, [poolBaseReservesAmount, baseAssetIsUsdc, baseAssetTotalUsdcValue])
     const poolQuoteReservesUsdValue = useMemo(() => {
         if (quoteAssetIsUsdc) return toBigNumber(poolQuoteReservesAmount);
 
         return quoteAssetTotalUsdcValue(toBigNumber(poolQuoteReservesAmount))
-        //eslint-disable-next-line
-    }, [poolQuoteReservesAmount])
+    }, [poolQuoteReservesAmount, quoteAssetIsUsdc, quoteAssetTotalUsdcValue])
     const hasPoolData = useMemo(() => poolData !== undefined, [poolData]);
 
     const onLiquidityChanged = useCallback(() => {
