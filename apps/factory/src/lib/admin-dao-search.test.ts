@@ -38,4 +38,20 @@ describe('adminDaoSearch', () => {
         expect(await adminDaoSearch.search('Honey')).toEqual({ state: 'unavailable' })
         expect(m.getDaos).not.toHaveBeenCalled()
     })
+
+    it('asks BZE Scan nothing on a node without x/dao, even when Scan would answer', async () => {
+        const scan = vi.fn(async (url: string) => (url.includes('member=')
+            ? new Response('', { status: 400 })
+            : new Response(JSON.stringify({ items: [{ id: 7, name: 'Honey Guild', type: 'DAO_TYPE_STATIC_LIST', address: DAO_ADDRESS }] }), { status: 200 })))
+        vi.stubGlobal('fetch', scan)
+        m.supported.mockResolvedValue(false)
+        expect(await adminDaoSearch.search('Honey')).toEqual({ state: 'unavailable' })
+        expect(scan).not.toHaveBeenCalled()
+        expect(m.getDaos).not.toHaveBeenCalled()
+
+        m.supported.mockResolvedValue(true)
+        const answer = await adminDaoSearch.search('Honey')
+        expect(answer).toEqual({ state: 'ok', items: [{ id: '7', name: 'Honey Guild', address: DAO_ADDRESS, governed: 'Governed by a member list' }] })
+        expect(scan).toHaveBeenCalled()
+    })
 })

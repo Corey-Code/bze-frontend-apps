@@ -204,19 +204,60 @@ describe("Transfer admin dialog and DAOs", () => {
         expect(await d.findByTestId("dao-admin-controller")).toHaveTextContent("Controlled by DAO bze1z3…qwg3l, which can act without this DAO's vote.");
     });
 
-    it("the handover note names the admin above the DAO", async () => {
+    it("the handover note names the admin above the DAO: Continue waits for its name, so no short address shows first", async () => {
         const alpha = dao({ id: "1", name: "BZE Alpha Team", address: PLAIN, admin: PLAIN });
-        m.byAddress.mockImplementation(async (a: string) => (a === DAO_ADDRESS ? dao({ admin: PLAIN }) : a === PLAIN ? alpha : null));
+        let releaseAlpha: (d: Dao | null) => void = () => {};
+        const alphaAnswer = new Promise<Dao | null>((r) => { releaseAlpha = r; });
+        m.byAddress.mockImplementation((a: string) => (a === DAO_ADDRESS ? Promise.resolve(dao({ admin: PLAIN })) : a === PLAIN ? alphaAnswer : Promise.resolve(null)));
         m.controller.mockResolvedValue(controller({ end_reason: "SELF_OWNED", controller: PLAIN, path: [DAO_ADDRESS, PLAIN] }));
         renderDialog(DAO_ADDRESS);
         const d = await dialog();
         expect(await d.findByTestId("dao-admin-summary")).toBeInTheDocument();
         await waitFor(() => expect(m.byAddress).toHaveBeenCalledWith(PLAIN));
+        expect(d.getByRole("button", { name: "Continue" })).toBeDisabled();
+
+        releaseAlpha(alpha);
         await waitFor(() => expect(d.getByRole("button", { name: "Continue" })).toBeEnabled());
         await userEvent.click(d.getByRole("button", { name: "Continue" }));
-        await waitFor(() => expect(d.getByTestId("dao-handover-note")).toHaveTextContent(
+        expect(d.getByTestId("dao-handover-note")).toHaveTextContent(
             "From now on, changes to HONEY need this DAO: a proposal its voters pass, or its admin, DAO BZE Alpha Team (#1).",
-        ));
+        );
+        expect(d.getByTestId("dao-handover-note")).not.toHaveTextContent("bze1z3");
+    });
+
+    it("in a chain A → B → C the note names B, the direct admin, and the controller line names C", async () => {
+        const C = "bze13gzq40che93tgfm9kzmkpjamah5nj0j73pyhqk";
+        const b = dao({ id: "2", name: "Middle Guild", address: PLAIN, admin: C });
+        const c = dao({ id: "1", name: "BZE Alpha Team", address: C, admin: C });
+        m.byAddress.mockImplementation(async (a: string) => (a === DAO_ADDRESS ? dao({ admin: PLAIN }) : a === PLAIN ? b : a === C ? c : null));
+        m.controller.mockResolvedValue(controller({ end_reason: "SELF_OWNED", controller: C, path: [DAO_ADDRESS, PLAIN, C] }));
+        renderDialog(DAO_ADDRESS);
+        const d = await dialog();
+        expect(await d.findByTestId("dao-admin-controller")).toHaveTextContent("Controlled by DAO BZE Alpha Team (#1), which can act without this DAO's vote.");
+        await waitFor(() => expect(d.getByRole("button", { name: "Continue" })).toBeEnabled());
+        await userEvent.click(d.getByRole("button", { name: "Continue" }));
+        expect(d.getByTestId("dao-handover-note")).toHaveTextContent(
+            "From now on, changes to HONEY need this DAO: a proposal its voters pass, or its admin, DAO Middle Guild (#2).",
+        );
+    });
+
+    it("a typed DAO name that was not picked is no admin: no review, no Transfer", async () => {
+        const search = {
+            search: vi.fn(async () => ({ state: "ok" as const, items: [{ id: "7", name: "Honey Guild", address: DAO_ADDRESS, governed: "Governed by a member list" }] })),
+            byAddress: vi.fn(async () => null),
+        };
+        render(
+            <TransferAdminDialog asset={asset} open onClose={onClose} onTransferred={vi.fn()} daoSearch={search} />,
+            { wrapper: wrap },
+        );
+        const d = await dialog();
+        await userEvent.type(adminField(d), "Honey");
+        expect(await d.findByTestId("admin-result-7")).toBeInTheDocument();
+        await userEvent.click(d.getByRole("button", { name: "Continue" }));
+        expect(d.getByText("Enter the new admin address.")).toBeInTheDocument();
+        expect(d.getByRole("button", { name: "Continue" })).toBeDisabled();
+        expect(d.queryByRole("button", { name: "Transfer admin" })).not.toBeInTheDocument();
+        expect(m.tx).not.toHaveBeenCalled();
     });
 
     it("a DAO can be found by name, and the field keeps its address", async () => {

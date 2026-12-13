@@ -312,6 +312,16 @@ describe("Create a token (/token/new)", { timeout: 20_000 }, () => {
             expect(button(q, "Review token")).toBeEnabled();
         });
 
+        it("a typed DAO name that was not picked is no admin: Review stays disabled", async () => {
+            renderPage();
+            await answerDetails();
+            await answerSupply();
+            const q = step("Permissions");
+            await userEvent.click(within(q).getByRole("radio", { name: /Another address/ }));
+            await userEvent.type(within(q).getByRole("textbox", { name: "Admin DAO or address" }), "Honey Guild");
+            expect(button(q, "Review token")).toBeDisabled();
+        });
+
         it("names a DAO admin by its name in the summary and the review", async () => {
             daoQueries.byAddress.mockResolvedValue({ id: "7", name: "Honey Guild", type: "DAO_TYPE_STATIC_LIST", address: OTHER, admin: OTHER });
             renderPage();

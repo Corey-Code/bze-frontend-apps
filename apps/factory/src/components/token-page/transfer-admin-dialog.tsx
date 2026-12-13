@@ -81,10 +81,12 @@ function TransferAdminContent({ asset, open, onClose, onTransferred, initialAddr
     // The lookup only informs: it never blocks the transfer, and a failed one reads as a plain address.
     const daoSupported = useDaoModuleSupported()
     const { dao, lookup, isLoading: isCheckingDao } = useDaoAdmin(error === '' ? newAdmin : undefined)
-    // Continue and Transfer wait for the lookup of this exact address, so the DAO warning can't be skipped.
-    const checking = error === '' && isCheckingDao
     // A DAO with an admin above it: the handover note names that admin.
-    const { dao: adminDao } = useDaoAdmin(dao && dao.admin !== dao.address ? dao.admin : undefined)
+    const { dao: adminDao, isLoading: isCheckingAdmin } = useDaoAdmin(dao && dao.admin !== dao.address ? dao.admin : undefined)
+    // Continue and Transfer wait for the lookup of this exact address (and of the admin above a DAO), so
+    // the DAO warning can't be skipped and the handover note names that admin from the start. Both
+    // lookups always settle (a failed one reads as no DAO).
+    const checking = error === '' && (isCheckingDao || isCheckingAdmin)
 
     const buildMsgs = () => {
         if (!address || error) return undefined
