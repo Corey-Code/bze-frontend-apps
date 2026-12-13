@@ -422,7 +422,7 @@ describe('the wizard steps (Factory flow)', () => {
         next(); next()
         await waitFor(() => expect(current()).toBe('step-admin'))
         const folded = screen.getByTestId('steps-folded')
-        expect(folded.textContent).toContain('2 steps done · 1 members')
+        expect(folded.textContent).toContain('2 steps done · 1 member')
         // the finished steps stand behind that row: hidden on a phone, until Show
         for (const id of ['step-name', 'step-voters']) expect(screen.getByTestId(id).getAttribute('data-folded')).toBe('true')
         expect(screen.getByTestId('step-admin').getAttribute('data-folded')).toBeNull()
