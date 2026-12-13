@@ -299,6 +299,14 @@ describe("Create a liquidity pool (/pool/new)", { timeout: 20_000 }, () => {
             expect(step("Starting amounts")).toHaveTextContent("100 TOK + 50 BZE · 0.5 BZE per TOK");
         });
 
+        it("shows the starting price exact, not cut to 3 digits", async () => {
+            renderPage();
+            const q = step("Starting amounts");
+            await userEvent.type(within(q).getByLabelText("TOK"), "32");
+            await userEvent.type(within(q).getByLabelText("BZE"), "1");
+            expect(within(q).getByTestId("starting-price")).toHaveTextContent(/1 TOK = 0\.03125 BZE/);
+        });
+
         it("Max leaves the creation fee when the amount is in the fee denom", async () => {
             renderPage();
             await userEvent.click(screen.getByRole("button", { name: "Max TOK" }));
