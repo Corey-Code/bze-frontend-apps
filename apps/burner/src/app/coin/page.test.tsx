@@ -21,6 +21,10 @@ const ASSETS: Record<string, { denom: string; ticker: string; name: string; deci
     unew: { denom: "unew", ticker: "NEW", name: "Some new kind", decimals: 6 },
 };
 
+// One stable object, like the real hook between updates: the next-burn USD value must not depend
+// on a new nextBurn each render to pick up prices.
+const NEXT_BURN = { date: new Date(Date.now() + 3_600_000), coins: Object.keys(ASSETS).map(denom => ({ denom, amount: "1000000" })) };
+
 vi.mock("next/navigation", () => ({
     useRouter: () => ({ push: vi.fn(), back: vi.fn() }),
     useSearchParams: () => ({ get: () => coinParam.current }),
@@ -30,7 +34,7 @@ vi.mock("@/hooks/useBurnerContext", () => ({ useBurnerContext: () => ({ lockBala
 vi.mock("@/hooks/useBurningHistory", () => ({ useBurningHistory: () => ({ burnHistory: history.current, isLoading: false }) }));
 vi.mock("@/hooks/useNextBurning", () => ({
     useNextBurning: () => ({
-        nextBurn: { date: new Date(Date.now() + 3_600_000), coins: Object.keys(ASSETS).map(denom => ({ denom, amount: "1000000" })) },
+        nextBurn: NEXT_BURN,
         isLoading: false,
     }),
 }));

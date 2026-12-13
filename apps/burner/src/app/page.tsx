@@ -186,7 +186,7 @@ export default function BurnerHomePage() {
         return totalUsdValue([{denom: nativeAsset.denom, amount: totalBzeBurned}]);
     }, [totalBzeBurned, nativeAsset, totalUsdValue]);
 
-    // Native and factory coins burn at the next cycle; IBC coins and LP shares are locked, never burned.
+    // Native and factory coins burn at the next cycle; every other kind (LP shares, IBC coins, any newer one) is locked, never burned.
     const {toBurn: pendingBurns, toLock: pendingLocks} = useMemo(
         () => splitPotCoins(nextBurn?.coins || [], nativeAsset?.denom ?? 'ubze'),
         [nextBurn, nativeAsset],
