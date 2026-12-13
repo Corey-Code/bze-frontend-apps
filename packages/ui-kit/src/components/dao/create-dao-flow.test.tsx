@@ -209,7 +209,7 @@ describe('the review', () => {
         wallet.resolvedFee = {denom: 'factory/bze1x/honey', amount: '1000000'}
         wallet.method = 'insufficient'
         await toReview()
-        expect(screen.getByTestId('fee-balance').textContent).toBe('You hold 5 HONEY: 35,071.653 BZE short.')
+        expect(screen.getByTestId('fee-balance').textContent).toBe('You hold 14,928.347 BZE: 35,071.653 BZE short.')
     })
 
     it('says just not enough when nothing short can be counted', async () => {

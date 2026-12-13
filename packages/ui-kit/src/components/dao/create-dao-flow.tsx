@@ -299,6 +299,8 @@ const WalletWizard = (props: FlowBaseProps & {onCreated: (created: DaoCreated) =
         : [];
     const shortfall = shortfalls.find(s => s.denom === payDenom) ?? shortfalls[0];
     const heldText = `${prettyAmount(uAmountToBigNumberAmount(balance.amount, denomDecimals(payDenom)))} ${denomTicker(payDenom)}`;
+    // short of the fee: the chain falls back to the native fee, so the line shows that balance
+    const nativeHeldText = `${prettyAmount(uAmountToBigNumberAmount(getBalanceByDenom(fee.denom).amount, denomDecimals(fee.denom)))} ${denomTicker(fee.denom)}`;
     // no denom named by the summed check: count the native fee (+ gas in that denom) against its balance
     const feeMissing = new BigNumber(fee.amount)
         .plus(gas.denom === fee.denom ? (gas.amount ?? 0) : 0)
@@ -336,7 +338,7 @@ const WalletWizard = (props: FlowBaseProps & {onCreated: (created: DaoCreated) =
                     <chakra.span fontSize="14px" data-testid="fee-amount">{hasFee ? <><strong>{feeText.amount}</strong>, {daoFeeDestinationTail(params.dao_creation_fee_destination)}</> : 'No creation fee'}</chakra.span>
                     {hasFee && <chakra.span fontSize="13px" color="fg.muted">Paid in: {feeText.paidIn} {feeText.transferFeeNote}</chakra.span>}
                     <chakra.span fontSize="14px" data-testid="fee-balance" color={!hasFee ? undefined : cannotPay ? 'hg.danger' : 'hg.success'}>
-                        {!hasFee ? `You hold ${heldText}` : cannotPay ? `You hold ${heldText}: ${shortText}` : `You hold enough ${denomTicker(payDenom)}`}
+                        {!hasFee ? `You hold ${heldText}` : cannotPay ? `You hold ${nativeHeldText}: ${shortText}` : `You hold enough ${denomTicker(payDenom)}`}
                     </chakra.span>
                 </Flex>
             ),
