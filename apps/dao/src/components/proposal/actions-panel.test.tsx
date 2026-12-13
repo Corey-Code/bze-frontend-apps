@@ -52,8 +52,8 @@ describe("ActionsPanel", () => {
         renderPanel(actions, {daoOf: (id) => (names[id] ? {name: names[id]} : undefined), expanded: true});
         const titles = screen.getAllByTestId("action-title").map((t) => t.textContent);
         expect(titles).toEqual([
-            "Nominate a new admin for HONEY Holders (they have to accept)",
-            "Hand Garden club to its own voters: the admin steps down and no outside account controls it.",
+            "Change admin of HONEY Holders (the nominee has to accept)",
+            "Change admin of Garden club to its own voters: the admin steps down and no outside account controls it.",
             "Run an action as the SubDAO Garden club",
             "Send 1 ubze from the SubDAO Garden club",
         ]);

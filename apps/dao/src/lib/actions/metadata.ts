@@ -15,7 +15,7 @@ const validate = (fields: ActionFields, ctx: ActionContext): string | undefined 
 /** Rename the DAO or change its description: the DAO's own account signs (a proposal or its admin runs it). */
 export const metadataEntry: ActionEntry = {
     id: METADATA_ID,
-    label: 'Rename the DAO or change its description',
+    label: 'Edit DAO',
     description: 'Replace the name and the description shown on the DAO page.',
     available: () => true,
     initialFields: (ctx) => ({name: ctx.dao.name, description: ctx.dao.description}),

@@ -3,6 +3,7 @@ import {fireEvent, render, screen, waitFor} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
 import BigNumber from "bignumber.js";
+import {nominateEntry, withdrawEntry} from "@/lib/actions/admin";
 import type {Dao, DaoControllerResponse, TxLanding} from "@bze/bze-ui-kit";
 
 const txMock = vi.hoisted(() => vi.fn());
@@ -127,6 +128,15 @@ describe("who gets the console", () => {
         expect(screen.queryByText("← Founders")).toBeNull();
         // the admin signs here, so the one Ledger note of the app
         expect(screen.getByTestId("ledger-note").textContent).toBe(LEDGER);
+    });
+
+    it("names the handover cards by the action's one name, the composer's", () => {
+        renderConsole(administered);
+        expect(screen.getByTestId("hand-over-title")).toHaveTextContent(/^Change admin$/);
+        expect(screen.getByTestId("handover-title")).toHaveTextContent(/^Change admin to its own voters$/);
+        expect(screen.getByTestId("hand-over-title")).toHaveTextContent(nominateEntry.label);
+        expect(screen.getByTestId("hand-over-card")).not.toHaveTextContent(/Hand over|Nominate a successor/);
+        expect(screen.getByTestId("handover-panel")).not.toHaveTextContent("Hand the DAO to its voters");
     });
 
     it("the hero of a stake DAO names its stakers", () => {
@@ -348,7 +358,8 @@ describe("nominate, withdraw, hand over", () => {
         expect(screen.getByTestId("nominate-pending")).toHaveTextContent("1112");
         expect(screen.getByTestId("withdraw-panel")).toHaveTextContent("Pending");
         expect(screen.getByTestId("withdraw-nominee")).toHaveTextContent(`${OTHER.slice(0, 7)}…${OTHER.slice(-4)} was nominated. They haven't accepted yet.`);
-        expect(screen.getByTestId("withdraw-submit")).toHaveTextContent("Withdraw nomination");
+        expect(screen.getByTestId("withdraw-submit")).toHaveTextContent(/^Withdraw the pending admin nomination$/);
+        expect(screen.getByTestId("withdraw-submit")).toHaveTextContent(withdrawEntry.label);
         expect(screen.queryByTestId("nominee")).toBeNull();
         expect(screen.getByTestId("handover-blocked")).toHaveTextContent("1112");
         expect(screen.queryByTestId("handover-submit")).toBeNull();

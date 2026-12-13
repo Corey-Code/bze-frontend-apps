@@ -78,8 +78,8 @@ test.describe("who gets the console", () => {
         await expect(page.getByTestId("treasury-panel")).toHaveCount(0);
         // the board's three cards, full width
         await expect(page.getByTestId("execute-panel")).toContainText("Run actions as the DAO");
-        await expect(page.getByTestId("hand-over-card")).toContainText("Hand over");
-        await expect(page.getByTestId("handover-panel")).toContainText("Hand the DAO to its voters");
+        await expect(page.getByTestId("hand-over-card")).toContainText("Change admin");
+        await expect(page.getByTestId("handover-panel")).toContainText("Change admin to its own voters");
 
         await page.getByTestId("dao-tab-history").click();
         await expect(page).toHaveURL(/\/dao\/2\?tab=history$/);
