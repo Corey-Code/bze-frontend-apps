@@ -13,7 +13,7 @@ import type {ProposalActions} from './actions-slot';
 import {TxPanel} from './tx-panel';
 import {Note, Small} from './ui';
 
-/** The amber button of a settle (ActionDialogs "Settle and run", E4 "Settle now"). */
+/** The amber button of a settle (ActionDialogs "Settle and run", E4 "Settle now"): white text on the darker light-mode amber, dark text on the dark-mode one. */
 export const SettleButton = ({children, size = 'sm', ...rest}: {children: ReactNode; size?: 'sm' | 'lg'; disabled?: boolean; onClick?: () => void; 'data-testid'?: string; w?: string}) => (
     <Button
         h={size === 'sm' ? '32px' : '44px'}
@@ -21,7 +21,7 @@ export const SettleButton = ({children, size = 'sm', ...rest}: {children: ReactN
         borderRadius="12px"
         fontSize={size === 'sm' ? '13px' : '15px'}
         fontWeight="600"
-        color="#1A1200"
+        color={{base: '#FFFFFF', _dark: '#1A1200'}}
         bgImage="linear-gradient(135deg, var(--chakra-colors-hg-warning-text), var(--chakra-colors-hg-warning))"
         border="0"
         _hover={{filter: 'brightness(1.06)'}}
@@ -101,7 +101,7 @@ export const StateArea = ({actions, model, nowMs, formatCoin, noRetry = '', trea
                             <Button variant={hgVariant('secondary')} h="32px" px="12px" fontSize="13px" disabled={!cleanup.enabled || locked} onClick={() => actions?.open({kind: 'cleanup'})} data-testid="cleanup-button">
                                 <LuTrash2 aria-hidden /> Clean up
                             </Button>
-                            <Small>{cleanup.enabled ? 'Frees chain storage. History stays on BZE Scan.' : <span data-testid="cleanup-disabled">{`Clean-up is not available: ${cleanup.reason}`}</span>}</Small>
+                            <Small>{cleanup.enabled ? 'Frees chain storage. History stays on BZE Scan.' : <span data-testid="cleanup-disabled">{`Can't clean up: ${cleanup.reason}`}</span>}</Small>
                         </Flex>
                     )}
                 </chakra.section>
