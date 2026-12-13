@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { dateTimeText } from './datetime'
+import { dateText, dateTimeText, timeText } from './datetime'
 
 // local-time cases build the Date from local fields, so they hold in any time zone
 const now = new Date(2026, 11, 13, 12, 0)
@@ -52,5 +52,41 @@ describe('dateTimeText', () => {
         expect(dateTimeText('', { now })).toBe('')
         expect(dateTimeText(Number.NaN, { now })).toBe('')
         expect(dateTimeText(new Date('nope'), { now })).toBe('')
+    })
+})
+
+describe('dateText', () => {
+    it('is the date part of dateTimeText: no year in the current year, the year otherwise', () => {
+        expect(dateText(new Date(2026, 11, 3, 23, 31), { now })).toBe('3 Dec')
+        expect(dateText(new Date(2025, 11, 3, 23, 31), { now })).toBe('3 Dec 2025')
+    })
+
+    it('reads UTC fields without a suffix', () => {
+        expect(dateText('2025-12-31T23:30:00Z', { utc: true, now: nowUtc })).toBe('31 Dec 2025')
+    })
+
+    it('returns "" for unreadable input', () => {
+        expect(dateText('not a date', { now })).toBe('')
+        expect(dateText('', { now })).toBe('')
+    })
+})
+
+describe('timeText', () => {
+    it('is the time part of dateTimeText, 24 h and padded', () => {
+        expect(timeText(new Date(2025, 11, 3, 23, 31))).toBe('23:31')
+        expect(timeText(new Date(2026, 8, 7, 0, 5))).toBe('00:05')
+    })
+
+    it('reads UTC fields and appends UTC', () => {
+        expect(timeText('2026-11-29T12:29:59Z', { utc: true })).toBe('12:29 UTC')
+    })
+
+    it('returns "" for unreadable input', () => {
+        expect(timeText('not a date')).toBe('')
+    })
+
+    it('agrees with dateText and dateTimeText', () => {
+        const t = new Date(2025, 4, 6, 7, 8)
+        expect(`${dateText(t, { now })}, ${timeText(t)}`).toBe(dateTimeText(t, { now }))
     })
 })

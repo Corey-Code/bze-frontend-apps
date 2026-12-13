@@ -966,21 +966,24 @@ describe("Swap page with the swap message paused", () => {
 
 describe("Your Recent Swaps", () => {
     /** One aggregator swap row; executed_at is milliseconds. */
-    function swapAt(executedAt: number) {
+    function swapAt(executedAt: number, orderId = 1) {
         return {
-            order_id: 1, price: "0.0002", base_volume: "100", quote_volume: "0.02", executed_at: String(executedAt),
+            order_id: orderId, price: "0.0002", base_volume: "100", quote_volume: "0.02", executed_at: String(executedAt),
             order_type: "sell", maker: "bze1maker", taker: "bze1test", pool_id: "1", base: "ubze", quote: "uusdc",
         };
     }
 
     // Timestamps are built from local fields, so the expected text holds in every time zone.
-    it("shows each swap's date-time as one local 24 h text, with the year when it is not this year, in all three layouts", async () => {
+    // A table and B lines print the full date-time; the C-3 tiles print the day as a heading and
+    // only the time on each tile. All three are in the DOM (two hidden by CSS).
+    it("shows each swap's date-time as one local 24 h text, with the year when it is not this year", async () => {
         setupBzeUsdc();
         mocks.swapHistory = [swapAt(new Date(2025, 11, 3, 23, 31).getTime())];
         renderSwap();
 
-        // A table, B lines and C-3 tiles are all in the DOM (two hidden by CSS).
-        expect(await screen.findAllByText("3 Dec 2025, 23:31")).toHaveLength(3);
+        expect(await screen.findAllByText("3 Dec 2025, 23:31")).toHaveLength(2);
+        expect(screen.getAllByText("3 Dec 2025")).toHaveLength(1);
+        expect(screen.getAllByText("23:31")).toHaveLength(1);
         expect(screen.queryByText(/Dec 3/)).not.toBeInTheDocument();
         expect(screen.queryByText(/11:31 PM/)).not.toBeInTheDocument();
     });
@@ -990,6 +993,28 @@ describe("Your Recent Swaps", () => {
         mocks.swapHistory = [swapAt(new Date(new Date().getFullYear(), 2, 5, 9, 7).getTime())];
         renderSwap();
 
-        expect(await screen.findAllByText("5 Mar, 09:07")).toHaveLength(3);
+        expect(await screen.findAllByText("5 Mar, 09:07")).toHaveLength(2);
+        expect(screen.getAllByText("5 Mar")).toHaveLength(1);
+        expect(screen.getAllByText("09:07")).toHaveLength(1);
+    });
+
+    it("C-3: one heading per day, and the tiles under it show only the time", async () => {
+        setupBzeUsdc();
+        mocks.swapHistory = [
+            swapAt(new Date(2025, 11, 4, 8, 15).getTime(), 3),
+            swapAt(new Date(2025, 11, 3, 23, 31).getTime(), 2),
+            swapAt(new Date(2025, 11, 3, 10, 2).getTime(), 1),
+        ];
+        renderSwap();
+
+        expect(await screen.findAllByText("4 Dec 2025")).toHaveLength(1);
+        expect(screen.getAllByText("3 Dec 2025")).toHaveLength(1);
+        for (const time of ["08:15", "23:31", "10:02"]) {
+            expect(screen.getAllByText(time)).toHaveLength(1);
+        }
+        // The heading comes before its day's tiles.
+        const heading = screen.getByText("3 Dec 2025");
+        const tile = screen.getByText("10:02");
+        expect(heading.compareDocumentPosition(tile) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 });

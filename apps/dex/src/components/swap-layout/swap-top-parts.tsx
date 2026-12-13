@@ -24,6 +24,10 @@ export interface RecentSwapGroup {
     key: string;
     /** When it ran, as ui-kit's dateTimeText: "9 Sep, 11:26" ("9 Sep 2025, 11:26" in another year). */
     when: string;
+    /** Its date part, ui-kit's dateText: "9 Sep" ("9 Sep 2025" in another year). */
+    day: string;
+    /** Its time part, ui-kit's timeText: "11:26". */
+    time: string;
     swaps: RecentSwap[];
 }
 
@@ -90,13 +94,16 @@ const SwapsLines = ({ groups }: { groups: RecentSwapGroup[] }) => (
     </Flex>
 );
 
-/** C-3: each transaction's swaps on one inset tile under its date-time; scrolls inside the card. */
+/** C-3: rows grouped by day, each transaction's swaps on one inset tile; scrolls inside the card. */
 const SwapsByDay = ({ groups }: { groups: RecentSwapGroup[] }) => (
     <Flex direction="column" gap="8px" flex="1" minH="0" overflowY="auto" css={showOnlyIn(['split'], 'flex')}>
-        {groups.map((group) => (
+        {groups.map((group, idx) => (
             <Flex key={group.key} direction="column" gap="8px">
+                {(idx === 0 || groups[idx - 1].day !== group.day) && (
+                    <chakra.span fontSize="12px" fontWeight="600" color="hg.text.faint">{group.day}</chakra.span>
+                )}
                 <Flex direction="column" gap="8px" bg="hg.inset" borderRadius="12px" px="14px" py="12px">
-                    <chakra.span fontFamily="mono" fontSize="11px" color="hg.text.faint">{group.when}</chakra.span>
+                    <chakra.span fontFamily="mono" fontSize="11px" color="hg.text.faint">{group.time}</chakra.span>
                     {group.swaps.map((swap) => (
                         <Flex key={swap.key} align="center" gap="10px" wrap="wrap" fontSize="14px">
                             <TokenLogo src={swap.paidLogo} symbol={swap.paidTicker} size="6" circular={true} />
@@ -115,7 +122,7 @@ const SwapsByDay = ({ groups }: { groups: RecentSwapGroup[] }) => (
 
 /**
  * Your Recent Swaps: one card with its loading and empty states, and the list drawn the way the
- * layout wants it (A table, B lines, C-3 tiles; the other two are hidden by CSS).
+ * layout wants it (A table, B lines, C-3 day groups; the other two are hidden by CSS).
  */
 export const RecentSwapsCard = ({ groups, isLoading }: RecentSwapsCardProps) => (
     <HgCard
