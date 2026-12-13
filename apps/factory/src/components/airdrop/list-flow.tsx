@@ -582,6 +582,7 @@ export function ListAirdrop({ initialDenom, onTarget }: ListAirdropProps) {
             // The draft is saved as soon as there is a list; no list, nothing saved.
             status={text.trim() !== '' ? 'List saved in this browser' : undefined}
             aside={aside}
+            locked={!activeRun && wizard.locked}
         >
             <TargetQuestion
                 {...steps.step('target')}

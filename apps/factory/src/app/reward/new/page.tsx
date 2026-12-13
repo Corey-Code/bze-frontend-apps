@@ -231,7 +231,7 @@ function RewardNewContent() {
     const onDone = useCallback(({ input, hash }: WizardTxDone<SimpleRewardDoneInput>) => {
         if (input) setDone({ input, hash })
     }, [])
-    const { submit, panelProps } = useWizardTx<SimpleRewardDoneInput>(buildMsgs, {
+    const { submit, panelProps, locked } = useWizardTx<SimpleRewardDoneInput>(buildMsgs, {
         title: stakeTicker ? `Create simple reward for ${stakeTicker}` : 'Create simple reward',
         onDone,
     })
@@ -275,6 +275,7 @@ function RewardNewContent() {
             }
             subtitle="Pay stakers a daily reward for a set number of days."
             aside={aside}
+            locked={locked}
         >
             <Question
                 title="Stake"

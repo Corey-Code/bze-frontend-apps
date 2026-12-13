@@ -502,6 +502,9 @@ describe("Create a simple reward (/reward/new)", { timeout: 20_000 }, () => {
             await answerRules("0", "");
             await userEvent.click(createButton());
             expect(screen.getByRole("heading", { name: "Confirmed" })).toBeInTheDocument();
+            // Confirmed shuts the form: no Edit, no You will pay.
+            expect(screen.queryByRole("button", { name: /^Edit / })).not.toBeInTheDocument();
+            expect(screen.queryByTestId("pay-panel")).not.toBeInTheDocument();
             await userEvent.click(screen.getByRole("button", { name: "Continue" }));
         }
 

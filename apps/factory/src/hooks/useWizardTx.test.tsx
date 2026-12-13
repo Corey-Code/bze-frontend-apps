@@ -96,6 +96,47 @@ describe("useWizardTx", () => {
         expect(result.current.panelProps).toBeUndefined();
     });
 
+    it("locked once sent or Confirmed; open during the wallet prompt, on Not sent and Failed", async () => {
+        const { result } = setup();
+        expect(result.current.locked).toBe(false);
+
+        act(() => result.current.submit({ ticker: "HONEY" }));
+        expect(result.current.panelProps?.status).toBe("confirm");
+        expect(result.current.locked).toBe(false);
+        act(() => last().opts.onBroadcast?.("HASH1"));
+        expect(result.current.panelProps?.status).toBe("submitted");
+        expect(result.current.locked).toBe(true);
+        await act(async () => {
+            last().opts.onSuccess?.({ txhash: "HASH1", height: 1234, code: 0 });
+            last().resolve(true);
+        });
+        expect(result.current.panelProps?.status).toBe("confirmed");
+        expect(result.current.locked).toBe(true);
+        act(() => result.current.panelProps?.onContinue());
+        expect(result.current.locked).toBe(false);
+
+        // Not sent: the wallet declined.
+        act(() => result.current.submit({ ticker: "HONEY" }));
+        await act(async () => {
+            last().opts.onFailure?.("Request rejected", { stage: "sign" });
+            last().resolve(false);
+        });
+        expect(result.current.panelProps?.status).toBe("declined");
+        expect(result.current.locked).toBe(false);
+
+        // Failed on chain.
+        act(() => result.current.panelProps?.onRetry());
+        expect(result.current.locked).toBe(false);
+        act(() => last().opts.onBroadcast?.("HASH2"));
+        expect(result.current.locked).toBe(true);
+        await act(async () => {
+            last().opts.onFailure?.("Out of gas", { stage: "chain", txHash: "HASH2", rawLog: "out of gas", code: 11 });
+            last().resolve(false);
+        });
+        expect(result.current.panelProps?.status).toBe("failed");
+        expect(result.current.locked).toBe(false);
+    });
+
     it("declined in the wallet: Try again signs again, Edit answers goes back to Review", async () => {
         const { result } = setup();
         act(() => result.current.submit({ ticker: "HONEY" }));
