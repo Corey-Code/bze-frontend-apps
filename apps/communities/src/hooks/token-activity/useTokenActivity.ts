@@ -92,26 +92,31 @@ const EXIT_PAGE_SIZE = 100;
 
 const chainPrograms = async (): Promise<StakingRewardSDKType[]> => (await getStakingRewards()).list;
 
-/** Where each exit type's next read starts; null once it has nothing more (or failed). */
-type ExitCursors = Record<string, string | null>;
+/**
+ * Where each exit type's next read starts (`cursor` null: from the start) and the last
+ * transaction it reached; null once it has nothing more.
+ */
+type ExitCursors = Record<string, { cursor: string | null; last?: TxPosition } | null>;
 
 interface StakeExitsPage {
     txs: ScanTxSummary[];
     cursors: ExitCursors;
-    /** The newest place a type's read was cut short (more pages left): older exits aren't all read. */
+    /** The newest place a type's read stopped with more left (cut short or failed): older exits aren't all read. */
     floor?: TxPosition;
 }
 
 /**
  * The executed stake-exit transactions of every token by Scan's `/txs?type=`, from `from`
- * (null: the start). One exit type failing leaves only its own exits out.
+ * (null: the start). One exit type failing keeps its place, so the next read retries it, and
+ * holds back what is older than the last transaction it reached; every type failing fails the read.
  */
 async function readStakeExits(client: ScanClient, from: ExitCursors | null, signal: AbortSignal): Promise<StakeExitsPage> {
-    const types = STAKE_EXIT_TYPES.filter((type) => !from || from[type]);
+    const starts: ExitCursors = from ?? Object.fromEntries(STAKE_EXIT_TYPES.map((type) => [type, {cursor: null}]));
+    const types = STAKE_EXIT_TYPES.filter((type) => starts[type]);
     const settled = await Promise.allSettled(types.map(async (type) => {
         const found: ScanTxSummary[] = [];
-        let cursor: string | null = from?.[type] ?? null;
-        let last: TxPosition | undefined;
+        let cursor: string | null = starts[type]?.cursor ?? null;
+        let last: TxPosition | undefined = starts[type]?.last;
         for (let read = 0; read < MAX_EXIT_PAGES; read++) {
             const page: ScanPage<ScanTxSummary> = await client.txs({type, status: "success", cursor, limit: EXIT_PAGE_SIZE}, signal);
             const {matches, honoured} = exitsOfPage(page.items, type);
@@ -121,7 +126,7 @@ async function readStakeExits(client: ScanClient, from: ExitCursors | null, sign
             cursor = honoured ? page.next_cursor : null;
             if (!cursor) break;
         }
-        return {type, found, cursor, last};
+        return {found, next: cursor ? {cursor, last} : null};
     }));
 
     const aborted = settled.find((result) => result.status === "rejected" && (result.reason as Error)?.name === "AbortError");
@@ -133,13 +138,14 @@ async function readStakeExits(client: ScanClient, from: ExitCursors | null, sign
     const cursors: ExitCursors = Object.fromEntries(STAKE_EXIT_TYPES.map((type) => [type, null]));
     const txs: ScanTxSummary[] = [];
     let floor: TxPosition | undefined;
-    for (const result of settled) {
-        if (result.status !== "fulfilled") continue;
-        const {type, found, cursor, last} = result.value;
-        txs.push(...found);
-        cursors[type] = cursor;
-        if (cursor && last && (!floor || isOlder(floor, last))) floor = last;
-    }
+    settled.forEach((result, i) => {
+        const type = types[i];
+        // A failed type stays where it was.
+        const next = result.status === "fulfilled" ? result.value.next : starts[type];
+        if (result.status === "fulfilled") txs.push(...result.value.found);
+        cursors[type] = next;
+        if (next?.last && (!floor || isOlder(floor, next.last))) floor = next.last;
+    });
 
     return {txs, cursors, floor};
 }
@@ -275,13 +281,16 @@ export function useTokenActivity(
         if (entries.length >= next) return;
         // Transfers past the exits' floor wait for more exits; otherwise more transfers are read.
         const pastFloor = exitsFloor !== undefined && (!hasNextPage || groups.some((group) => isOlder(group, exitsFloor)));
-        if (pastFloor && moreExits && !isFetchingExits) void fetchNextExits();
+        // Without a floor, more exits left means a type whose first read failed: try it again.
+        if ((pastFloor || exitsFloor === undefined) && moreExits && !isFetchingExits) void fetchNextExits();
         if (!pastFloor && hasNextPage && !isFetchingNextPage) void fetchNextPage();
     }, [wanted, step, entries.length, exitsFloor, hasNextPage, groups, moreExits, isFetchingExits, fetchNextExits, isFetchingNextPage, fetchNextPage]);
+    const exitsLoadMoreError = exitPages.isFetchNextPageError;
     const retry = useCallback(() => {
+        if (exitsLoadMoreError) void fetchNextExits();
         if (isFetchNextPageError) void fetchNextPage();
-        else void refetch();
-    }, [isFetchNextPageError, fetchNextPage, refetch]);
+        else if (!exitsLoadMoreError) void refetch();
+    }, [exitsLoadMoreError, fetchNextExits, isFetchNextPageError, fetchNextPage, refetch]);
 
     const isError = transfers.isError && !data;
 
@@ -290,8 +299,8 @@ export function useTokenActivity(
         isLoading: Boolean(token) && transfers.isPending && !isError,
         isError,
         isLoadingMore: isFetchingNextPage || isFetchingExits,
-        isLoadMoreError: isFetchNextPageError,
-        hasMore: entries.length > wanted || hasNextPage || exitsFloor !== undefined,
+        isLoadMoreError: isFetchNextPageError || exitsLoadMoreError,
+        hasMore: entries.length > wanted || hasNextPage || Boolean(moreExits),
         loadMore,
         retry,
     };

@@ -297,4 +297,57 @@ describe("useTokenActivity", () => {
         expect(client.txs).toHaveBeenCalledWith({type: MSG.exitStaking, status: "success", cursor: "5", limit: 100}, expect.anything());
         expect(result.current.hasMore).toBe(false);
     });
+
+    it("keeps a failed exit type's place and floor while the other type reads on, and retries it next time", async () => {
+        let programFailures = 1;
+        const txs: TxsFn = async (params) => {
+            const page = params?.cursor ? Number(params.cursor) : 0;
+            if (params?.type === MSG.exitDenomReward) {
+                // Other tokens' pool exits, heights 980…976, then one more page.
+                return page < 5 ? {items: [poolExit(20 + page, OTHER)], next_cursor: String(page + 1)} : {items: [poolExit(60, OTHER)], next_cursor: null};
+            }
+            if (page < 5) return {items: [programExit(10 + page, "0008")], next_cursor: String(page + 1)};
+            if (programFailures-- > 0) throw new ScanError("BZE Scan answered 502", 502);
+            return {items: [programExit(30, "0007")], next_cursor: null};
+        };
+        const client = mockClient([{items: [move(1), move(50)], next_cursor: null}], txs);
+        const {result} = render(client);
+
+        await waitFor(() => expect(client.txs).toHaveBeenCalledTimes(10));
+        await waitFor(() => expect(result.current.rows.map((row) => row.txHash)).toEqual([hash(1)]));
+
+        // The pool exits finish, the program exits fail: still held back at the program exits' floor.
+        act(() => result.current.loadMore());
+        await waitFor(() => expect(client.txs).toHaveBeenCalledTimes(12));
+        await waitFor(() => expect(result.current.isLoadingMore).toBe(false));
+        expect(result.current.rows.map((row) => row.txHash)).toEqual([hash(1)]);
+        expect(result.current).toMatchObject({hasMore: true, isLoadMoreError: false});
+
+        act(() => result.current.loadMore());
+        await waitFor(() => expect(result.current.rows.map((row) => row.txHash)).toEqual([hash(1), hash(30), hash(50)]));
+        expect(client.txs).toHaveBeenLastCalledWith({type: MSG.exitStaking, status: "success", cursor: "5", limit: 100}, expect.anything());
+    });
+
+    it("reports reading more exits failing, and retries it", async () => {
+        // The read and both of its automatic retries fail.
+        let failures = 3;
+        const txs: TxsFn = async (params) => {
+            if (params?.type !== MSG.exitStaking) return {items: [], next_cursor: null};
+            const page = params.cursor ? Number(params.cursor) : 0;
+            if (page < 5) return {items: [programExit(10 + page, "0008")], next_cursor: String(page + 1)};
+            if (failures-- > 0) throw new ScanError("BZE Scan answered 502", 502);
+            return {items: [programExit(30, "0007")], next_cursor: null};
+        };
+        const client = mockClient([{items: [move(1), move(50)], next_cursor: null}], txs);
+        const {result} = render(client);
+
+        await waitFor(() => expect(result.current.rows.map((row) => row.txHash)).toEqual([hash(1)]));
+        act(() => result.current.loadMore());
+        await waitFor(() => expect(result.current.isLoadMoreError).toBe(true));
+        expect(result.current.rows.map((row) => row.txHash)).toEqual([hash(1)]);
+
+        act(() => result.current.retry());
+        await waitFor(() => expect(result.current.rows.map((row) => row.txHash)).toEqual([hash(1), hash(30), hash(50)]));
+        expect(result.current.isLoadMoreError).toBe(false);
+    });
 });
