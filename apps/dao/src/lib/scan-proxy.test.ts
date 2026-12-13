@@ -48,6 +48,28 @@ describe("DAO scan proxy", () => {
         expect(fetcher).toHaveBeenCalledWith(`${BASE}/api/v1/daos/4/history?page=3&limit=20`, expect.anything());
     });
 
+    it("forwards include=proposals of a DAO's history, and no other include value", async () => {
+        fetcher.mockResolvedValue(ok({items: []}));
+        await call("daos/4/history", "?include=proposals&page=1&limit=20");
+        expect(fetcher).toHaveBeenLastCalledWith(`${BASE}/api/v1/daos/4/history?include=proposals&page=1&limit=20`, expect.anything());
+        await call("daos/4/history", "?include=votes&page=1");
+        expect(fetcher).toHaveBeenLastCalledWith(`${BASE}/api/v1/daos/4/history?page=1`, expect.anything());
+    });
+
+    it("forwards an account's activity with its filters and paging (a DAO's treasury), incoming only as true", async () => {
+        fetcher.mockResolvedValue(ok({items: []}));
+        const account = "bze1qpnpkg3fxqmnu32v2ddxz6r0we7cfzuju9qjws";
+        await call(`accounts/${account}/activity`, "?category=sent&denom=ubze&incoming=true&page=2&limit=20&order=asc");
+        expect(fetcher).toHaveBeenLastCalledWith(`${BASE}/api/v1/accounts/${account}/activity?category=sent&denom=ubze&incoming=true&page=2&limit=20`, expect.anything());
+        await call(`accounts/${account}/activity`, "?incoming=1&cursor=c2");
+        expect(fetcher).toHaveBeenLastCalledWith(`${BASE}/api/v1/accounts/${account}/activity?cursor=c2`, expect.anything());
+        fetcher.mockClear();
+        for (const path of [`accounts/${account}`, `accounts/${account}/balances`, "accounts/bze1x/activity", "accounts/cosmos1qpnpkg3fxqmnu32v2ddxz6r0we7cfzuju9qjws/activity"]) {
+            expect((await call(path)).status).toBe(404);
+        }
+        expect(fetcher).not.toHaveBeenCalled();
+    });
+
     it("answers 404 for a route that is not a DAO route, without calling Scan", async () => {
         for (const path of ["proposals", "daos/abc", "accounts/bze1x", "dao-proposals/1/evil", "dao-proposals"]) {
             expect((await call(path)).status).toBe(404);

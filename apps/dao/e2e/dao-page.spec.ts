@@ -96,7 +96,7 @@ test.describe("a static-list DAO", () => {
         await expect(page.getByTestId("admin-console-link")).toHaveCount(0);
     });
 
-    test("the history tab lists the changes in words, newest first, with numbered pages in the URL", async ({page}) => {
+    test("the history tab lists the changes and the proposals in words, newest first, with numbered pages in the URL", async ({page}) => {
         await page.goto("/dao/2");
         await page.getByTestId("dao-tab-history").click();
         await expect(page).toHaveURL(/\/dao\/2\?tab=history$/);
@@ -105,17 +105,21 @@ test.describe("a static-list DAO", () => {
         await expect(tab).not.toContainText("What happened to this DAO");
         await expect(tab).not.toContainText("From BZE Scan");
         const items = page.getByTestId("history-item");
-        await expect(items).toHaveCount(2);
+        await expect(items).toHaveCount(3);
         await expect(items.first().getByTestId("history-title")).toHaveText("Members changed");
         await expect(items.first()).toContainText("Added ");
         await expect(items.first().getByTestId("history-link").getByRole("link")).toHaveText("Explorer");
         await expect(items.first().getByTestId("history-link").getByRole("link")).toHaveAttribute("href", /\/txs\/CD34$/);
-        await expect(items.nth(1).getByTestId("history-title")).toHaveText("Rules changed");
-        await expect(items.nth(1)).toContainText("Changed: quorum, voting period");
-        await expect(items.nth(1).getByTestId("history-link").getByRole("link")).toHaveText("Explorer");
-        await expect(items.nth(1).getByTestId("history-link").getByRole("link")).toHaveAttribute("href", /\/blocks\/\d+$/);
-        await expect(items.first().getByTestId("history-meta")).toHaveText("EventDaoMembersUpdated");
-        await expect(items.nth(1).getByTestId("history-meta")).toHaveText("EventDaoConfigUpdated · min_quorum, voting_period");
+        await expect(items.nth(1).getByTestId("history-title")).toHaveText("Proposal #8 passed and its actions ran");
+        await expect(items.nth(1).getByTestId("history-proposal").getByRole("link")).toHaveAttribute("href", "/proposal/8");
+        await expect(items.nth(2).getByTestId("history-title")).toHaveText("Rules changed");
+        await expect(items.nth(2)).toContainText("Changed: quorum, voting period");
+        await expect(items.nth(2).getByTestId("history-link").getByRole("link")).toHaveText("Explorer");
+        await expect(items.nth(2).getByTestId("history-link").getByRole("link")).toHaveAttribute("href", /\/blocks\/\d+$/);
+        // the faint third line keeps only the raw extras, never the event's name
+        await expect(items.first().getByTestId("history-meta")).toHaveCount(0);
+        await expect(items.nth(2).getByTestId("history-meta")).toHaveText("min_quorum, voting_period");
+        await expect(tab).not.toContainText(/Event[A-Z]/);
         await expect(page.getByTestId("history-more")).toHaveCount(0);
 
         await page.getByTestId("pager-desktop").getByRole("button", {name: "Page 2"}).click();
@@ -123,21 +127,43 @@ test.describe("a static-list DAO", () => {
         await expect(items).toHaveCount(1);
         await expect(items.first().getByTestId("history-title")).toContainText("DAO created");
         await expect(items.first().getByTestId("history-details")).toHaveText("Member list · no admin");
-        await expect(items.first().getByTestId("history-meta")).toHaveText("EventDaoCreated");
+        await expect(items.first().getByTestId("history-meta")).toHaveCount(0);
         await expect(tab).not.toContainText("DAO #");
     });
 
-    test("with an older Scan (no total) the history pages by Prev / Next", async ({page, network}) => {
+    test("with an older Scan (no proposals, no total) the history shows the changes and pages by Prev / Next", async ({page, network}) => {
+        // a Scan before include=proposals refuses it: the app asks again without it, and keeps doing so
+        network.use("scan", {path: "/api/scan/daos/2/history", query: {include: "proposals", page: "1", limit: "20"}, status: 400, body: {error: "include is not valid"}});
         network.use("scan", {path: "/api/scan/daos/2/history", query: {page: "1", limit: "20"}, status: 200, body: {
             items: [{height: 300, tx_index: 0, msg_index: 0, seq: 0, type: "EventDaoMetadataUpdated", attrs: {id: "2"}, tx_hash: "CD34", time: "2026-11-10T09:00:00Z"}],
             next_cursor: "c1",
         }});
         await page.goto("/dao/2?tab=history");
         await expect(page.getByTestId("history-item")).toHaveCount(1);
+        await expect(page.getByTestId("history-item").first()).toContainText("Name and description changed");
         await expect(page.getByTestId("prev-next")).toContainText("Page 1");
         await page.getByTestId("pager-desktop").getByRole("button", {name: "Next page"}).click();
         await expect(page.getByTestId("history-item").first()).toContainText("DAO created");
         await expect(page.getByTestId("prev-next")).toContainText("Page 2");
+    });
+
+    test("the treasury tab lists the money in and out of the DAO's account, with the total and filters in the URL", async ({page}) => {
+        await page.goto("/dao/2");
+        await page.getByTestId("dao-tab-treasury").click();
+        await expect(page).toHaveURL(/\/dao\/2\?tab=treasury$/);
+        const items = page.getByTestId("treasury-item");
+        await expect(items).toHaveCount(2);
+        await expect(items.first().getByTestId("treasury-title")).toContainText("Received from");
+        await expect(items.first().getByTestId("treasury-amounts")).toHaveText("+5 BZE");
+        await expect(items.first().getByTestId("treasury-link").getByRole("link")).toHaveAttribute("href", /\/txs\/AA11$/);
+        await expect(items.nth(1).getByTestId("treasury-title")).toContainText("Sent to");
+        await expect(items.nth(1).getByTestId("treasury-amounts")).toHaveText("−2 BZE");
+        await expect(page.getByTestId("pagination")).toContainText("1–2 of 2 transactions");
+
+        await page.getByTestId("treasury-incoming").check();
+        await expect(page).toHaveURL(/\/dao\/2\?tab=treasury&incoming=1$/);
+        await expect(items).toHaveCount(1);
+        await expect(items.first().getByTestId("treasury-title")).toContainText("Received from");
     });
 });
 
