@@ -21,6 +21,8 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => ({
     useToast: () => ({ toast: { error: vi.fn(), success: vi.fn() } }),
     useMaxSpendable: () => ({ amount: new BigNumber(50_000_000), balance: new BigNumber(50_000_000), inputValue: "50", isLoading: false }),
     useCanAffordTx: () => ({ canAfford: true, message: "", isLoading: false }),
+    // the overview's unlock alerts read the hour epoch: none known here
+    useEpochs: () => ({ getHourEpochInfo: () => undefined }),
 }));
 
 const REWARD = {
