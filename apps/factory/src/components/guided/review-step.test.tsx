@@ -79,6 +79,12 @@ describe("ReviewStep", () => {
         expect(screen.queryByRole("heading", { name: "Permanent" })).not.toBeInTheDocument();
     });
 
+    it("titles the gets group \"You get\" by default, or the label given", () => {
+        renderReview({ getsLabel: "They get" });
+        expect(within(screen.getByRole("region", { name: "They get" })).getByText("HONEY")).toBeInTheDocument();
+        expect(screen.queryByRole("region", { name: "You get" })).not.toBeInTheDocument();
+    });
+
     it("the final button sends", async () => {
         const onSubmit = renderReview();
         await userEvent.click(screen.getByRole("button", { name: "Create token" }));
