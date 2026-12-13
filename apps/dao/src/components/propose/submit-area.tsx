@@ -9,7 +9,7 @@ import type {Dao, DaoCoin} from '@bze/bze-ui-kit';
 import {daoTabHref} from '@/lib/dao-tabs';
 import {LEDGER_NOTE} from '@/lib/ledger-note';
 import type {CostRow, Requirement} from '@/lib/propose/cost';
-import {noStakeText, type ProposerStatus} from '@/lib/propose/eligibility';
+import {proposeBlock, type ProposerStatus} from '@/lib/propose/eligibility';
 import type {SubmitState} from '@/hooks/useProposalSubmit';
 import {NeutralNote} from './neutral-note';
 
@@ -33,7 +33,7 @@ interface Props {
     slots: string | null;
     /** Where a wallet without stake goes to stake (a stakers' DAO), when known. */
     stakeHref: string | null;
-    /** The ticker of the first staking source, named in "No stake", when known. */
+    /** The ticker of the first staking source, named in the no-stake note, when known. */
     stakeTicker: string | null;
     onSubmit: () => void;
     onCheck: () => void;
@@ -45,9 +45,6 @@ const HashLink = ({hash}: {hash: string}) => (
         {hash}
     </chakra.a>
 );
-
-const NOT_A_VOTER_TITLE = {'not-member': 'Not a member', 'no-stake': 'No stake'} as const;
-const BLOCKED_TITLE = {'no-voters': 'No voters', full: 'Full'} as const;
 
 const Row = ({label, first, testId, children}: {label: string; first: boolean; testId?: string; children: ReactNode}) => (
     <chakra.div display="grid" gridTemplateColumns={{base: '1fr auto', md: '110px 1fr'}} gap="16px" py={{base: '6px', md: '7px'}} borderTopWidth={first ? '0' : '1px'} borderColor="hg.divider" data-testid={testId}>
@@ -64,23 +61,25 @@ export const SubmitArea = ({dao, wallet, status, ready, short, problem, state, r
     const working = state.phase === 'working';
     const locked = state.phase === 'unconfirmed' || state.phase === 'done';
 
+    // the same title and message as the New proposal button and the composer's top (`proposeBlock`)
+    const block = proposeBlock(status, stakeTicker);
     let gate: ReactNode = null;
     if (!wallet) {
         gate = <NeutralNote testId="gate-wallet">Connect your wallet to submit this proposal.</NeutralNote>;
-    } else if (status?.kind === 'blocked') {
-        gate = <div data-testid="gate-blocked" data-cause={status.cause}><Notice status="warning" title={BLOCKED_TITLE[status.cause]}>{status.message}</Notice></div>;
-    } else if (status?.kind === 'not-a-voter') {
+    } else if (status?.kind === 'blocked' && block) {
+        gate = <div data-testid="gate-blocked" data-cause={status.cause}><Notice status="warning" title={block.title}>{block.message}</Notice></div>;
+    } else if (status?.kind === 'not-a-voter' && block) {
         gate = (
             <NeutralNote
                 testId="gate-not-a-voter"
-                title={NOT_A_VOTER_TITLE[status.cause]}
+                title={block.title}
                 aside={status.cause === 'no-stake' && stakeHref ? (
                     <chakra.a href={stakeHref} target="_blank" rel="noopener noreferrer" display="inline-flex" alignItems="center" gap="6px" fontSize="14px" fontWeight="500" color="hg.link" whiteSpace="nowrap" data-testid="stake-on-dex">
                         Stake on DEX<LuExternalLink size={14} aria-hidden />
                     </chakra.a>
                 ) : undefined}
             >
-                {status.cause === 'no-stake' ? noStakeText(stakeTicker) : status.message}
+                {block.message}
             </NeutralNote>
         );
     }

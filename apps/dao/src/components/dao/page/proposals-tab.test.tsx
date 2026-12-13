@@ -1,6 +1,7 @@
 import {beforeEach, describe, expect, it, vi} from "vitest";
 import {fireEvent, render, screen, waitFor, within} from "@testing-library/react";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
+import BigNumber from "bignumber.js";
 
 const nav = vi.hoisted(() => ({search: "tab=proposals", push: vi.fn(), replace: vi.fn()}));
 
@@ -9,12 +10,25 @@ vi.mock("next/navigation", () => ({
     useRouter: () => ({push: nav.push, replace: nav.replace}),
 }));
 
+vi.mock("@bze/bze-ui-kit", async (importActual) => ({
+    ...(await importActual<typeof import("@bze/bze-ui-kit")>()),
+    useAssets: () => ({
+        getAsset: (denom: string) => (denom === "ubze" ? {denom, decimals: 6} : undefined),
+        denomTicker: (denom: string) => (denom === "ubze" ? "BZE" : denom),
+    }),
+    useAssetsValue: () => ({denomUsdValue: () => new BigNumber(0)}),
+}));
+
 import {ScanUnavailableError} from "@/lib/dao-scan";
 import {PROPOSAL} from "@/test/proposal-fixtures";
 import type {DaoProposalScan, ProposalListRequest} from "@/lib/dao-proposal-scan";
 import type {ProposalChain, ProposalDeps} from "@/lib/proposal-loader";
 import type {ScanProposalPage, ScanProposalSummary} from "@/lib/proposal-types";
-import {ProposalsTab} from "./proposals-tab";
+import {PARAMS, THIRD, WALLET} from "@/test/composer-fixtures";
+import {pageDao, pageView} from "@/test/dao-page-fixtures";
+import type {DaoViewDeps} from "@/lib/dao-view-loader";
+import type {StakeSource} from "@/lib/dao-voters";
+import {ProposalsTab, type ProposerEligibility} from "./proposals-tab";
 
 const item = (id: number, status: string, over: Partial<ScanProposalSummary> = {}): ScanProposalSummary => ({
     id, dao_id: 4, title: `Proposal ${id}`, status, proposer: "bze1proposer", proposer_label: null, expedited: false,
@@ -34,11 +48,11 @@ function deps(listForDao: DaoProposalScan["listForDao"], chain: Partial<Proposal
 const numbered = (items: ScanProposalSummary[], total: number, counts: Record<string, number> | null = COUNTS) =>
     async (): Promise<ScanProposalPage> => ({items, next_cursor: null, total, status_counts: counts});
 
-function renderTab(d: ProposalDeps, {search = "tab=proposals", newProposal = false} = {}) {
+function renderTab(d: ProposalDeps, {search = "tab=proposals", newProposal = false, eligibility}: {search?: string; newProposal?: boolean; eligibility?: ProposerEligibility} = {}) {
     nav.search = search;
     return render(
         <ChakraProvider value={defaultSystem}>
-            <ProposalsTab deps={d} daoId="4" nameOf={(a) => (a === "bze1proposer" ? "Alice" : undefined)} newProposal={newProposal} />
+            <ProposalsTab deps={d} daoId="4" nameOf={(a) => (a === "bze1proposer" ? "Alice" : undefined)} newProposal={newProposal} eligibility={eligibility} />
         </ChakraProvider>,
     );
 }
@@ -228,5 +242,106 @@ describe("the Proposals tab", () => {
         renderTab(deps(numbered([item(9, "voting")], 1)));
         await within(table()).findAllByTestId("proposal-row");
         expect(screen.queryByTestId("new-proposal")).toBeNull();
+    });
+});
+
+describe("New proposal checks who may propose", () => {
+    const viewDeps = (power: () => Promise<unknown>) => ({chain: {getVotingPower: vi.fn(power)}}) as unknown as DaoViewDeps;
+    const source = (staked: string): StakeSource => ({kind: "sr", id: "17", stakingDenom: "ubze", lockDays: 7, staked, own: "0"});
+    const stakeDao = pageDao({type: "DAO_TYPE_STAKE", members: [], electorate: {sr_ids: ["000000000017"], dr_denom: ""}});
+    const stakeView = pageView(stakeDao, {sources: {ok: true, value: [source("700")]}});
+    const power = (current: string) => async () => ({current, proposals: []});
+    const full = Array.from({length: Number(PARAMS.max_open_proposals)}, (_, i) => ({id: String(i + 1)}));
+
+    const renderChecked = async (eligibility: ProposerEligibility) => {
+        renderTab(deps(numbered([item(9, "voting")], 1)), {newProposal: true, eligibility});
+        await within(table()).findAllByTestId("proposal-row");
+    };
+
+    const expectBlocked = async (cause: string, title: string, message: string | RegExp) => {
+        const reason = await screen.findByTestId("new-proposal-blocked");
+        expect(reason).toHaveAttribute("data-cause", cause);
+        expect(reason).toHaveTextContent(title);
+        expect(reason).toHaveTextContent(message);
+        const button = screen.getByTestId("new-proposal");
+        expect(button).toBeDisabled();
+        expect(button).toHaveAttribute("aria-describedby", reason.id);
+        expect(button).toHaveAccessibleDescription(reason.textContent ?? "");
+        expect(button).not.toHaveAttribute("href");
+        expect(screen.queryByRole("link", {name: "New proposal"})).toBeNull();
+    };
+
+    const expectActive = () => {
+        expect(screen.getByTestId("new-proposal")).toHaveAttribute("href", "/dao/4/propose");
+        expect(screen.queryByTestId("new-proposal-blocked")).toBeNull();
+    };
+
+    it("not a member of a member list: disabled, with Only members can propose under it", async () => {
+        await renderChecked({deps: viewDeps(power("0")), view: pageView(pageDao()), wallet: THIRD});
+        await expectBlocked("not-member", "Only members can propose", "Ask a member to propose adding you.");
+    });
+
+    it("no stake in a closed Stakers DAO: disabled once the wallet's power is read", async () => {
+        const d = viewDeps(power("0"));
+        await renderChecked({deps: d, view: stakeView, wallet: THIRD});
+        await expectBlocked("no-stake", "Only stakers can propose", "Proposals here are for stakers. Stake BZE in one of its rewards on the DEX");
+        expect(d.chain.getVotingPower).toHaveBeenCalledWith("4", THIRD);
+    });
+
+    it("a DAO without voters: disabled for everyone", async () => {
+        await renderChecked({deps: viewDeps(power("0")), view: pageView(pageDao({members: []})), wallet: WALLET});
+        await expectBlocked("no-voters", "Nobody can vote here yet", /nobody who can vote yet \(1119\)/);
+    });
+
+    it("every proposal slot in use: disabled for everyone, members too", async () => {
+        await renderChecked({deps: viewDeps(power("0")), view: pageView(pageDao(), {openProposals: {ok: true, value: full as never}}), wallet: WALLET});
+        await expectBlocked("full", "Every proposal slot is in use", /proposal slots are in use\. Wait for one to be settled \(1120\)/);
+    });
+
+    it("stays active for a member (allowed)", async () => {
+        await renderChecked({deps: viewDeps(power("0")), view: pageView(pageDao()), wallet: WALLET});
+        expectActive();
+    });
+
+    /**
+     * Renders the button for `power` next to a control whose power read says "no stake" for the same view. Both reads
+     * answer in the same turn, so once the control shows its reason the other has taken its answer in too: an active
+     * button then is the status, not a read still loading.
+     */
+    const renderSettled = async (read: () => Promise<unknown>) => {
+        const d = viewDeps(read);
+        const tested = renderTab(deps(numbered([item(9, "voting")], 1)), {newProposal: true, eligibility: {deps: d, view: stakeView, wallet: THIRD}});
+        const control = render(
+            <ChakraProvider value={defaultSystem}>
+                <ProposalsTab deps={deps(numbered([item(9, "voting")], 1))} daoId="5" nameOf={() => undefined} newProposal eligibility={{deps: viewDeps(power("0")), view: stakeView, wallet: THIRD}} />
+            </ChakraProvider>,
+        );
+        expect(await within(control.container).findByTestId("new-proposal-blocked")).toBeInTheDocument();
+        expect(d.chain.getVotingPower).toHaveBeenCalledWith("4", THIRD);
+        return tested.container;
+    };
+
+    it("some stake in a Stakers DAO (maybe) keeps it active: the chain decides", async () => {
+        const tested = await renderSettled(power("500"));
+        expect(within(tested).getByTestId("new-proposal")).toHaveAttribute("href", "/dao/4/propose");
+        expect(within(tested).queryByTestId("new-proposal-blocked")).toBeNull();
+    });
+
+    it("stays active while the power is loading and when it cannot be read", async () => {
+        const {unmount} = renderTab(deps(numbered([item(9, "voting")], 1)), {newProposal: true, eligibility: {deps: viewDeps(() => new Promise(() => {})), view: stakeView, wallet: THIRD}});
+        await within(table()).findAllByTestId("proposal-row");
+        expectActive();
+        unmount();
+
+        const tested = await renderSettled(async () => { throw new Error("HTTP 500"); });
+        expect(within(tested).getByTestId("new-proposal")).toHaveAttribute("href", "/dao/4/propose");
+        expect(within(tested).queryByTestId("new-proposal-blocked")).toBeNull();
+    });
+
+    it("without a wallet there is no check: the plain link when offered, and no reason", async () => {
+        const d = viewDeps(power("0"));
+        await renderChecked({deps: d, view: pageView(pageDao()), wallet: null});
+        expectActive();
+        expect(d.chain.getVotingPower).not.toHaveBeenCalled();
     });
 });

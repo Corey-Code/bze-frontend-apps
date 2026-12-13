@@ -26,7 +26,7 @@ import {dexSourceHref} from '@/lib/dao-voters';
 import {describeAll} from '@/lib/propose/describe';
 import {browserStorage} from '@/lib/browser-storage';
 import {forgetLegacyDraft} from '@/lib/propose/pending';
-import {proposerStatus} from '@/lib/propose/eligibility';
+import {proposeBlock, proposerStatus} from '@/lib/propose/eligibility';
 import {loadRelations, splitStaleNominations, type RelationDeps, type Relations} from '@/lib/propose/relations';
 import {
     acceptPrefilledToast, acceptShortcutDraft, composerLinkOf, prefilledToast, shortcutDraft, shortcutInDraft, withoutComposerLink, type ComposerLink, type Prefill, type Shortcut,
@@ -34,6 +34,7 @@ import {
 import {useCoinFormat} from '@/components/dao/page/use-coin-format';
 import {Unsupported} from '@/components/dao/unsupported';
 import {ActionsList} from './actions-list';
+import {ProposeBlockNotice} from './propose-block-notice';
 import {DaoSearchProvider} from './nominee-field';
 import {useActionContext} from './use-action-context';
 import {Basics} from './basics';
@@ -178,10 +179,14 @@ const Composer = ({deps, view, relations, wallet, sign, link, onLinkUsed}: Compo
     };
     const firstSource = sources.ok ? sources.value[0] : undefined;
     const stakeHref = firstSource ? dexSourceHref(getDexApp().href, firstSource) : null;
+    const stakeTicker = firstSource ? coins.ticker(firstSource.stakingDenom) : null;
+    // a wallet that certainly cannot propose (e.g. opened by link) is told so at the top, not only under the form
+    const block = proposeBlock(status, stakeTicker);
 
     return (
         <Flex wrap="wrap" gap="24px" align="flex-start" data-testid="composer">
             <Flex flex="999 1 560px" minW="0" direction="column" gap="20px">
+                {block && <ProposeBlockNotice block={block} />}
                 <ShortcutsBar dao={dao} wallet={wallet} status={status} applied={applied} full={full} onApply={applyShortcut} />
                 <chakra.section
                     aria-label="The proposal"
@@ -234,7 +239,7 @@ const Composer = ({deps, view, relations, wallet, sign, link, onLinkUsed}: Compo
                     formatCoin={coins.exact}
                     slots={openProposals.ok ? slotsLine(openProposals.value.length, Number(params.max_open_proposals)) : null}
                     stakeHref={stakeHref}
-                    stakeTicker={firstSource ? coins.ticker(firstSource.stakingDenom) : null}
+                    stakeTicker={stakeTicker}
                     onSubmit={send}
                     onCheck={check}
                     onAllowResubmit={allowResubmit}
