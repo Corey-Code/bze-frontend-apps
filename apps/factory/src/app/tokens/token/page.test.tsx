@@ -410,13 +410,24 @@ describe("token page", () => {
         expect(screen.queryByText("Amount is required.")).not.toBeInTheDocument();
     });
 
-    it("an unknown denom gets the not-found state and queries nothing", () => {
+    it("an unknown denom gets the shared not found card and queries nothing", () => {
         m.query = { denom: `factory/${OWNER}/missing` };
         renderPage();
-        expect(screen.getByText("We couldn't find this token.")).toBeInTheDocument();
-        expect(screen.getByRole("link", { name: /All tokens/ })).toHaveAttribute("href", "/tokens");
+        expect(screen.getByTestId("not-found-card")).toBeInTheDocument();
+        expect(screen.getByText("Token not found")).toBeInTheDocument();
+        expect(screen.getByText("We couldn't find one for this link. It may be on mainnet or testnet only.")).toBeInTheDocument();
+        expect(screen.getByRole("link", { name: /Browse all tokens/ })).toHaveAttribute("href", "/tokens");
+        expect(screen.queryByTestId("token-page-state")).not.toBeInTheDocument();
         expect(m.admin).not.toHaveBeenCalled();
         expect(m.supplyDenoms).toEqual([]);
+    });
+
+    it("an unknown denom shows no not found card while the assets load", () => {
+        m.query = { denom: `factory/${OWNER}/missing` };
+        m.assetsLoading = true;
+        renderPage();
+        expect(screen.queryByTestId("not-found-card")).not.toBeInTheDocument();
+        expect(screen.queryByText("Token not found")).not.toBeInTheDocument();
     });
 
     it("a token not made with Factory points to its DEX page", () => {
@@ -424,6 +435,8 @@ describe("token page", () => {
         renderPage();
         expect(screen.getByText("Only tokens made with Factory have a page here.")).toBeInTheDocument();
         expect(screen.getByRole("link", { name: /DEX/ })).toHaveAttribute("href", "https://dex.example/assets/details?denom=ubze");
+        expect(screen.getByTestId("token-page-state")).toBeInTheDocument();
+        expect(screen.queryByTestId("not-found-card")).not.toBeInTheDocument();
         expect(m.admin).not.toHaveBeenCalled();
     });
 
