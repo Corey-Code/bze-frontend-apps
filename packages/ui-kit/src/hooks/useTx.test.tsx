@@ -560,7 +560,7 @@ describe('useTx simulateFee', () => {
             const fee = await sentFee()
 
             expect(estimate.isNative).toBe(false)
-            expect(estimate.gas.toNumber()).toBe(168_000)                 // ceil((110000 + 30000) × 1.2)
+            expect(estimate.gas.toNumber()).toBe(211_200)                 // ceil((146000 + 30000) × 1.2)
             expect(fee.gas).toBe(estimate.gas.toFixed(0))
             expect(fee.amount).toEqual([{ denom: 'uusdc', amount: estimate.amount.toFixed(0) }])
         })

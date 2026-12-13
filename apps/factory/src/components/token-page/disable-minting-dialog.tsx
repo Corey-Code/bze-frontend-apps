@@ -80,7 +80,7 @@ function DisableMintingContent({ asset, supplyDisplay, open, onClose, onDisabled
     })
 
     // The real fee, simulated once the review is showing; the table estimate until then.
-    const gasFee = useReviewGasFee({ estimate: tableFee, messages: buildMsgs(), simulateFee })
+    const gasFee = useReviewGasFee({ estimate: tableFee, messages: buildMsgs(), simulateFee, enabled: armed })
 
     const confirmed = panelProps?.status === 'confirmed'
     const finish = panelProps?.onContinue
