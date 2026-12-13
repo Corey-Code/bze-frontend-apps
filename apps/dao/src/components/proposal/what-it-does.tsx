@@ -11,7 +11,7 @@ import {daoTabHref} from '@/lib/dao-tabs';
 import {shortAddress} from '@/lib/format';
 import type {StaleAccept} from '@/lib/proposal-accept';
 import {subDaoSummary, type MsgAction} from '@/lib/proposal-describe';
-import {acceptLine, TOKEN_RENOUNCE_NOTE, tokenTitle} from '@/lib/propose/composer-text';
+import {acceptLine, TOKEN_RENOUNCE_NOTE, tokenTitle, type TokenAction} from '@/lib/propose/composer-text';
 import {Caption, Card, Pill} from './ui';
 
 /** What is known of a DAO a message names by its number. */
@@ -49,6 +49,14 @@ const daoLabel = (daoId: string, {daoOf, nameOf}: Ctx): string => {
     return `DAO ${daoId}`;
 };
 
+/** The token actions' icons, also on the composer's cards of a custom message the describers read as one. */
+export const TOKEN_ICONS: Record<TokenAction['type'], ReactNode> = {
+    token_change_admin: <LuKeyRound size={18} />,
+    token_mint: <LuCoins size={18} />,
+    token_burn: <LuFlame size={18} />,
+    token_set_metadata: <LuTag size={18} />,
+};
+
 const ICONS: Record<MsgAction['type'], ReactNode> = {
     send: <LuWallet size={18} />,
     update_config: <LuSlidersHorizontal size={18} />,
@@ -60,10 +68,7 @@ const ICONS: Record<MsgAction['type'], ReactNode> = {
     accept_admin: <LuUserCheck size={18} />,
     admin_execute: <LuNetwork size={18} />,
     create_sub_dao: <LuGitBranchPlus size={18} />,
-    token_change_admin: <LuKeyRound size={18} />,
-    token_mint: <LuCoins size={18} />,
-    token_burn: <LuFlame size={18} />,
-    token_set_metadata: <LuTag size={18} />,
+    ...TOKEN_ICONS,
     other: <LuCode size={18} />,
 };
 
@@ -237,8 +242,8 @@ function Body({action, ctx, after = null, outcome, created}: {
             return (
                 <Flex direction="column" gap="2px" minW="0">
                     <span>{"It replaces the token's whole metadata with:"}</span>
-                    <span>Name: <strong>{action.name}</strong></span>
-                    <span>Symbol: <strong>{action.symbol}</strong></span>
+                    {action.name && <span>Name: <strong>{action.name}</strong></span>}
+                    {action.symbol && <span>Symbol: <strong>{action.symbol}</strong></span>}
                     {action.uri && <chakra.span overflowWrap="anywhere">URI: {action.uri}</chakra.span>}
                     {action.description && <PlainText text={action.description} color="hg.text.secondary" />}
                 </Flex>

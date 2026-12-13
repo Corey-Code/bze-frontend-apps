@@ -20,10 +20,12 @@ import {RULES_ID} from '@/lib/actions/rules';
 import {innerKey, SUB_ADMIN_ID, SUB_EXECUTE_ID, type SubAdminMode} from '@/lib/actions/sub-dao';
 import type {ActionContext, ActionDraft, ActionEntry, ActionFields} from '@/lib/actions/types';
 import type {MsgAction} from '@/lib/proposal-describe';
-import {cardDetail, pickerSubtitle, type CardTextContext, type Segment} from '@/lib/propose/composer-text';
+import {cardDetail, isTokenAction, pickerSubtitle, tokenTitle, type CardTextContext, type Segment} from '@/lib/propose/composer-text';
+import {shortAddress} from '@/lib/format';
 import {tryDescribe} from '@/lib/propose/describe';
 import {staleNominationText, type StaleNomination} from '@/lib/propose/relations';
 import {Described} from '@/components/proposal/actions-panel';
+import {TOKEN_ICONS} from '@/components/proposal/what-it-does';
 import {ACTION_FORMS} from './action-forms';
 import type {ActionsListProps} from './actions-list';
 import {groupOf, OTHER_DAOS_GROUP, PICKER_GROUPS, pickerTestId, STALE_NOTE, SUB_IDS, SUBDAOS_GROUP} from './picker-groups';
@@ -75,13 +77,13 @@ function cardTitle(draft: ActionDraft, entry: ActionEntry, ctx: ActionContext, n
     return nested ? `As ${ctx.dao.name}: ${lowerFirst(title).replace('the treasury', 'its treasury')}` : title;
 }
 
-const IconTile = ({id, size = 36, soft = false}: {id: string; size?: number; soft?: boolean}) => (
+const IconTile = ({id, size = 36, soft = false, icon}: {id: string; size?: number; soft?: boolean; icon?: ReactNode}) => (
     <chakra.span
         flex="none" boxSize={`${size}px`} borderRadius="10px" display="inline-flex" alignItems="center" justifyContent="center"
         bgImage={soft ? undefined : 'app'} bg={soft ? 'app.subtle' : undefined} color={soft ? 'hg.link' : 'white'}
         css={{'& svg': {width: '18px', height: '18px'}}} aria-hidden
     >
-        {ICONS[id] ?? <LuCode />}
+        {icon ?? ICONS[id] ?? <LuCode />}
     </chakra.span>
 );
 
@@ -129,6 +131,9 @@ const ActionCard = ({index, draft, composed, ctx, nested, formatCoin, text, lock
     if (!entry) return null;
     const read = composed?.msg ? tryDescribe(composed.msg, ctx.dao, formatCoin, ctx.subDaos, ctx.ticker) : null;
     const action: MsgAction | null = read?.ok ? read.action : null;
+    // a custom message the describers read as a token action: the proposal page's title and icon
+    const token = draft.type === CUSTOM_ID && action && isTokenAction(action) ? action : null;
+    const tokenText = token && tokenTitle(token, formatCoin, (a) => text.nameOf(a) ?? shortAddress(a));
     const error = composed?.error;
     const number = index + 1;
 
@@ -139,10 +144,10 @@ const ActionCard = ({index, draft, composed, ctx, nested, formatCoin, text, lock
                 borderColor={error ? 'hg.danger/40' : 'app.muted'} data-invalid={error ? '' : undefined}
             >
                 <chakra.span fontSize="12px" fontWeight="700" color="hg.text.faint" w="14px" pt="10px" flex="none">{number}</chakra.span>
-                <IconTile id={draft.type} />
+                <IconTile id={draft.type} icon={token ? TOKEN_ICONS[token.type] : undefined} />
                 <Flex direction="column" gap="4px" fontSize="14px" lineHeight="1.55" minW="0">
-                    <chakra.strong fontSize="15px" data-testid="action-card-title">{cardTitle(draft, entry, ctx, nested)}</chakra.strong>
-                    {action && <DetailLine segments={cardDetail(action, text)} testId="action-preview" />}
+                    <chakra.strong fontSize="15px" data-testid="action-card-title">{tokenText ? (nested ? `As ${ctx.dao.name}: ${lowerFirst(tokenText)}` : tokenText) : cardTitle(draft, entry, ctx, nested)}</chakra.strong>
+                    {action && !token && <DetailLine segments={cardDetail(action, text)} testId="action-preview" />}
                     {action?.type === 'create_sub_dao' && (
                         <chakra.span color="hg.text.faint" fontSize="13px" data-testid="sub-dao-run-by">
                             {`Run by ${ctx.dao.name}${ctx.runsNow ? ', not by you' : ''}${/[1-9]/.test(ctx.params.dao_creation_fee.amount) ? ` · ${creationFeeText(ctx)} fee from the treasury` : ''}`}
@@ -159,7 +164,7 @@ const ActionCard = ({index, draft, composed, ctx, nested, formatCoin, text, lock
                             <chakra.pre m="0" mt="6px" p="10px" bg="hg.card" borderRadius="10px" overflowX="auto" fontSize="12px" data-testid="action-json">{action.json}</chakra.pre>
                         </chakra.details>
                     )}
-                    {draft.type === CUSTOM_ID && action?.type.startsWith('token_') && (
+                    {token && (
                         <chakra.details fontSize="12px" color="hg.text.faint">
                             <chakra.summary cursor="pointer">The message as JSON</chakra.summary>
                             <chakra.pre m="0" mt="6px" p="10px" bg="hg.card" borderRadius="10px" overflowX="auto" fontSize="12px" data-testid="action-json">{String(draft.fields.json ?? '')}</chakra.pre>

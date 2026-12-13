@@ -89,7 +89,7 @@ describe("the token messages, read back in words (not as raw JSON)", () => {
 
     it("cardDetail names the account, the amount and the token", () => {
         expect(plain(cardDetail(admin, ctx))).toBe(`Make *${shortAddress(OTHER)}* the admin of *HONEY*`);
-        expect(plain(cardDetail(renounce, ctx))).toBe("Give up the admin of *HONEY* for good");
+        expect(plain(cardDetail(renounce, ctx))).toBe("Give up the admin of *HONEY*");
         expect(plain(cardDetail(mint, ctx))).toBe(`Mint *5000 ${HONEY}* to *Founders*`);
         expect(plain(cardDetail(burn, ctx))).toBe(`Burn *20 ${HONEY}*`);
         expect(plain(cardDetail(metadata, ctx))).toBe("Change *HONEY*'s name / logo / description");
@@ -99,7 +99,7 @@ describe("the token messages, read back in words (not as raw JSON)", () => {
         const who = (a: string) => (a === DAO_ADDRESS ? "Founders" : "Bob");
         const fmt = (c: {denom: string; amount: string}) => `${c.amount} HONEY`;
         expect(tokenTitle(admin, fmt, who)).toBe("Make Bob the admin of HONEY");
-        expect(tokenTitle(renounce, fmt, who)).toBe("Give up the admin of HONEY for good");
+        expect(tokenTitle(renounce, fmt, who)).toBe("Give up the admin of HONEY");
         expect(tokenTitle(mint, fmt, who)).toBe("Mint 5000 HONEY to Founders");
         expect(tokenTitle(burn, fmt, who)).toBe("Burn 20 HONEY");
         expect(tokenTitle(metadata, fmt, who)).toBe("Change HONEY's name / logo / description");

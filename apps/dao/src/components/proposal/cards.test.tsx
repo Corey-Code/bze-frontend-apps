@@ -271,10 +271,20 @@ describe("WhatItDoes: token messages", () => {
         expect(JSON.parse(screen.getByTestId("raw-messages-json").textContent ?? "null")).toHaveLength(4);
     });
 
-    it("giving the admin up says it cannot be undone", () => {
+    it("giving the admin up says only chain governance can name a new one", () => {
         const actions: MsgAction[] = [{type: "token_change_admin", denom: HONEY, token: "HONEY", newAdmin: ""}];
         wrap(<WhatItDoes actions={actions} raw={[]} memberCount={null} voting status="VOTING" formatCoin={formatCoin} nameOf={() => undefined} daoOf={() => undefined} />);
-        expect(screen.getByTestId("action-title")).toHaveTextContent("Give up the admin of HONEY for good");
-        expect(screen.getByTestId("action")).toHaveTextContent("This cannot be undone.");
+        expect(screen.getByTestId("action-title")).toHaveTextContent("Give up the admin of HONEY");
+        expect(screen.getByTestId("action")).toHaveTextContent("The DAO can no longer mint it or change it, and only chain governance can assign a new admin.");
+        expect(screen.getByTestId("action")).not.toHaveTextContent(/for good|cannot be undone/);
+    });
+
+    it("a metadata change with an empty name and symbol shows no blank label", () => {
+        const actions: MsgAction[] = [{type: "token_set_metadata", denom: HONEY, token: "HONEY", name: "", symbol: "", description: "Words only", uri: ""}];
+        wrap(<WhatItDoes actions={actions} raw={[]} memberCount={null} voting status="VOTING" formatCoin={formatCoin} nameOf={() => undefined} daoOf={() => undefined} />);
+        const card = screen.getByTestId("action");
+        expect(card).toHaveTextContent("Words only");
+        expect(card).not.toHaveTextContent("Name:");
+        expect(card).not.toHaveTextContent("Symbol:");
     });
 });

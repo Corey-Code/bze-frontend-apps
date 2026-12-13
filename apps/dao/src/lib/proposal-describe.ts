@@ -283,6 +283,7 @@ export function describeMessage(msg: DaoProposalMessage, ctx: DescribeContext, d
             return describeCreate(body, ctx) ?? raw();
         case '/bze.tokenfactory.MsgChangeAdmin': {
             const denom = str(field(body, 'denom'));
+            if (!denom) return raw();
             return {type: 'token_change_admin', denom, token: tickerOf(denom), newAdmin: str(field(body, 'new_admin'))};
         }
         case '/bze.tokenfactory.MsgMint': {
@@ -298,6 +299,7 @@ export function describeMessage(msg: DaoProposalMessage, ctx: DescribeContext, d
             if (!isObject(m)) return raw();
             const metadata = snakeKeys(m);
             const denom = str(metadata.base);
+            if (!denom) return raw();
             return {
                 type: 'token_set_metadata', denom, token: tickerOf(denom), name: str(metadata.name), symbol: str(metadata.symbol),
                 description: str(metadata.description), uri: str(metadata.uri),

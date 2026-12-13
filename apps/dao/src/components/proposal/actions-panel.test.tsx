@@ -101,12 +101,22 @@ describe("ActionsPanel: token messages", () => {
             `Mint 500 ${HONEY} to Honey DAO`,
             `Burn 20 ${HONEY}`,
             "Change HONEY's name / logo / description",
-            "Give up the admin of HONEY for good",
+            "Give up the admin of HONEY",
         ]);
         expect(screen.queryByTestId("action-raw")).toBeNull();
         expect(cards[3]).toHaveTextContent("Name: Honey · Symbol: HONEY");
         expect(cards[3]).toHaveTextContent("URI: https://example.org/h.png");
-        expect(cards[4]).toHaveTextContent("Nobody will be able to mint more of it or change it again.");
+        expect(cards[4]).toHaveTextContent("only chain governance can assign a new admin");
+        expect(cards[4]).not.toHaveTextContent(/for good|cannot be undone/);
         expect(JSON.parse(screen.getByTestId("raw-messages-json").textContent ?? "null")).toHaveLength(5);
+    });
+
+    it("a metadata change with no name or symbol prints no empty label", () => {
+        const msgs: DaoProposalMessage[] = [{"@type": "/bze.tokenfactory.MsgSetDenomMetadata", creator: DAO, metadata: {base: HONEY, description: "Only words"}}];
+        renderPanel(describeMessages(msgs, {daoAddress: DAO, before: null, formatCoin}), {expanded: true});
+        const card = screen.getByTestId("action");
+        expect(card).toHaveTextContent("Only words");
+        expect(card).not.toHaveTextContent("Name:");
+        expect(card).not.toHaveTextContent("Symbol:");
     });
 });

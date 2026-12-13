@@ -84,7 +84,7 @@ describe("actionPhrase: the token messages", () => {
     const HONEY = "factory/bze1dao/honey";
     it("names the account, the amount and the token", () => {
         expect(actionPhrase({type: "token_change_admin", denom: HONEY, token: "HONEY", newAdmin: ADDRESS}, ctx)).toBe("make bze1gr0…a77k the admin of HONEY");
-        expect(actionPhrase({type: "token_change_admin", denom: HONEY, token: "HONEY", newAdmin: ""}, ctx)).toBe("give up the admin of HONEY for good");
+        expect(actionPhrase({type: "token_change_admin", denom: HONEY, token: "HONEY", newAdmin: ""}, ctx)).toBe("give up the admin of HONEY");
         expect(actionPhrase({type: "token_mint", coin: {denom: HONEY, amount: "5000000"}, to: "bze1dao"}, ctx)).toBe("mint 5 BZE to Builders Grant Fund");
         expect(actionPhrase({type: "token_burn", coin: {denom: HONEY, amount: "2000000"}, from: "bze1dao"}, ctx)).toBe("burn 2 BZE");
         expect(actionPhrase({type: "token_set_metadata", denom: HONEY, token: "HONEY", name: "Honey", symbol: "HONEY", description: "", uri: ""}, ctx))

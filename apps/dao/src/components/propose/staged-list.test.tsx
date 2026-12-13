@@ -8,6 +8,7 @@ import {composeAction} from "@/lib/actions/compose-action";
 import {findAction} from "@/lib/actions/registry";
 import {shortAddress} from "@/lib/format";
 import type {StaleNomination} from "@/lib/propose/relations";
+import {TOKEN_ICONS} from "@/components/proposal/what-it-does";
 import {ActionsList, type ListWording} from "./actions-list";
 
 vi.mock("@bze/bze-ui-kit", async (importOriginal) => ({
@@ -436,7 +437,27 @@ describe("a token message typed as a custom message", () => {
         const json = JSON.stringify({"@type": "/bze.tokenfactory.MsgMint", creator: DAO.address, coins: `5000${honey}`});
         render(<Harness ctx={ctxWith()} start={[{key: "a1", type: "custom", fields: {json}}]} />);
         const row = screen.getByTestId("action-row");
-        expect(within(row).getByTestId("action-preview")).toHaveTextContent(`Mint 5000 ${honey} to ${DAO.name}`);
+        expect(within(row).getByTestId("action-card-title")).toHaveTextContent(`Mint 5000 ${honey} to ${DAO.name}`);
+        expect(within(row).getByTestId("action-card-title")).not.toHaveTextContent("Custom message");
         expect(within(row).getByTestId("action-json")).toHaveTextContent(json);
+    });
+
+    it("its card has the proposal page's icon, not the custom message's", () => {
+        const honey = `factory/${DAO.address}/honey`;
+        const mint = JSON.stringify({"@type": "/bze.tokenfactory.MsgMint", creator: DAO.address, coins: `5${honey}`});
+        const send = JSON.stringify({"@type": "/cosmos.bank.v1beta1.MsgSend", from_address: DAO.address, to_address: OTHER, amount: [{denom: "ubze", amount: "1"}]});
+        const {container: token} = render(<Harness ctx={ctxWith()} start={[{key: "a1", type: "custom", fields: {json: mint}}]} />);
+        const tokenIcon = within(token).getByTestId("action-row").querySelector("svg")?.innerHTML;
+        const {container: other} = render(<Harness ctx={ctxWith()} start={[{key: "a1", type: "custom", fields: {json: send}}]} />);
+        const customIcon = within(other).getByTestId("action-row").querySelector("svg")?.innerHTML;
+        const {container: page} = render(<ChakraProvider value={defaultSystem}>{TOKEN_ICONS.token_mint}</ChakraProvider>);
+        expect(tokenIcon).toBe(page.querySelector("svg")?.innerHTML);
+        expect(tokenIcon).not.toBe(customIcon);
+    });
+
+    it("a custom message that is not a token message keeps the custom card title", () => {
+        const json = JSON.stringify({"@type": "/cosmos.bank.v1beta1.MsgSend", from_address: DAO.address, to_address: OTHER, amount: [{denom: "ubze", amount: "1"}]});
+        render(<Harness ctx={ctxWith()} start={[{key: "a1", type: "custom", fields: {json}}]} />);
+        expect(screen.getByTestId("action-card-title")).toHaveTextContent(/Custom message/);
     });
 });

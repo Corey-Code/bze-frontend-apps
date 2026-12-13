@@ -170,7 +170,7 @@ export const Described = ({action, formatCoin, nameOf, signerOf, daoOf}: {action
                     {action.type === 'token_burn' && <Flex gap="6px" align="center" wrap="wrap" fontSize="13px" color="fg.muted"><span>from</span><AddressLine address={action.from} name={nameOf(action.from)} /></Flex>}
                     {action.type === 'token_set_metadata' && (
                         <>
-                            <Fact>{`Name: ${action.name} · Symbol: ${action.symbol}`}</Fact>
+                            {(action.name || action.symbol) && <Fact>{[action.name && `Name: ${action.name}`, action.symbol && `Symbol: ${action.symbol}`].filter(Boolean).join(' · ')}</Fact>}
                             {action.uri && <Fact>{`URI: ${action.uri}`}</Fact>}
                             {action.description && <PlainText text={action.description} color="fg.muted" />}
                         </>

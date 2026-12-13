@@ -45,10 +45,12 @@ export type TokenAction = Extract<MsgAction, {type: 'token_change_admin' | 'toke
  * A token message's title, the same on the proposal page and in the composer: "Make <account> the admin of HONEY",
  * "Mint 5,000 HONEY to <account>", "Burn 5,000 HONEY", "Change HONEY's name / logo / description". `who` names an account.
  */
+export const isTokenAction = (action: MsgAction): action is TokenAction => action.type.startsWith('token_');
+
 export function tokenTitle(action: TokenAction, formatCoin: (coin: DaoCoin) => string, who: (address: string) => string): string {
     switch (action.type) {
         case 'token_change_admin':
-            return action.newAdmin ? `Make ${who(action.newAdmin)} the admin of ${action.token}` : `Give up the admin of ${action.token} for good`;
+            return action.newAdmin ? `Make ${who(action.newAdmin)} the admin of ${action.token}` : `Give up the admin of ${action.token}`;
         case 'token_mint':
             return `Mint ${formatCoin(action.coin)} to ${who(action.to)}`;
         case 'token_burn':
@@ -58,8 +60,8 @@ export function tokenTitle(action: TokenAction, formatCoin: (coin: DaoCoin) => s
     }
 }
 
-/** What giving up a token's admin does (the chain turns minting off with it). */
-export const TOKEN_RENOUNCE_NOTE = 'Nobody will be able to mint more of it or change it again. This cannot be undone.';
+/** What giving up a token's admin does: the chain turns minting off, and only its governance can name a new admin (MsgSetDenomAdmin). */
+export const TOKEN_RENOUNCE_NOTE = 'The DAO can no longer mint it or change it, and only chain governance can assign a new admin.';
 
 /** A piece of an action card's detail line; `strong` pieces are bold. */
 export interface Segment {
@@ -129,7 +131,7 @@ export function cardDetail(action: MsgAction, ctx: CardTextContext): Segment[] {
         case 'token_change_admin':
             return action.newAdmin
                 ? [{text: 'Make '}, ...who(action.newAdmin, ctx), {text: ' the admin of '}, {text: action.token, strong: true}]
-                : [{text: 'Give up the admin of '}, {text: action.token, strong: true}, {text: ' for good'}];
+                : [{text: 'Give up the admin of '}, {text: action.token, strong: true}];
         case 'token_mint':
             return [{text: 'Mint '}, {text: ctx.formatCoin(action.coin), strong: true}, {text: ' to '}, ...who(action.to, ctx)];
         case 'token_burn':

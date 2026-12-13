@@ -233,6 +233,11 @@ describe("describeMessage: the tokenfactory messages a token's admin signs", () 
         expect(describeMessage(msg("/bze.tokenfactory.MsgSetDenomMetadata", {creator: "bze1dao"}), tickers)).toMatchObject({type: "other"});
     });
 
+    it("a token message without its denom stays raw JSON", () => {
+        expect(describeMessage(msg("/bze.tokenfactory.MsgSetDenomMetadata", {creator: "bze1dao", metadata: {name: "x"}}), tickers)).toMatchObject({type: "other"});
+        expect(describeMessage(msg("/bze.tokenfactory.MsgChangeAdmin", {creator: "bze1dao", newAdmin: "bze1new"}), tickers)).toMatchObject({type: "other"});
+    });
+
     it("inside an admin execute, a mint goes to the SubDAO that signs it", () => {
         const action = describeMessage(msg("/bze.dao.MsgAdminExecute", {dao_id: "7", msgs: [{"@type": "/bze.tokenfactory.MsgMint", creator: "bze1sub", coins: `1${HONEY}`}]}), tickers);
         expect(action).toEqual({type: "admin_execute", daoId: "7", actions: [{type: "token_mint", coin: {denom: HONEY, amount: "1"}, to: "bze1sub"}]});
