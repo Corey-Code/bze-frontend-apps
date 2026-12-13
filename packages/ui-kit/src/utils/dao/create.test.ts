@@ -16,6 +16,9 @@ import {
     initialDraft,
     liveElectorateError,
     memberRows,
+    memberCsvWarning,
+    MEMBER_CSV_EXAMPLE,
+    readMemberCsv,
     presetRules,
     restoreDraft,
     withPresetDeposit,
@@ -264,6 +267,13 @@ describe('members', () => {
         const rows = memberRows(`${a}\nbze1abc, ${b.toUpperCase()}; ${a.toUpperCase()}`)
         expect(rows.map(r => r.error)).toEqual([undefined, 'Not a BZE address', undefined, 'Already in the list (line 1)'])
         expect(validMembers(`${a}\n${a}\n${b}`)).toEqual([a, b])
+    })
+
+    it('numbers the entries by their real line, several addresses on one line sharing it', () => {
+        const rows = memberRows(`${a}, ${b}\n\nnope ${a}`)
+        expect(rows.map(r => r.line)).toEqual([1, 1, 3, 3])
+        expect(rows.map(r => r.error)).toEqual([undefined, undefined, 'Not a BZE address', 'Already in the list (line 1)'])
+        expect(validateCreateDaoStep('voters', draft({membersText: `${a} ${b}\nnope`}), ctx())).toBe('Line 2: Not a BZE address.')
     })
 
     it('step validation: none, the cap and the first bad line', () => {
@@ -803,5 +813,56 @@ describe('rulesSentence', () => {
         expect(rulesSentence(sc, 'voting power', {minExpediteDelay: '43200s'})).toContain('at the earliest 12 hours after submission.')
         expect(rulesSentence(sc, 'voting power', {minExpediteDelay: '?'})).toContain('at the earliest the minimum expedite delay after submission.')
         expect(rulesSentence(sc, 'voting power', {minExpediteDelay: '0s'})).toMatch(/settles it right away\.$/)
+    })
+})
+
+describe('member CSV import', () => {
+    const [a, b, c] = [addr(2), addr(3), addr(4)]
+
+    it('reads only the first column and skips a header line quietly', () => {
+        const read = readMemberCsv(`address,name\n${a},Alice\n"${b}";Bob\n${c}\tCarol\n`)
+        expect(read).toEqual({addresses: [a, b, c], leftOut: [], duplicates: 0, further: 0})
+        expect(memberCsvWarning(read)).toBeUndefined()
+    })
+
+    it('leaves invalid entries out with their file line, blank lines keeping the numbering', () => {
+        const read = readMemberCsv(`${a}\n\nnot an address,x\n${b}\r\ncosmos1abc\n`)
+        expect(read.addresses).toEqual([a, b])
+        expect(read.leftOut).toEqual([3, 5])
+        expect(memberCsvWarning(read)).toBe('Some entries were invalid and left out: lines 3, 5.')
+    })
+
+    it('a first line that is an address is read, and a header is only the first line', () => {
+        expect(readMemberCsv(`${a}\nname`).addresses).toEqual([a])
+        expect(readMemberCsv(`${a}\nname`).leftOut).toEqual([2])
+        expect(readMemberCsv(`\uFEFF${a}`).addresses).toEqual([a])
+    })
+
+    it('counts further addresses on the same line, which are not read', () => {
+        const read = readMemberCsv(`${a},${b}\nname,${c} ${b}`)
+        expect(read.addresses).toEqual([a])
+        expect(read.further).toBe(3)
+        expect(read.leftOut).toEqual([2])
+        expect(memberCsvWarning(read)).toBe('Some entries were invalid and left out: line 2. 3 further addresses on the same line were not read: only the first column is imported.')
+        expect(memberCsvWarning({leftOut: [4], duplicates: 0, further: 1})).toBe(
+            'Some entries were invalid and left out: line 4. 1 further address on the same line was not read: only the first column is imported.')
+    })
+
+    it('skips addresses already listed or repeated in the file, any case', () => {
+        const read = readMemberCsv(`${a.toUpperCase()}\n${b}\n${b}`, [a])
+        expect(read.addresses).toEqual([b])
+        expect(read.duplicates).toBe(2)
+        expect(memberCsvWarning(read)).toBe('2 addresses already in the list were skipped.')
+    })
+
+    it('names at most ten left-out lines', () => {
+        const read = readMemberCsv(['address', ...Array.from({length: 12}, (_, i) => `bad${i}`)].join('\n'))
+        expect(memberCsvWarning(read)).toBe('Some entries were invalid and left out: lines 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 and 2 more.')
+    })
+
+    it('the example file has placeholders only, no real address', () => {
+        expect(MEMBER_CSV_EXAMPLE.split('\n')[1]).toBe('address_1,name_1')
+        expect(MEMBER_CSV_EXAMPLE).not.toMatch(/bze1/)
+        expect(readMemberCsv(MEMBER_CSV_EXAMPLE).addresses).toEqual([])
     })
 })

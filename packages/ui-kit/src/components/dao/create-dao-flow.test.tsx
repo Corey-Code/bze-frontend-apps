@@ -519,6 +519,42 @@ describe('the wizard steps (Factory flow)', () => {
         await waitFor(() => expect((screen.getByRole('textbox', {name: 'Members'}) as HTMLTextAreaElement).value).toContain(addr(7)))
     })
 
+    it('Import CSV reads a normal CSV: header and names column ignored, invalid lines left out with a warning, Continue open', async () => {
+        renderFlow({preset: {name: 'Hive Council', members: [CREATOR]}, locked: {type: true}})
+        await screen.findByTestId('create-dao-flow')
+        next()
+        const file = `address,name\n${addr(7)},Alice\nBob without address,Bob\n${addr(8)},Carol,${addr(9)}\n${CREATOR},Me`
+        fireEvent.change(screen.getByTestId('import-csv-file'), {target: {files: [{text: async () => file}]}})
+        const box = () => (screen.getByRole('textbox', {name: 'Members'}) as HTMLTextAreaElement).value
+        await waitFor(() => expect(box()).toBe([CREATOR, addr(7), addr(8)].join('\n')))
+        expect(screen.getByTestId('import-csv-warning').textContent).toBe(
+            'Some entries were invalid and left out: line 3. 1 address already in the list was skipped. 1 further address on the same line was not read: only the first column is imported.')
+        expect(screen.queryAllByTestId('member-error')).toHaveLength(0)
+        expect((screen.getByRole('button', {name: 'Continue'}) as HTMLButtonElement).disabled).toBe(false)
+    })
+
+    it('Import CSV says the format in a tip and offers an example file of placeholders', async () => {
+        renderFlow({preset: {name: 'Hive Council', members: [CREATOR]}, locked: {type: true}})
+        await screen.findByTestId('create-dao-flow')
+        next()
+        fireEvent.click(screen.getByRole('button', {name: 'About the CSV format'}))
+        expect(screen.getByTestId('import-csv-tip-text').textContent).toContain('first column')
+        const example = screen.getByTestId('import-csv-example')
+        expect(example.getAttribute('download')).toBe('members-example.csv')
+        const csv = decodeURIComponent(example.getAttribute('href')!.split(',').slice(1).join(','))
+        expect(csv).toContain('address_1')
+        expect(csv).not.toContain('bze1')
+    })
+
+    it('the members box numbers errors by real line, several addresses on one line allowed', async () => {
+        renderFlow({preset: {name: 'Hive Council', members: [CREATOR]}, locked: {type: true}})
+        await screen.findByTestId('create-dao-flow')
+        next()
+        fireEvent.change(screen.getByRole('textbox', {name: 'Members'}), {target: {value: `${CREATOR}, ${addr(7)}\nnope`}})
+        expect(screen.getAllByTestId('member-error').map(e => e.textContent)).toEqual(['Line 2: nope: Not a BZE address'])
+        expect(screen.getByTestId('member-count').textContent).toContain('2 valid · 1 to fix')
+    })
+
     it('the Admin step searches DAOs by name, and shows only the name once one is picked', async () => {
         const search = {
             search: vi.fn(async () => ({state: 'ok' as const, items: [{id: '4', name: 'Hive Council', address: addr(9), governed: 'Governed by stakers'}]})),

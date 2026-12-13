@@ -1,4 +1,4 @@
-import {buildUpdateDaoMembersMsg, canonicalAddress, parseMemberTokens, validateDaoMemberChanges} from '@bze/bze-ui-kit';
+import {buildUpdateDaoMembersMsg, canonicalAddress, memberRows, parseMemberTokens, validateDaoMemberChanges, type MemberRow as ListedMember} from '@bze/bze-ui-kit';
 import type {ActionContext, ActionEntry, ActionFields} from './types';
 
 export const MEMBERS_ID = 'update-members';
@@ -19,7 +19,7 @@ const validate = (fields: ActionFields, ctx: ActionContext): string | undefined 
 export const membersEntry: ActionEntry = {
     id: MEMBERS_ID,
     label: 'Change the members',
-    description: 'Change who is on the member list: one address per row.',
+    description: 'Change who is on the member list: add addresses in a box or from a CSV, remove members one per row.',
     available: (dao) => dao.type === 'DAO_TYPE_STATIC_LIST',
     initialFields: () => ({add: '', remove: ''}),
     validate,
@@ -38,45 +38,33 @@ export const membersEntry: ActionEntry = {
     },
 };
 
-/** One row of the members form: Add or Remove, and one address. */
-export type MemberRowKind = 'add' | 'remove';
+/** One Remove row of the members form: the address of a member to remove. The addresses to add are a text box. */
 export interface MemberRow {
-    kind: MemberRowKind;
     address: string;
 }
 
-/** A fresh row: Add, no address. */
-export const emptyMemberRow = (): MemberRow => ({kind: 'add', address: ''});
+/** A fresh Remove row, no address. */
+export const emptyMemberRow = (): MemberRow => ({address: ''});
 
-/** The rows of the two lists (adds first, one per address); one empty Add row when both are empty. */
-export const memberRowsFrom = (fields: ActionFields): MemberRow[] => {
-    const rows: MemberRow[] = [
-        ...parseMemberTokens(fields.add ?? '').map((address) => ({kind: 'add' as const, address})),
-        ...parseMemberTokens(fields.remove ?? '').map((address) => ({kind: 'remove' as const, address})),
-    ];
-    return rows.length > 0 ? rows : [emptyMemberRow()];
-};
+/** The Remove rows of the draft's remove list, one per address; none when it is empty. */
+export const memberRowsFrom = (fields: ActionFields): MemberRow[] =>
+    parseMemberTokens(fields.remove ?? '').map((address) => ({address}));
 
-/** The two lists of the rows, newline-joined, the draft's format; empty rows are dropped. */
-export const memberRowsToFields = (rows: MemberRow[]): {add: string; remove: string} => {
-    const of = (kind: MemberRowKind) => rows.filter((r) => r.kind === kind && r.address.trim() !== '').map((r) => r.address.trim()).join('\n');
-    return {add: of('add'), remove: of('remove')};
-};
+/** The remove list of the rows, newline-joined, the draft's format; empty rows are dropped. */
+export const memberRowsToFields = (rows: MemberRow[]): {remove: string} => ({
+    remove: rows.filter((r) => r.address.trim() !== '').map((r) => r.address.trim()).join('\n'),
+});
 
-/** Whether the rows still say what the fields say (so the rows typed so far, empty ones included, are kept). */
-export const rowsMatchFields = (rows: MemberRow[], fields: ActionFields): boolean => {
-    const mine = memberRowsToFields(rows);
-    const same = (a: string, b: string) => parseMemberTokens(a).join('\n') === parseMemberTokens(b).join('\n');
-    return same(mine.add, fields.add ?? '') && same(mine.remove, fields.remove ?? '');
-};
+/** Whether the rows still say what the remove list says (so the rows typed so far, empty ones included, are kept). */
+export const rowsMatchFields = (rows: MemberRow[], fields: ActionFields): boolean =>
+    parseMemberTokens(memberRowsToFields(rows).remove).join('\n') === parseMemberTokens(fields.remove ?? '').join('\n');
 
 /**
- * Each row's own problem, for the row it belongs to: not an address, an address in an earlier row too, Add of
- * someone who is already a member (or the DAO itself), Remove of someone who is not. Empty rows have none.
+ * Each Remove row's own problem, for the row it belongs to: not an address, an address in an earlier row too,
+ * someone who is not a member. Empty rows have none.
  */
 export const memberRowErrors = (rows: MemberRow[], ctx: ActionContext): (string | undefined)[] => {
     const members = new Set(ctx.dao.members.map((m) => m.toLowerCase()));
-    const dao = ctx.dao.address.toLowerCase();
     const seen = new Set<string>();
     return rows.map((row) => {
         const text = row.address.trim();
@@ -85,9 +73,23 @@ export const memberRowErrors = (rows: MemberRow[], ctx: ActionContext): (string 
         if (!key) return 'Not a valid BZE address.';
         if (seen.has(key)) return 'This address is already in another row.';
         seen.add(key);
-        if (row.kind === 'add' && key === dao) return 'The DAO cannot be a member of itself.';
-        if (row.kind === 'add' && members.has(key)) return 'Already a member.';
-        if (row.kind === 'remove' && !members.has(key)) return 'Not a member.';
+        if (!members.has(key)) return 'Not a member.';
         return undefined;
+    });
+};
+
+/**
+ * The problems of the addresses-to-add box, one per entry with its real line (as in DAO creation): not an address,
+ * listed twice, already a member, or the DAO itself.
+ */
+export const addLineErrors = (text: string, ctx: ActionContext): ListedMember[] => {
+    const members = new Set(ctx.dao.members.map((m) => m.toLowerCase()));
+    const dao = ctx.dao.address.toLowerCase();
+    return memberRows(text).flatMap((row) => {
+        if (row.error) return [row];
+        const key = row.address.toLowerCase();
+        if (key === dao) return [{...row, error: 'The DAO cannot be a member of itself'}];
+        if (members.has(key)) return [{...row, error: 'Already a member'}];
+        return [];
     });
 };

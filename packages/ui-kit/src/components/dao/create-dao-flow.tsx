@@ -1,6 +1,6 @@
 'use client';
 
-import {useEffect, useMemo, useRef, useState, type ReactNode} from 'react';
+import {useEffect, useMemo, useState, type ReactNode} from 'react';
 import type {EncodeObject} from '@bze/bzejs/types';
 import {Button, chakra, Flex} from '@chakra-ui/react';
 import {useChain} from '@interchain-kit/react';
@@ -73,6 +73,7 @@ import {Shimmer} from '../hive-glow/cards';
 import {InfoTip} from '../info-tip';
 import {DaoVotersChoice, WizardBackButton, WizardStep} from '../wizard-steps';
 import {Choice, Field, TextArea, TextInput} from './dao-form-parts';
+import {MemberCsvImport} from './member-csv-import';
 import {DaoRulesForm} from './dao-rules-form';
 import {DaoNameField, type DaoNameSearch} from './dao-name-field';
 import {DaoSourcePicker} from './dao-source-picker';
@@ -432,7 +433,6 @@ const Wizard = ({preset, locked, draft: savedDraft, onDraftChange, services, par
     // the people step is "Voters" for stakers and "Members" for a member list, wherever the flow runs
     const titleOf = (s: CreateDaoStep) => stepNames?.[s] ?? (s === 'voters' && draft.type !== 'DAO_TYPE_STAKE' ? 'Members' : STEP_TITLES[s]);
     const [expanded, setExpanded] = useState(false);
-    const csvInput = useRef<HTMLInputElement>(null);
     const validate = subDao ? validateSubDaoStep : validateCreateDaoStep;
     const [draft, setDraft] = useState<CreateDaoDraft>(() => {
         const ctx = {decimalsOf: denomDecimals, nativeDenom, supplyOf};
@@ -683,19 +683,15 @@ const Wizard = ({preset, locked, draft: savedDraft, onDraftChange, services, par
                                     >
                                         <TextArea rows={6} value={draft.membersText} onChange={(e) => patch({membersText: e.target.value})} placeholder="bze1…" style={{fontFamily: 'monospace'}} aria-label="Members"/>
                                     </Field>
-                                    <Flex align="center" gap="10px">
-                                        <Button variant="outline" size="sm" minH="44px" onClick={() => csvInput.current?.click()} data-testid="import-csv">Import CSV</Button>
-                                        <chakra.input ref={csvInput} type="file" display="none" accept=".csv,.txt,text/csv,text/plain" aria-label="CSV file" data-testid="import-csv-file" onChange={async (e) => {
-                                            const file = e.target.files?.[0];
-                                            if (file) patch({membersText: `${draft.membersText.trim()}\n${await file.text()}`.trim()});
-                                            e.target.value = '';
-                                        }}/>
-                                    </Flex>
+                                    <MemberCsvImport
+                                        listed={members.filter(r => !r.error).map(r => r.address)}
+                                        onImport={(addresses) => setDraft(d => ({...d, membersText: [d.membersText.trim(), ...addresses].filter(Boolean).join('\n')}))}
+                                    />
                                     <chakra.span fontSize="13px" color="fg.muted" data-testid="member-count">
                                         {members.filter(r => !r.error).length} valid · {members.filter(r => r.error).length} to fix · up to {params.max_static_members} members
                                     </chakra.span>
-                                    {members.filter(r => r.error).map(r => (
-                                        <chakra.span key={r.line} fontSize="12px" color="hg.danger" data-testid="member-error">Line {r.line}: {r.address.length > 18 ? `${r.address.slice(0, 10)}…${r.address.slice(-4)}` : r.address}: {r.error}</chakra.span>
+                                    {members.filter(r => r.error).map((r, i) => (
+                                        <chakra.span key={`${r.line}-${i}`} fontSize="12px" color="hg.danger" data-testid="member-error">Line {r.line}: {r.address.length > 18 ? `${r.address.slice(0, 10)}…${r.address.slice(-4)}` : r.address}: {r.error}</chakra.span>
                                     ))}
                                 </>
                             )}
