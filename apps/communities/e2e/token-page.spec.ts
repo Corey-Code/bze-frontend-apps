@@ -416,6 +416,8 @@ test("a token nothing else pays has no Earn section", async ({page}) => {
 });
 
 // NOAD's one pool is NOAD/TUSDC with NOAD as the base, so the aggregator's closes are TUSDC per NOAD.
+// Its reserves (10 NOAD, 1 TUSDC) price NOAD at 0.1 TUSDC: the chart headline shows that current
+// price, while the candles below close elsewhere (older swap prices).
 const NOAD_POOL = `${NOAD}_${TESTUSD}`;
 const candles = (minutes: number, limit: number, closes: number[]): Fixture => ({
     path: "/api/dex/intervals",
@@ -432,10 +434,11 @@ test("a token in a pool gets a Trade section, its chart empty while the aggregat
     await expect(trade.getByRole("heading", {level: 2, name: "Buy and sell NOAD"})).toBeVisible();
     // The recorded aggregator (mainnet) doesn't know this testnet pool.
     await expect(trade.getByTestId("pool-chart-empty")).toHaveText("No trades in this range yet");
+    await expect(trade.getByTestId("pool-chart-price")).toHaveText("0.1 TUSDC");
     await expect(trade.getByTestId("trade-connect-prompt")).toBeVisible();
 });
 
-test("the chart draws the pool's candles and refetches on a range change", async ({page, network}) => {
+test("the chart draws the pool's candles under its reserve price and refetches on a range change", async ({page, network}) => {
     network.use("agg", candles(240, 180, [0.1, 0.12, 0.11]));
     network.use("agg", candles(60, 168, [0.2, 0.25]));
 
@@ -444,7 +447,8 @@ test("the chart draws the pool's candles and refetches on a range change", async
     const chart = page.getByTestId("pool-chart");
     await expect(chart.getByRole("img", {name: "NOAD price in TUSDC, last 30D"})).toBeVisible();
     await expect(chart.getByTestId("pool-chart-line")).toHaveAttribute("points", /^\S+ \S+ \S+$/);
-    await expect(chart.getByTestId("pool-chart-price")).toHaveText("0.11 TUSDC");
+    // The reserve price, not the last close (0.11).
+    await expect(chart.getByTestId("pool-chart-price")).toHaveText("0.1 TUSDC");
 
     const sevenDays = page.waitForRequest((request) => {
         const url = new URL(request.url());
@@ -454,7 +458,9 @@ test("the chart draws the pool's candles and refetches on a range change", async
     await sevenDays;
 
     await expect(chart.getByRole("img", {name: "NOAD price in TUSDC, last 7D"})).toBeVisible();
-    await expect(chart.getByTestId("pool-chart-price")).toHaveText("0.25 TUSDC");
+    // The 7D series has two candles; the headline stays the pool's current price, not 0.25.
+    await expect(chart.getByTestId("pool-chart-line")).toHaveAttribute("points", /^\S+ \S+$/);
+    await expect(chart.getByTestId("pool-chart-price")).toHaveText("0.1 TUSDC");
 });
 
 test("the Trade section lists the token's pools, and adding liquidity asks for a wallet first", async ({page}) => {
