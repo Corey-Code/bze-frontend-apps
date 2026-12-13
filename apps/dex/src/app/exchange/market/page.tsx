@@ -498,7 +498,7 @@ const TradingPageContent = () => {
             toCheck = activeOrders.buyOrders;
         }
 
-        if (toCheck.length <= 1) {
+        if (toCheck.length === 0) {
             return [];
         }
 
@@ -557,7 +557,7 @@ const TradingPageContent = () => {
         toast.clickableSuccess(text ? 'Order result' : TxStatus.Successful, openTx, 'View on Explorer', text, text ? 12000 : undefined);
         fetchMyOrders();
     }, [toast, address, baseAsset, quoteAsset, fetchMyOrders])
-    const submitFillOrdersMsg = useCallback(async (toFill: AggregatedOrderSDKType[]) => {
+    const submitFillOrdersMsg = useCallback(async (orderType: string, toFill: AggregatedOrderSDKType[]) => {
         if (!marketId || marketId === '' || !address || !tx) {
             return;
         }
@@ -643,7 +643,7 @@ const TradingPageContent = () => {
         //a buy locks quote, a sell locks base — plus the gas fee and the trading fee the chain
         //takes on top, from the same balances (chain charging order: gas, module fee, amount)
         const toFill = getMatchingOrders(orderType, price, amount);
-        const txSpec = toFill.length > 1 ? {kind: 'fill-orders' as const, count: toFill.length} : 'create-order' as const;
+        const txSpec = toFill.length > 0 ? {kind: 'fill-orders' as const, count: toFill.length} : 'create-order' as const;
         const moduleFee = (toFill.length > 0 ? takerFeeEstimate : makerFeeEstimate).resolvedFee;
         const spendAsset = orderType === ORDER_TYPE_BUY ? quoteAsset : baseAsset;
         const spendAmount = orderType === ORDER_TYPE_BUY ? amount.multipliedBy(price) : amount;
@@ -672,11 +672,11 @@ const TradingPageContent = () => {
 
         if (toFill.length === 0) {
             return submitCreateOrderMsg(orderType, price, amount);
-        } else if (toFill.length === 1) {
-            return submitCreateOrderMsg(orderType, toBigNumber(toFill[0].price), amount);
         }
 
-        return submitFillOrdersMsg(toFill);
+        // One price level or several: MsgFillOrders fills them, best price first, and places no
+        // leftover. A create at the level's price would rest the leftover at that price.
+        return submitFillOrdersMsg(orderType, toFill);
 
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [quoteAsset, baseAsset, buyAmount, buyPrice, sellAmount, sellPrice, getMatchingOrders, submitCreateOrderMsg, submitFillOrdersMsg, estimateGasFee, getBalanceByDenom, takerFeeEstimate.resolvedFee, makerFeeEstimate.resolvedFee])
