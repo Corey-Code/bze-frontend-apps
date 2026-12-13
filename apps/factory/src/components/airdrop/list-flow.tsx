@@ -572,6 +572,7 @@ export function ListAirdrop({ initialDenom, onTarget }: ListAirdropProps) {
         <AirdropForm
             status="List saved in this browser"
             aside={aside}
+            locked={!activeRun && wizard.locked}
         >
             <TargetQuestion
                 {...steps.step('target')}

@@ -73,6 +73,7 @@ export function useWizardTxBroadcast(href?: string): boolean {
  * refusal before the wallet opened) stay local.
  *
  * `panelProps` is undefined while nothing is in flight: the page then shows its Review step.
+ * `locked` is true while the panel shows anything but Failed or Not sent.
  */
 export function useWizardTx<D = unknown>(buildMsgs: () => Msgs | undefined, options: WizardTxOptions<D>) {
     const { title, onDone, onEdit, reader: injectedReader } = options
@@ -214,5 +215,9 @@ export function useWizardTx<D = unknown>(buildMsgs: () => Msgs | undefined, opti
     else if (entry?.status === 'failed') panelProps = { ...base, status: 'failed', hash: entry.hash, error: failedPanel(entry) }
     else if (entry) panelProps = { ...base, status: isSlow ? 'slow' : 'submitted', hash: entry.hash, checking }
 
-    return { submit, panelProps }
+    // While the panel waits for the wallet or the chain, or shows Confirmed, the form is shut: pass `locked`
+    // to GuidedForm (no Edit, no aside, no draft status) and hide "Start over". Failed and Not sent open it again.
+    const locked = panelProps !== undefined && panelProps.status !== 'failed' && panelProps.status !== 'declined'
+
+    return { submit, panelProps, locked }
 }

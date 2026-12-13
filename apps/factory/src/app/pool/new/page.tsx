@@ -162,7 +162,7 @@ function PoolNewContent() {
         void updateLiquidityPools()
         if (input) setDone({ input, hash })
     }, [updateLiquidityPools])
-    const { submit, panelProps } = useWizardTx<PoolDoneInput>(buildMsgs, { title: `Create pool ${pair}`, onDone })
+    const { submit, panelProps, locked } = useWizardTx<PoolDoneInput>(buildMsgs, { title: `Create pool ${pair}`, onDone })
 
     if (done) return <PoolDone input={done.input} hash={done.hash} />
 
@@ -205,6 +205,7 @@ function PoolNewContent() {
             title={<>Create a <GradientText>liquidity pool</GradientText></>}
             subtitle="Pair two tokens and set the starting price."
             aside={aside}
+            locked={locked}
         >
             <Question
                 title="Pair"

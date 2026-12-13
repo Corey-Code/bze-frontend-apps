@@ -144,7 +144,7 @@ function ScheduleFormContent() {
         void dr.refresh()
         if (input) setDone({ input, hash })
     }
-    const { submit, panelProps } = useWizardTx<PrizeDoneInput>(buildMsgs, {
+    const { submit, panelProps, locked } = useWizardTx<PrizeDoneInput>(buildMsgs, {
         title: isExtend ? `Extend a daily prize for ${stakedName} stakers` : `Daily prize for ${stakedName} stakers`,
         onDone,
     })
@@ -257,6 +257,7 @@ function ScheduleFormContent() {
             }
             subtitle={isExtend ? 'Pay for more days of a daily prize.' : "Pay a token's stakers a daily reward."}
             aside={aside}
+            locked={locked}
         >
             {isExtend ? schedule && ext && (
                 <>

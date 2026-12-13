@@ -464,6 +464,70 @@ describe("Create a token (/token/new)", { timeout: 20_000 }, () => {
             expect(screen.queryByText(/Not now\? Every one of these waits for you on/)).not.toBeInTheDocument();
             expect(savedDraft()).toBeNull();
         });
+
+        describe("the form while the transaction panel is up", () => {
+            const expectShut = () => {
+                expect(screen.queryByRole("button", { name: /^Edit / })).not.toBeInTheDocument();
+                expect(screen.queryByTestId("pay-panel")).not.toBeInTheDocument();
+                expect(screen.queryByText("Draft saved in this browser")).not.toBeInTheDocument();
+                expect(screen.queryByRole("button", { name: "Start over" })).not.toBeInTheDocument();
+                expect(step("Details")).toHaveTextContent("Honey · HONEY");
+            };
+            const expectOpen = () => {
+                expect(button(step("Details"), "Edit Details")).toBeInTheDocument();
+                expect(button(step("Supply"), "Edit Supply")).toBeInTheDocument();
+                expect(button(step("Permissions"), "Edit Permissions")).toBeInTheDocument();
+                expect(screen.getByTestId("pay-panel")).toBeInTheDocument();
+                expect(screen.getByText("Draft saved in this browser")).toBeInTheDocument();
+                expect(screen.getByRole("button", { name: "Start over" })).toBeInTheDocument();
+            };
+
+            it("sent, waiting for a block: no Edit, no You will pay, no draft status, no Start over", async () => {
+                txMock.mockImplementation((_msgs: unknown, opts: TxOpts) => {
+                    opts.onBroadcast?.("HASH1");
+                    return new Promise<boolean>(() => {});
+                });
+                renderPage();
+                await answerAll();
+                expectOpen();
+                await userEvent.click(createButton());
+                expect(screen.getByRole("heading", { name: "Submitted, waiting for a block" })).toBeInTheDocument();
+                expectShut();
+            });
+
+            it("confirmed: still shut", async () => {
+                renderPage();
+                await answerAll();
+                await userEvent.click(createButton());
+                expect(screen.getByRole("heading", { name: "Confirmed" })).toBeInTheDocument();
+                expectShut();
+            });
+
+            it("Not sent: everything is back", async () => {
+                txMock.mockImplementation(async (_msgs: unknown, opts: TxOpts) => {
+                    opts.onFailure?.("Request rejected", { stage: "sign" });
+                    return false;
+                });
+                renderPage();
+                await answerAll();
+                await userEvent.click(createButton());
+                expect(screen.getByRole("heading", { name: "Not sent" })).toBeInTheDocument();
+                expectOpen();
+            });
+
+            it("failed on chain: everything is back", async () => {
+                txMock.mockImplementation(async (_msgs: unknown, opts: TxOpts) => {
+                    opts.onBroadcast?.("HASH1");
+                    opts.onFailure?.("Out of gas", { stage: "chain", txHash: "HASH1", rawLog: "out of gas", code: 11 } as { stage: string });
+                    return false;
+                });
+                renderPage();
+                await answerAll();
+                await userEvent.click(createButton());
+                expect(screen.getByRole("heading", { name: "The chain didn't accept it" })).toBeInTheDocument();
+                expectOpen();
+            });
+        });
     });
 
     describe("the browser draft", () => {

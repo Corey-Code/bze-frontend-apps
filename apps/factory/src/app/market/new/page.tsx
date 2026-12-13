@@ -97,7 +97,7 @@ function MarketNewContent() {
         void updateMarkets()
         if (input) setDone({ input, hash })
     }, [updateMarkets])
-    const { submit, panelProps } = useWizardTx<MarketDoneInput>(buildMsgs, { title: `Create market ${pair}`, onDone })
+    const { submit, panelProps, locked } = useWizardTx<MarketDoneInput>(buildMsgs, { title: `Create market ${pair}`, onDone })
 
     if (done) return <MarketDone input={done.input} hash={done.hash} />
 
@@ -129,6 +129,7 @@ function MarketNewContent() {
             title={<>Create an <GradientText>order-book market</GradientText></>}
             subtitle="Open an order book on the DEX."
             aside={aside}
+            locked={locked}
         >
             <Question
                 title="Pair"

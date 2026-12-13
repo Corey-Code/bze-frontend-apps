@@ -88,11 +88,13 @@ export function TargetQuestion({ value, onPick, number = 1, total, state = 'acti
 interface AirdropFormProps {
     status?: React.ReactNode;
     aside?: React.ReactNode;
+    /** A transaction panel is up: see GuidedForm's `locked`. */
+    locked?: boolean;
     children: React.ReactNode;
 }
 
 /** "Airdrop tokens": the page title and breadcrumb of every flow. */
-export function AirdropForm({ status, aside, children }: AirdropFormProps) {
+export function AirdropForm({ status, aside, locked, children }: AirdropFormProps) {
     return (
         <GuidedForm
             crumb="Airdrop"
@@ -100,6 +102,7 @@ export function AirdropForm({ status, aside, children }: AirdropFormProps) {
             subtitle="Send tokens to wallets or stakers."
             status={status}
             aside={aside}
+            locked={locked}
         >
             {children}
         </GuidedForm>

@@ -107,7 +107,7 @@ function TokenNewContent() {
             void refreshAssetsAfterTx(input.denom)
         }
     }, [refreshAssetsAfterTx])
-    const { submit, panelProps } = useWizardTx<TokenDoneInput>(buildMsgs, { title: `Create token ${form.symbol}`, onDone })
+    const { submit, panelProps, locked } = useWizardTx<TokenDoneInput>(buildMsgs, { title: `Create token ${form.symbol}`, onDone })
 
     // The token exists once the tx is confirmed: a draft left behind would only create it twice.
     const confirmed = panelProps?.status === 'confirmed'
@@ -175,6 +175,7 @@ function TokenNewContent() {
             subtitle="Name it, set the supply and the admin."
             status={!isEmptyTokenForm(form) && <Text as="span">Draft saved in this browser</Text>}
             aside={aside}
+            locked={locked}
         >
             <Question
                 title="Details"
@@ -329,7 +330,7 @@ function TokenNewContent() {
                 </ReviewStep>
             )}
 
-            {!isEmptyTokenForm(form) && (
+            {!isEmptyTokenForm(form) && !locked && (
                 <HStack justify="center">
                     <Button variant="ghost" size="xs" h="28px" px="8px" color="hg.link" _hover={{ bg: 'app.subtle' }} onClick={startOver}>
                         Start over

@@ -254,6 +254,10 @@ describe("Airdrop tokens to a list of wallets", { timeout: 20_000 }, () => {
 
         // The standard transaction panel, then the Done screen.
         expect(within(txPanel()).getByText("Confirmed")).toBeInTheDocument();
+        // Confirmed shuts the form: no Edit, no You will pay, no saved-list status.
+        expect(screen.queryByRole("button", { name: /^Edit / })).not.toBeInTheDocument();
+        expect(screen.queryByTestId("pay-panel")).not.toBeInTheDocument();
+        expect(screen.queryByText("List saved in this browser")).not.toBeInTheDocument();
         await userEvent.click(within(txPanel()).getByRole("button", { name: "Continue" }));
         expect(screen.getByRole("heading", { name: "Sent to 2 wallets." })).toBeInTheDocument();
         expect(screen.getByText("4 TOK is now in their wallets.")).toBeInTheDocument();
