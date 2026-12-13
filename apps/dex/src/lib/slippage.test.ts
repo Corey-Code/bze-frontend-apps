@@ -18,6 +18,13 @@ describe("slippage presets", () => {
     });
 });
 
+describe("default slippage", () => {
+    it("is the ui-kit's shared 1 %", () => {
+        expect(DEFAULT_SLIPPAGE).toBe(1);
+        expect(normalizeSlippage(undefined)).toBe(1);
+    });
+});
+
 describe("normalizeSlippage", () => {
     it("keeps a stored value inside the accepted range", () => {
         expect(normalizeSlippage(0.1)).toBe(0.1);

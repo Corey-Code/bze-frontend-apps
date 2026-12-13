@@ -21,7 +21,7 @@ import {
 } from 'react-icons/lu';
 import { useState, useMemo, memo, useEffect, useCallback, useId, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react';
 import NextLink from "next/link";
-import {useAssets, useBalances, prettyAmount, uAmountToBigNumberAmount, amountToBigNumberUAmount, toBigNumber, uAmountToAmount, createAmmRouter, useToast, useBZETx, getChainName, useAssetsValue, HighlightText, sanitizeNumberInput, getAddressSwapHistory, SwapHistory, addDebounce, useLiquidityPools, TokenLogo, Tooltip, FeeEstimateRow, useTradingFees, useMaxSpendable, useGasFeeEstimate, useFeeEstimate, useCanAffordTx, useHaltedDenoms, useMarkets, useAssetPrice, getChainNativeAssetDenom, createMarketId, formatUsdAmount, shortNumberFormat, LPTokenLogo, PageContainer, HeroGlow, Eyebrow, GradientText, HgCard, StatCard, StatStrip, Notice, hgVariant, usePausedMessages, PausedActionNotice, dateTimeText, dateText, timeText} from "@bze/bze-ui-kit";
+import {useAssets, useBalances, prettyAmount, uAmountToBigNumberAmount, amountToBigNumberUAmount, toBigNumber, createAmmRouter, useToast, useBZETx, getChainName, useAssetsValue, HighlightText, sanitizeNumberInput, getAddressSwapHistory, SwapHistory, addDebounce, useLiquidityPools, TokenLogo, Tooltip, SwapFeeSummary, buildSwapFeeLines, useTradingFees, useMaxSpendable, useGasFeeEstimate, useFeeEstimate, useCanAffordTx, useHaltedDenoms, useMarkets, useAssetPrice, getChainNativeAssetDenom, createMarketId, formatUsdAmount, shortNumberFormat, LPTokenLogo, PageContainer, HeroGlow, Eyebrow, GradientText, HgCard, StatCard, StatStrip, Notice, hgVariant, usePausedMessages, PausedActionNotice, dateTimeText, dateText, timeText} from "@bze/bze-ui-kit";
 import {exactOutputOvershoot, parseAmountInput, quoteSwap, swapRates, SwapInput, SwapQuote} from "@/lib/swap-quote";
 import {SLIPPAGE_PRESETS, isSlippagePreset, minimumSwapOutput, parseCustomSlippage} from "@/lib/slippage";
 import {AMM_SLIPPAGE_KEY, createLocalSlippageStore} from "@/lib/slippage-store";
@@ -407,13 +407,13 @@ const swapLayoutStore = createLocalSwapLayoutStore();
 const SPLIT_CARD_GLOW = '0 18px 50px -24px color-mix(in srgb, var(--chakra-colors-app-solid) 35%, transparent)';
 
 export default function SwapPage() {
-  const { denomTicker, getAsset, isVerifiedAsset } = useAssets();
+  const { denomTicker, denomDecimals, getAsset, isVerifiedAsset } = useAssets();
   const { getBalanceByDenom } = useBalances();
   const { pools, poolsData, liquidAssets, isLoading } = useLiquidityPools();
   const {toast} = useToast()
   const {tx, progressTrack} = useBZETx()
   const {isPaused} = usePausedMessages(['/bze.tradebin.MsgMultiSwap'])
-  const {fees: tradingFees, isLoading: tradingFeesLoading} = useTradingFees()
+  const {fees: tradingFees} = useTradingFees()
   const {address} = useChain(getChainName())
   const {denomUsdValue, compareValues} = useAssetsValue()
 
@@ -643,6 +643,14 @@ export default function SwapPage() {
     spend: swapSpend,
     moduleFee: takerFeeEstimate.resolvedFee,
     receive: swapReceive,
+  });
+  const swapFeeLines = buildSwapFeeLines({
+    route: routeResult,
+    amountIn: swapSpend ? toBigNumber(swapSpend.amount) : undefined,
+    payDenom: fromAsset?.denom ?? '',
+    takerFee: takerFeeEstimate.resolvedFee,
+    networkFee: swapGasFee.estimate && {denom: swapGasFee.estimate.denom, amount: swapGasFee.estimate.amount.toFixed(0)},
+    assets: {decimals: denomDecimals, ticker: denomTicker},
   });
   const hasFeeShortfall = !hasInsufficientBalance && Boolean(fromAmount) && !affordability.canAfford;
 
@@ -1289,16 +1297,9 @@ export default function SwapPage() {
                         <SummaryRow label="Price Impact">
                           <PriceImpactBadge percent={routeResult.priceImpact} />
                         </SummaryRow>
-                        <SummaryRow label="Swap Fee">
-                          {routeResult.feesPerHop.length > 0 && uAmountToAmount(routeResult.feesPerHop[0], fromAsset?.decimals ?? 6)} {fromAsset?.ticker || ''}
-                        </SummaryRow>
-                        <FeeEstimateRow
-                          size="sm"
-                          label="Taker Fee"
-                          fee={tradingFees.takerFee}
-                          isLoading={tradingFeesLoading}
-                          description="Fee paid to the network for executing the swap."
-                          txKind={swapSpec}
+                        <SwapFeeSummary
+                          lines={swapFeeLines}
+                          renderRow={({feeKey, label, children}) => <SummaryRow key={feeKey} label={label}>{children}</SummaryRow>}
                         />
                         <SummaryRow label="Rate">
                           <Flex direction="column" align="flex-end" gap="2px">

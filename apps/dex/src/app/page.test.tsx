@@ -578,12 +578,12 @@ describe("Swap page quoting", () => {
         expect(msg.value.routes).toEqual(["1"]);
         expect(msg.value.input).toEqual({ denom: "ubze", amount: soldMicro.toFixed(0) });
         expect(msg.value.minOutput.denom).toBe("uusdc");
-        // Default slippage is 0.5 % under the chain's whole-unit output for the sold amount, rounded
+        // Default slippage is 1 % under the chain's whole-unit output for the sold amount, rounded
         // down; the quote reaches at least the 0.1 USDC typed.
         const chainOut = quoteExactInput(createAmmRouter([bzeUsdcPool()]), "ubze", "uusdc", soldMicro)!.amountOut;
         expect(chainOut.isInteger()).toBe(true);
         expect(chainOut.gte(100000)).toBe(true);
-        expect(msg.value.minOutput.amount).toBe(chainOut.multipliedBy(0.995).integerValue(BigNumber.ROUND_FLOOR).toFixed());
+        expect(msg.value.minOutput.amount).toBe(chainOut.multipliedBy(0.99).integerValue(BigNumber.ROUND_FLOOR).toFixed());
         expect(fromInput().value).toBe("");
         expect(toInput().value).toBe("");
     });
@@ -738,7 +738,7 @@ describe("Swap page quoting", () => {
             expect(msg.value.input).toEqual({ denom: "uusdc", amount: "500" });
             expect(msg.value.minOutput).toEqual({
                 denom: "uctl",
-                amount: dustQuote().amountOut.multipliedBy(0.995).integerValue(BigNumber.ROUND_FLOOR).toFixed(),
+                amount: dustQuote().amountOut.multipliedBy(0.99).integerValue(BigNumber.ROUND_FLOOR).toFixed(),
             });
         });
 
@@ -879,7 +879,7 @@ describe("Swap page slippage", () => {
         renderSwap();
         fireEvent.change(fromInput(), { target: { value: "1000" } });
 
-        expect(screen.getByText(/0\.5% max slippage/)).toBeInTheDocument();
+        expect(screen.getByText(/1% max slippage/)).toBeInTheDocument();
     });
 
     it("toggles the editor from the summary line", () => {

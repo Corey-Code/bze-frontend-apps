@@ -145,6 +145,7 @@ describe("GetTab", () => {
         expect(screen.getByTestId("get-quote")).toHaveTextContent("1.23 PAGE");
         expect(screen.getByTestId("get-quote")).toHaveTextContent("Price impact0.42%");
         expect(screen.getByTestId("get-quote")).toHaveTextContent("Network fee≈ 0.02 BZE");
+        expect(screen.getByTestId("get-quote")).toHaveTextContent("DEX fee≈ 0.1 BZE");
 
         await user.click(getButton());
 
@@ -158,6 +159,21 @@ describe("GetTab", () => {
             minOutput: {denom: T, amount: "1222222"},
         });
         await waitFor(() => expect(amountField()).toHaveValue(""));
+    });
+
+    it("shows the DEX fee in the community token when it can pay the fee", async () => {
+        useFeeEstimate.mockImplementation(() => ({resolvedFee: {denom: T, amount: "250000"}, maxSpendReserve: () => undefined, isLoading: false}));
+        const user = renderTab();
+
+        await user.type(amountField(), "10");
+
+        expect(screen.getByTestId("get-quote")).toHaveTextContent("DEX fee≈ 0.25 PAGE");
+    });
+
+    it("starts at 1% max slippage", () => {
+        renderTab();
+
+        expect(screen.getByRole("button", {name: "1%"})).toHaveAttribute("aria-pressed", "true");
     });
 
     it("swaps BZE into T with the slippage picked", async () => {

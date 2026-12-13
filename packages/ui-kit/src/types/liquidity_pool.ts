@@ -25,6 +25,9 @@ export interface SwapRouteResult {
     pools: LiquidityPoolSDKType[];
     expectedOutput: BigNumber;
     priceImpact: BigNumber;
+    /** Pool fees of the whole route, in the output token. */
     totalFees: BigNumber;
+    /** The output the route would give with no pool fee, in the output token. Zero or missing: unknown. */
+    outputWithoutFees?: BigNumber;
     feesPerHop: BigNumber[];
 }
