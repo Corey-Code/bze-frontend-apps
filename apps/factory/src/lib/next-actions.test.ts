@@ -53,6 +53,12 @@ describe("nextActions", () => {
         expect(target(r.recommended)).toEqual({ app: "dex", href: `${DEX}/staking?search=HONEY` });
     });
 
+    it("simpleRewardCreated: Stake on DEX opens the new reward's DEX page once its id is known", () => {
+        const r = nextActions("simpleRewardCreated", { stakedDenom: HONEY, stakedTicker: "HONEY", rewardId: "18" });
+        expect(keys(r)).toEqual({ recommended: "stakeOnDex", more: [] });
+        expect(target(r.recommended)).toEqual({ app: "dex", href: `${DEX}/staking/details?id=simple%3A18` });
+    });
+
     it("compoundedCreated: Stake on DEX, then Add more rewards", () => {
         const r = nextActions("compoundedCreated", { denom: HONEY, ticker: "HONEY" });
         expect(keys(r)).toEqual({ recommended: "stakeOnDex", more: ["moreRewards"] });

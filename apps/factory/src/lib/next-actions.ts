@@ -65,6 +65,8 @@ export interface NextActionContext {
     /** The staked token of a reward. */
     stakedDenom?: string;
     stakedTicker?: string;
+    /** simpleRewardCreated: the new reward's id, once read back from the tx. */
+    rewardId?: string;
     /** prizeAdded: it went to a simple reward (extended, or airdropped through it). */
     viaSimpleReward?: boolean;
     /** multisendFinished, when the run was batched: downloads the report. */
@@ -112,6 +114,8 @@ const ROUTES = {
     dexPool: (poolId: string) => `${getDexApp().href}/pools/details?id=${q(poolId)}`,
     dexMarket: (base: string, quote: string) => `${getDexApp().href}/exchange/market?id=${q(createMarketId(base, quote))}`,
     dexStaking: (ticker: string) => `${getDexApp().href}/staking?search=${q(ticker)}`,
+    // The DEX page of one simple reward; its id there is the staking list's row id.
+    dexSimpleReward: (rewardId: string) => `${getDexApp().href}/staking/details?id=${q(`simple:${rewardId}`)}`,
     burnerCoin: (denom: string) => burnerCoinHref(getBurnerApp().href, denom),
 }
 
@@ -122,8 +126,9 @@ interface Candidate extends NextAction {
     done?: boolean;
 }
 
-function stakeOnDex(ticker: string | undefined): Candidate {
-    const stakingUrl = ROUTES.dexStaking(name(ticker))
+/** Straight to the reward when its id is known, else the DEX staking list searched for the token. */
+function stakeOnDex(ticker: string | undefined, rewardId?: string): Candidate {
+    const stakingUrl = rewardId ? ROUTES.dexSimpleReward(rewardId) : ROUTES.dexStaking(name(ticker))
     return {
         key: 'stakeOnDex',
         icon: 'stake',
@@ -209,7 +214,7 @@ function candidatesFor(kind: NextActionKind, ctx: NextActionContext, facts?: Nex
         }]
 
     case 'simpleRewardCreated':
-        return [stakeOnDex(ctx.stakedTicker)]
+        return [stakeOnDex(ctx.stakedTicker, ctx.rewardId)]
 
     case 'compoundedCreated':
         return [stakeOnDex(ticker), moreRewards(denom, ticker)]
