@@ -30,42 +30,58 @@ const readSources = (): Source[] => {
     })
 }
 
-type Use = { path: string; namespace: string; method: string }
+type Use = { path: string; namespace: string; kind: string; method: string }
 
-/** `const { a, b: alias } = bze.x.MessageComposer.withTypeUrl` and `bze.x.MessageComposer.withTypeUrl.a(` */
+const FORM = '(withTypeUrl|fromPartial)'
+
+/** `const { a, b: alias } = bze.x.MessageComposer.withTypeUrl` and `bze.x.MessageComposer.withTypeUrl.a(` (also `fromPartial`). */
 const composerUses = (sources: Source[]): Use[] => {
     const uses: Use[] = []
     for (const { path, text } of sources) {
-        for (const m of text.matchAll(/\{([\w\s,:]+)\}\s*=\s*([\w.]+)\.MessageComposer\.withTypeUrl\b/g)) {
+        for (const m of text.matchAll(new RegExp(`\\{([\\w\\s,:]+)\\}\\s*=\\s*([\\w.]+)\\.MessageComposer\\.${FORM}\\b`, 'g'))) {
             for (const part of m[1].split(',')) {
                 const method = part.split(':')[0].trim()
-                if (method) uses.push({ path, namespace: m[2], method })
+                if (method) uses.push({ path, namespace: m[2], kind: m[3], method })
             }
         }
-        for (const m of text.matchAll(/([\w.]+)\.MessageComposer\.withTypeUrl\.(\w+)\(/g)) {
-            uses.push({ path, namespace: m[1], method: m[2] })
+        for (const m of text.matchAll(new RegExp(`([\\w.]+)\\.MessageComposer\\.${FORM}\\.(\\w+)\\(`, 'g'))) {
+            uses.push({ path, namespace: m[1], kind: m[2], method: m[3] })
         }
     }
     return uses
 }
 
-const composerOf = (namespace: string): Record<string, (value: unknown) => { typeUrl: string }> | undefined => {
+/** Files where `MessageComposer` appears more often than the two forms above account for: the scan cannot read those. */
+const unreadableForms = (sources: Source[]): string[] =>
+    sources.flatMap(({ path, text }) => {
+        const raw = (text.match(/MessageComposer/g) ?? []).length
+        const read = [...text.matchAll(new RegExp(`\\{([\\w\\s,:]+)\\}\\s*=\\s*([\\w.]+)\\.MessageComposer\\.${FORM}\\b`, 'g'))].length
+            + [...text.matchAll(new RegExp(`([\\w.]+)\\.MessageComposer\\.${FORM}\\.(\\w+)\\(`, 'g'))].length
+        return raw > read ? [`${path}: ${raw} MessageComposer uses, the scan reads ${read}`] : []
+    })
+
+const composerOf = (namespace: string, kind: string): Record<string, (value: unknown) => { typeUrl: string }> | undefined => {
     const node = namespace.split('.').reduce<any>((acc, key) => acc?.[key], ROOTS)
-    return node?.MessageComposer?.withTypeUrl
+    return node?.MessageComposer?.[kind]
 }
 
 describe('messages the apps send', () => {
-    const uses = composerUses(readSources())
+    const sources = readSources()
+    const uses = composerUses(sources)
 
     it('finds the messages the apps send (guards the scan itself)', () => {
         expect(uses.length).toBeGreaterThan(20)
         expect(uses.map((u) => u.method)).toEqual(expect.arrayContaining(['mint', 'multiSwap', 'send']))
     })
 
+    it('reads every MessageComposer use in the sources', () => {
+        expect(unreadableForms(sources)).toEqual([])
+    })
+
     it('has an encoder in the signing client for every one of them', () => {
         const missing = new Set<string>()
-        for (const { path, namespace, method } of uses) {
-            const build = composerOf(namespace)?.[method]
+        for (const { path, namespace, kind, method } of uses) {
+            const build = composerOf(namespace, kind)?.[method]
             if (!build) {
                 missing.add(`${namespace}.${method} (${path}): not a bzejs composer method, the scan cannot read it`)
                 continue
