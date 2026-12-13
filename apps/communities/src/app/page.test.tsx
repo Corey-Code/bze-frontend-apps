@@ -117,7 +117,7 @@ beforeEach(() => {
     });
     useCommunitiesContext.mockReset();
     useDirectoryData.mockReset();
-    useDirectoryData.mockReturnValue({kits: new Map(), denomRewards: [], stakingRewards: [], isLoading: false});
+    useDirectoryData.mockReturnValue({kits: new Map(), denomRewards: [], poolSchedules: new Map(), stakingRewards: [], isLoading: false});
 });
 
 describe("Communities token directory page", () => {
@@ -248,6 +248,7 @@ describe("Communities token directory page", () => {
         useDirectoryData.mockReturnValue({
             kits: new Map(),
             denomRewards: [{staking_denom: a}],
+            poolSchedules: new Map(),
             stakingRewards: [{staking_denom: b, payouts: 0, duration: 5}],
             isLoading: false,
         });

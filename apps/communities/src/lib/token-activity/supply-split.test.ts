@@ -1,4 +1,5 @@
 import {describe, expect, it} from "vitest";
+import {sumStakedAmount} from "@bze/bze-ui-kit";
 
 import {formatShare, type SplitHolder, supplySplit, topWallets} from "./supply-split";
 
@@ -23,8 +24,7 @@ describe("supplySplit", () => {
     it("splits NOAD's supply the way the canvas draws it", () => {
         const parts = supplySplit({
             supply: "1000880000000",
-            holdersPoolStaked: "20000000",
-            programsStaked: ["5000000"],
+            staked: "25000000",
             rewardsModuleBalance: "7056000000",
             dexModuleBalance: "964433611",
             holders: NOAD_HOLDERS,
@@ -41,11 +41,15 @@ describe("supplySplit", () => {
         expect(parts.find((part) => part.key === "top10")?.share).toBeCloseTo(99.1973, 3);
     });
 
-    it("adds every program staking T to the holders pool", () => {
+    it("takes the staked part from ui-kit's staked amount: holders pool + every program staking T", () => {
+        const T = "factory/bze1owner/ut";
         const [staked] = supplySplit({
             supply: 1000,
-            holdersPoolStaked: 10,
-            programsStaked: [5, "7", 0],
+            staked: sumStakedAmount(T, {staked_amount: "10"}, [
+                {staking_denom: T, staked_amount: "5", payouts: 1, duration: 10},
+                {staking_denom: T, staked_amount: "7", payouts: 10, duration: 10},
+                {staking_denom: "ubze", staked_amount: "900", payouts: 1, duration: 10},
+            ]).total,
             rewardsModuleBalance: 100,
             dexModuleBalance: 0,
             holders: [],
@@ -57,8 +61,7 @@ describe("supplySplit", () => {
     it("clamps the reward budgets and the rest at 0", () => {
         const parts = supplySplit({
             supply: 100,
-            holdersPoolStaked: 50,
-            programsStaked: [],
+            staked: 50,
             rewardsModuleBalance: 30,
             dexModuleBalance: 20,
             holders: [wallet("a", "90")],
@@ -70,8 +73,7 @@ describe("supplySplit", () => {
     it("reads a missing or broken amount as 0", () => {
         const parts = supplySplit({
             supply: "",
-            holdersPoolStaked: "nope",
-            programsStaked: ["-5"],
+            staked: "nope",
             rewardsModuleBalance: "",
             dexModuleBalance: "",
             holders: [],

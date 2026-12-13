@@ -24,10 +24,11 @@ export interface SplitHolder {
 export interface SupplySplitInput {
     /** Base units. */
     supply: BigNumber.Value;
-    /** T staked in the holders pool (denom reward `staked_amount`), base units. */
-    holdersPoolStaked: BigNumber.Value;
-    /** `staked_amount` of every fixed-term program whose staking denom is T, base units. */
-    programsStaked: BigNumber.Value[];
+    /**
+     * T staked, base units: ui-kit's `sumStakedAmount(...).total` (holders pool + every program
+     * staking T, finished ones included).
+     */
+    staked: BigNumber.Value;
     /** The rewards module's balance of T, base units. */
     rewardsModuleBalance: BigNumber.Value;
     /** The tradebin (DEX) module's balance of T, base units. */
@@ -59,7 +60,7 @@ export function topWallets(holders: SplitHolder[], count = TOP_HOLDERS): SplitHo
  */
 export function supplySplit(input: SupplySplitInput): SupplyPart[] {
     const supply = positive(input.supply);
-    const staked = input.programsStaked.reduce<BigNumber>((sum, amount) => sum.plus(positive(amount)), positive(input.holdersPoolStaked));
+    const staked = positive(input.staked);
     const budgets = BigNumber.max(positive(input.rewardsModuleBalance).minus(staked), 0);
     const dex = positive(input.dexModuleBalance);
     const top10 = topWallets(input.holders).reduce<BigNumber>((sum, holder) => sum.plus(positive(holder.balance)), new BigNumber(0));

@@ -2,30 +2,21 @@
 
 import {useCallback, useMemo} from "react";
 import {useQuery} from "@tanstack/react-query";
-import {getDenomReward, getStakingRewards} from "@bze/bze-ui-kit";
+import {getDenomReward, getStakingRewards, type StakedAmount, sumStakedAmount} from "@bze/bze-ui-kit";
 
 import {useScanAccount, useScanModules} from "@/hooks/token-activity";
 import type {ScanAccount, ScanHolder} from "@/lib/token-activity";
 import {type SupplyPart, supplySplit} from "@/lib/token-activity/supply-split";
 
-/** What T has staked, base units: the holders pool's total and each program staking T. */
-interface StakedTotals {
-    pool: string;
-    programs: string[];
-}
-
 /**
- * The same chain reads as the token page's Stake section: T's holders pool (`staked_amount`) and
- * every fixed-term program whose staking denom is T, finished ones included, since their stakes
- * still sit in the rewards module until they leave.
+ * What T has staked, base units (ui-kit's `sumStakedAmount`): the same chain reads as the token
+ * page's Stake section, T's holders pool and every fixed-term program whose staking denom is T,
+ * finished ones included, since their stakes still sit in the rewards module until they leave.
  */
-async function loadStakedTotals(denom: string): Promise<StakedTotals> {
+async function loadStakedTotals(denom: string): Promise<StakedAmount> {
     const [denomReward, programs] = await Promise.all([getDenomReward(denom), getStakingRewards()]);
 
-    return {
-        pool: denomReward?.staked_amount ?? "0",
-        programs: programs.list.filter((program) => program.staking_denom === denom).map((program) => program.staked_amount),
-    };
+    return sumStakedAmount(denom, denomReward, programs.list ?? []);
 }
 
 /** T's balance in a module account; undefined while unread or when the node didn't answer. */
@@ -71,8 +62,7 @@ export function useSupplySplit(denom: string, supply: string | null | undefined,
 
         return supplySplit({
             supply,
-            holdersPoolStaked: staked.data.pool,
-            programsStaked: staked.data.programs,
+            staked: staked.data.total,
             rewardsModuleBalance: rewardsBalance,
             dexModuleBalance: dexBalance,
             holders,
