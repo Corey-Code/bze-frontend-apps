@@ -6,7 +6,8 @@ import {configValueText, describeMessage, type MsgAction} from './proposal-descr
 import {snakeKeys} from './proposal-model';
 
 // The rows of a DAO's History tab as Scan's `include=proposals` answers them: the DAO's changes with the new
-// values read from the message that made them, and the settles of its proposals. An older answer (no `message`,
+// values read from the message that made them (for a proposal's change, from the proposal's messages), and the
+// settles of its proposals. An older answer (no `message`,
 // no settles) still reads as the plain changes. Everything read here is untrusted chain text: it only ever becomes
 // strings, never markup.
 
@@ -123,16 +124,39 @@ function describeSettle(row: Pick<ScanDaoEvent, 'attrs' | 'proposal_id'>): Descr
     return {title, details, icon: 'proposal', meta: '', proposalId: id};
 }
 
+/** The change kinds whose new values a proposal's messages hold (the rules, the name). */
+const PROPOSAL_VALUE_KINDS = ['EventDaoConfigUpdated', 'EventDaoMetadataUpdated'];
+
+/**
+ * The proposals whose messages the rows need for their new values: a rules or name change a proposal made (its own
+ * message is the settle). Each id once, in order.
+ */
+export function proposalsToRead(rows: readonly Pick<ScanDaoEvent, 'type' | 'proposal_id'>[]): string[] {
+    const ids: string[] = [];
+    for (const row of rows) {
+        const id = PROPOSAL_VALUE_KINDS.includes(eventKind(row.type)) ? proposalIdOf(row.proposal_id) : null;
+        if (id && !ids.includes(id)) ids.push(id);
+    }
+    return ids;
+}
+
 /**
  * One row of the History tab in plain words. A settle names the proposal and how it ended. A change says what
- * changed with the new values its message holds (a direct update, an admin execute); a change a proposal made
- * links that proposal instead (its message is the settle, the new values are on the proposal's page).
+ * changed with the new values its message holds (a direct update, an admin execute). A change a proposal made links
+ * that proposal; its message is the settle, so its new values come from the proposal's messages (`proposalMsgs`,
+ * see `proposalsToRead`) once they are read, and until then (or when they cannot be read) it keeps the plain words.
  */
-export function describeHistoryRow(row: Pick<ScanDaoEvent, 'type' | 'attrs' | 'message' | 'proposal_id'>, ctx: HistoryRowContext): DescribedRow {
+export function describeHistoryRow(
+    row: Pick<ScanDaoEvent, 'type' | 'attrs' | 'message' | 'proposal_id'>,
+    ctx: HistoryRowContext,
+    proposalMsgs?: readonly unknown[] | null,
+): DescribedRow {
     if (eventKind(row.type) === PROPOSAL_SETTLED) return describeSettle(row);
     const described = describeDaoEvent(row, ctx);
     const proposalId = proposalIdOf(row.proposal_id);
-    const values = proposalId ? null : newValues(row, ctx);
+    const values = !proposalId ? newValues(row, ctx)
+        : proposalMsgs && PROPOSAL_VALUE_KINDS.includes(eventKind(row.type)) ? newValues({...row, message: {msgs: proposalMsgs}}, ctx)
+            : null;
     return {...described, details: values ?? described.details, proposalId};
 }
 

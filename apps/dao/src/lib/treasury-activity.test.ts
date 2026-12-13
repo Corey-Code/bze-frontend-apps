@@ -56,6 +56,9 @@ describe("the Treasury tab's URL", () => {
         expect(parseTreasuryQuery("tab=treasury&category=dex&denom=factory/bze1x/uhoney&incoming=1&page=3"))
             .toEqual({category: "dex", denom: "factory/bze1x/uhoney", incoming: true, page: 3});
         expect(parseTreasuryQuery("category=evil&denom=%3Cscript%3E&incoming=yes&page=-2")).toEqual({category: null, denom: null, incoming: false, page: 1});
+        // Scan's denom rule: at least three characters
+        expect(parseTreasuryQuery("denom=ab").denom).toBeNull();
+        expect(parseTreasuryQuery("denom=abc").denom).toBe("abc");
     });
 
     it("writes them next to tab=treasury, empty ones and page 1 left out, and round-trips", () => {

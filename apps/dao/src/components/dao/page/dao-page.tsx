@@ -99,7 +99,7 @@ const Body = ({deps, proposalDeps, subDaoDeps, nominationDeps, treasuryScan, vie
                 </chakra.div>
             )}
             {tab === 'proposals' && <ProposalsTab deps={proposalDeps} daoId={dao.id} nameOf={nameOf} newProposal={actions.newProposal} />}
-            {tab === 'history' && <HistoryTab deps={deps} daoId={dao.id} daoAddress={dao.address} nameOf={nameOf} creator={detail?.creator} />}
+            {tab === 'history' && <HistoryTab deps={deps} daoId={dao.id} daoAddress={dao.address} nameOf={nameOf} creator={detail?.creator} proposals={proposalDeps.scan} />}
             {tab === 'treasury' && (
                 <TreasuryTab scan={treasuryScan} daoId={dao.id} daoAddress={dao.address} nameOf={nameOf} denoms={view.treasury.ok ? view.treasury.value.map((c) => c.denom) : []} />
             )}

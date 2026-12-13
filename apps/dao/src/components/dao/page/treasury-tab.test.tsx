@@ -78,6 +78,13 @@ describe("the Treasury tab", () => {
         expect(nav.push).toHaveBeenCalledWith("/dao/2?tab=treasury&category=received&denom=ubze&page=3", {scroll: false});
     });
 
+    it("incoming=1 in the URL asks Scan for the money in only", async () => {
+        const scan = renderTab(async () => ({items: [row(9)], next_cursor: null, total: 1}), "tab=treasury&incoming=1");
+        await screen.findAllByTestId("treasury-item");
+        expect(scan.activity).toHaveBeenCalledWith(DAO, {page: 1}, 20, {category: null, denom: null, incoming: true});
+        expect(screen.getByTestId("treasury-incoming")).toBeChecked();
+    });
+
     it("the token filter offers the treasury's tokens by ticker", async () => {
         renderTab(async () => ({items: [], next_cursor: null, total: 0}));
         const options = within(screen.getByTestId("treasury-denom")).getAllByRole("option").map((o) => o.textContent);

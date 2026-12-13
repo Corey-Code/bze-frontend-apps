@@ -130,7 +130,7 @@ export interface TreasuryQuery extends TreasuryFilters {
     page: number;
 }
 
-const DENOM = /^[a-zA-Z][a-zA-Z0-9/:._-]{1,127}$/;
+const DENOM = /^[a-zA-Z][a-zA-Z0-9/:._-]{2,127}$/;
 
 /** Reads `?category=`, `?denom=`, `?incoming=1` and `?page=`; anything unknown or malformed is left out. */
 export function parseTreasuryQuery(search: string | URLSearchParams): TreasuryQuery {

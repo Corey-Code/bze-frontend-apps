@@ -1,5 +1,5 @@
 import {describe, expect, it} from "vitest";
-import {describeHistoryRow, historyRowKey} from "./dao-history-rows";
+import {describeHistoryRow, historyRowKey, proposalsToRead} from "./dao-history-rows";
 
 const DAO = "bze1daoaddressxxxxxxxxxxxxxxxxxxxxxxxxxxx";
 const ctx = {
@@ -16,6 +16,12 @@ describe("describeHistoryRow: settles", () => {
             .toEqual({title: "Proposal #12 passed and its actions ran", details: [], icon: "proposal", meta: "", proposalId: "12"});
         expect(describeHistoryRow(row("ProposalSettled", {proposal_id: 3, status: "execution_failed", execution_error: "  out of funds "}), ctx).details).toEqual(["Error: out of funds"]);
         expect(describeHistoryRow(row("ProposalSettled", {proposal_id: 3, status: "something_new"}), ctx).title).toBe("Proposal #3 was settled");
+        expect(describeHistoryRow(row("ProposalSettled", {proposal_id: 4, status: "rejected", executed: false}), ctx)).toMatchObject({title: "Proposal #4 was rejected", details: [], proposalId: "4"});
+        expect(describeHistoryRow(row("ProposalSettled", {proposal_id: 5, status: "expired"}), ctx)).toMatchObject({
+            title: "Proposal #5 expired",
+            details: ["It passed but its actions never ran before the retry deadline."],
+            proposalId: "5",
+        });
     });
 
     it("an id that is not a positive integer links nothing", () => {
@@ -68,6 +74,36 @@ describe("describeHistoryRow: changes with their message", () => {
     it("an old answer (no message) and a block-level row (null) keep the plain words", () => {
         expect(describeHistoryRow(row("EventDaoConfigUpdated", {fields: ["min_quorum"]}), ctx).details).toEqual(["Changed: quorum"]);
         expect(describeHistoryRow(row("EventDaoConfigUpdated", {fields: ["min_quorum"]}, {message: null, proposal_id: null}), ctx).details).toEqual(["Changed: quorum"]);
+    });
+});
+
+describe("a change a proposal made", () => {
+    const msgs = [
+        {"@type": "/bze.dao.MsgUpdateDaoConfig", authority: DAO, dao_id: "2", config: {min_quorum: "0.25", threshold: "0.5"}},
+        {"@type": "/bze.dao.MsgUpdateDaoConfig", authority: "bze1sub", dao_id: "7", config: {min_quorum: "0.9"}},
+    ];
+
+    it("reads the new values from the proposal's messages, for this DAO only", () => {
+        const d = describeHistoryRow(row("EventDaoConfigUpdated", {fields: ["min_quorum"]}, {message: {sender: "bze1s", proposal_id: "9"}, proposal_id: 9}), ctx, msgs);
+        expect(d).toMatchObject({details: ["Changed: quorum → 25%"], proposalId: "9"});
+    });
+
+    it("without the proposal's messages (not read yet, or unreadable) keeps the plain words", () => {
+        for (const m of [undefined, null]) {
+            expect(describeHistoryRow(row("EventDaoConfigUpdated", {fields: ["min_quorum"]}, {message: {sender: "bze1s"}, proposal_id: 9}), ctx, m).details).toEqual(["Changed: quorum"]);
+        }
+    });
+
+    it("proposalsToRead: the proposals of the page's rules and name changes, once each", () => {
+        expect(proposalsToRead([
+            {type: "EventDaoConfigUpdated", proposal_id: 9},
+            {type: "EventDaoMetadataUpdated", proposal_id: 9},
+            {type: "bze.dao.EventDaoMetadataUpdated", proposal_id: 11},
+            {type: "EventDaoMembersUpdated", proposal_id: 12},
+            {type: "ProposalSettled", proposal_id: 13},
+            {type: "EventDaoConfigUpdated", proposal_id: null},
+            {type: "EventDaoConfigUpdated"},
+        ])).toEqual(["9", "11"]);
     });
 });
 
