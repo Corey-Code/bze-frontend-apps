@@ -58,7 +58,15 @@ vi.mock("@/components/ui/color-mode", () => ({
 
 // Sections with data of their own, covered by their own tests.
 vi.mock("@/components/token-site/key-numbers", () => ({KeyNumbers: () => <div data-testid="key-numbers"/>}));
-vi.mock("@/components/token-site/stake/holders-pool", () => ({HoldersPool: () => <div data-testid="holders-pool"/>}));
+// The token has a holders pool, so the hero and the phone bar offer Stake.
+vi.mock("@/components/token-site/stake/holders-pool", () => ({
+    HoldersPool: ({onPoolKnown}: { onPoolKnown?: (hasPool: boolean) => void }) => {
+        useEffect(() => {
+            onPoolKnown?.(true);
+        }, [onPoolKnown]);
+        return <div data-testid="holders-pool"/>;
+    },
+}));
 vi.mock("@/components/token-site/stake/fixed-term-programs", () => ({FixedTermPrograms: () => <div data-testid="fixed-term-programs"/>}));
 vi.mock("@/components/token-site/burn/burn-section", () => ({BurnSection: () => <div data-testid="burn-section"/>}));
 vi.mock("@/components/token-site/trade/trade-section", () => ({TradeSection: () => <div data-testid="trade-section"/>}));
@@ -167,7 +175,7 @@ describe("Communities token page", () => {
         expect(screen.getByTestId("token-site-change")).toHaveTextContent("−1.50% today");
         expect(screen.getAllByRole("button", {name: "Get BRAND"}).length).toBeGreaterThan(0);
         // Hero and phone bar both scroll to the Stake section.
-        for (const link of screen.getAllByRole("link", {name: "Stake BRAND"})) {
+        for (const link of await screen.findAllByRole("link", {name: "Stake BRAND"})) {
             expect(link).toHaveAttribute("href", "#stake");
         }
         expect(screen.getByTestId("key-numbers")).toBeInTheDocument();

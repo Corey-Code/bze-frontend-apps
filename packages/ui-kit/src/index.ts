@@ -187,6 +187,7 @@ export { appIdentity, appAccentColor } from './constants/app-identity';
 export type { AppKey, BrandedAppKey, AppAccent, AppIdentity } from './constants/app-identity';
 export { MAINNET_CHAIN_INFO_FALLBACK, TESTNET_CHAIN_INFO_FALLBACK } from './constants/keplr';
 export { BZE_TESTNET_2_SUGGEST_CHAIN, BZE_TESTNET_NETWORK } from './constants/testnet';
+export { TESTNET_RIBBON_HEIGHT, testnetRibbonHeight } from './constants/testnet_ribbon';
 export {
     BZE_SKIP_CHAIN_ID, BZE_NATIVE_DENOM,
     getSkipProxyUrl, isCrossChainEnabled, isSkipEnabled,

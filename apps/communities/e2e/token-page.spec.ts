@@ -24,6 +24,8 @@ test("the branded token renders its name, hero and key numbers", async ({page}) 
     await page.goto(tokenPage(NOAD));
 
     await expect(page.getByRole("heading", {level: 1, name: "NoAdminToken"})).toBeVisible();
+    // NOAD has a holders pool, so the hero offers Stake.
+    await expect(page.locator("#top").getByRole("link", {name: "Stake NOAD"})).toHaveAttribute("href", "#stake");
     await expect(page.getByText("no admin test token yes yes")).toBeVisible();
     await expect(page.getByTestId("token-site-price")).toHaveText("$0.1");
 
@@ -339,7 +341,9 @@ test("fixed-term programs show only the running ones to a visitor", async ({page
     await expect(running.getByTestId("program-apr")).toHaveText("365%APR");
     await expect(running.getByTestId("program-terms"))
         .toHaveText("Paid daily10 NOADEnds in23 daysUnlock time3 daysTotal staked1,000 NOADMinimum5 NOAD");
-    await expect(running.getByRole("button")).toHaveCount(0);
+    // A visitor is asked to connect, as in the holders pool.
+    await expect(running.getByRole("button")).toHaveCount(1);
+    await expect(running.getByRole("button", {name: "Connect to stake"})).toBeVisible();
 });
 
 test("a token whose only program has finished shows no fixed-term programs", async ({page}) => {
@@ -347,6 +351,9 @@ test("a token whose only program has finished shows no fixed-term programs", asy
 
     await expect(page.getByTestId("holders-pool-empty")).toBeVisible();
     await expect(page.getByTestId("fixed-term-programs")).toHaveCount(0);
+    // Nothing to stake in: the hero offers no Stake and the section has no intro.
+    await expect(page.locator("#top").getByRole("link", {name: /^Stake /})).toHaveCount(0);
+    await expect(page.locator("#stake")).not.toContainText("Stake in the holders pool");
 });
 
 const TESTUSD = "factory/bze1z3mkcr2jz424w6m49frgjmy9uhlrx69phqwg3l/testusd";

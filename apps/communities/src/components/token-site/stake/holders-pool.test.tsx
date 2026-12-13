@@ -129,6 +129,8 @@ describe("HoldersPool", () => {
         renderPool();
 
         expect(screen.getByTestId("holders-pool-empty")).toHaveTextContent("No holders pool yet");
+        expect(screen.getByTestId("holders-pool-empty"))
+            .toHaveTextContent("A holders pool shares daily rewards among everyone staking PAGE. Anyone can start one.");
         const link = screen.getByRole("link", {name: "Start a holders pool"});
         expect(link).toHaveAttribute("href", "https://factory.example/denom-reward/new?denom=factory%2Fbze1owner%2Fupage");
         expect(link).toHaveAttribute("target", "_blank");
