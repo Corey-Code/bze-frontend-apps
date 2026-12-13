@@ -84,7 +84,7 @@ describe("Burner coin page, IBC coins", () => {
         renderPage("ibc/ABC");
 
         expect(screen.getByText("About IBC coins")).toBeInTheDocument();
-        expect(screen.getByText(/BeeZee cannot burn them\. Coins you send here are locked forever/)).toBeInTheDocument();
+        expect(screen.getByText(/BeeZee cannot burn them\. Locked forever: no one can take them back/)).toBeInTheDocument();
         expect(screen.queryByText(/exchange these coins to BZE/)).not.toBeInTheDocument();
     });
 
