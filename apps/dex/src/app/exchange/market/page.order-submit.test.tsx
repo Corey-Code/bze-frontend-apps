@@ -38,6 +38,8 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => {
     return {
         ...actual,
         useMarket: () => ({ market: MARKET, marketId: MARKET_ID, marketData: undefined }),
+        // The markets have loaded, so the page shows the market, not the not-found card.
+        useAssetsContext: () => ({ isLoadingData: false, isLoading: false }),
         useAsset: (denom: string) => ({ asset: assets[denom], isLoading: false }),
         useBalance: (denom: string) => ({ balance: { denom, amount: new BigNumber(0) } }),
         useBalances: () => ({ getBalanceByDenom: (denom: string) => ({ denom, amount: new BigNumber("1000000000000") }) }),
