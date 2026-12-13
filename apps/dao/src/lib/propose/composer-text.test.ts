@@ -47,6 +47,8 @@ describe("sizeLine", () => {
 
 it("slotsLine counts the proposals in voting against the DAO's limit", () => {
     expect(slotsLine(2, 10)).toBe("2 of 10 proposal slots are in use.");
+    expect(slotsLine(1, 10)).toBe("1 of 10 proposal slots is in use.");
+    expect(slotsLine(0, 10)).toBe("0 of 10 proposal slots are in use.");
 });
 
 describe("pickerSubtitle", () => {

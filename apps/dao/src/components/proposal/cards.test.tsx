@@ -1,9 +1,9 @@
 import type {ReactNode} from "react";
-import {describe, expect, it} from "vitest";
-import {render, screen, within} from "@testing-library/react";
+import {describe, expect, it, vi} from "vitest";
+import {render, screen, waitFor, within} from "@testing-library/react";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
 import type {DaoParams} from "@bze/bze-ui-kit";
-import {modelFromChain} from "@/lib/proposal-model";
+import {modelFromChain, type ScanOutcome} from "@/lib/proposal-model";
 import type {ProposalPageData} from "@/lib/proposal-loader";
 import type {MsgAction} from "@/lib/proposal-describe";
 import {CONFIG, PROPOSAL, RESPONSE} from "@/test/proposal-fixtures";
@@ -224,7 +224,30 @@ describe("TimelinePanel and MoneyPanel", () => {
         expect(items.map((i) => i.getAttribute("data-dot"))).toEqual(["done", "next", "later", "later"]);
         expect(items[2]).toHaveTextContent("Settled: counted, and if it passed its actions run");
         expect(items[2]).toHaveTextContent("From 30 Oct, 11:20 UTC, by anyone");
-        expect(items[3]).toHaveTextContent(/^If the actions fail, anyone can retry until thenUntil 13 Nov, 11:20 UTC/);
+        expect(items[3]).toHaveTextContent(/^If the actions fail, anyone can retryUntil 13 Nov, 11:20 UTC/);
+    });
+
+    it("a proposal cancelled before its planned end: the cancel's real day from its block, also after that end has passed", async () => {
+        const data = dataOf({status: "CANCELLED" as never});
+        const model = {...data.model, outcome: {cancelledHeight: 300, settledHeight: null, settles: []} as unknown as ScanOutcome};
+        const blockTime = vi.fn(async () => "2026-10-27T08:00:00Z");
+        wrap(<TimelinePanel data={{...data, model}} nowMs={Date.parse("2026-11-05T00:00:00Z")} closeTimes={{blockTime, cancelledHeight: vi.fn(async () => null)}} />);
+        const end = () => screen.getAllByTestId("timeline-item").find((i) => i.getAttribute("data-kind") === "voting-end")!;
+        await waitFor(() => expect(end()).toHaveTextContent("Cancelled on 27 Oct."));
+        expect(end()).toHaveTextContent("Planned voting end (not reached)");
+        expect(blockTime).toHaveBeenCalledWith(300);
+        const cancelled = screen.getAllByTestId("timeline-item").find((i) => i.getAttribute("data-kind") === "cancelled")!;
+        expect(within(cancelled).getByTestId("timeline-time")).toHaveTextContent("27 Oct, 08:00 UTC");
+    });
+
+    it("the close time cannot be read (Scan unreachable): today's words, no crash", async () => {
+        const data = dataOf({status: "CANCELLED" as never});
+        const model = {...data.model, outcome: {cancelledHeight: 300, settledHeight: null, settles: []} as unknown as ScanOutcome};
+        const blockTime = vi.fn(async () => null);
+        wrap(<TimelinePanel data={{...data, model}} nowMs={NOW} closeTimes={{blockTime, cancelledHeight: vi.fn(async () => null)}} />);
+        await waitFor(() => expect(blockTime).toHaveBeenCalled());
+        const end = screen.getAllByTestId("timeline-item").find((i) => i.getAttribute("data-kind") === "voting-end")!;
+        expect(end).toHaveTextContent("It was cancelled before then.");
     });
 
     it("Deposit and cost as rows", () => {
