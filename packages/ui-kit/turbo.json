@@ -1,0 +1,12 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "test": {
+      // signing_client_setup.apps.test.ts reads the source of every app, so a change in an app
+      // must invalidate this package's cached test run. Without this, an app-only PR would replay
+      // the cached result and the check would never look at the new code.
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/apps/*/src/**"]
+    }
+  }
+}

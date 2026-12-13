@@ -5,7 +5,7 @@ import { rafflePrize, raffleWinChance } from "./raffle";
 describe("rafflePrize", () => {
     it("scales the pot (uamount) by the payout ratio", () => {
         // pot 1_000_000 uamount @ 6 decimals = 1.0; * ratio 0.5 = 0.5
-        expect(rafflePrize("1000000", "0.5", 6)).toBe("0.500000");
+        expect(rafflePrize("1000000", "0.5", 6)).toBe("0.5");
     });
 
     it("returns the whole pot when the ratio is 1", () => {

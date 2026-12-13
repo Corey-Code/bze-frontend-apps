@@ -103,6 +103,14 @@ export function startingPrice(baseAmount: string, quoteAmount: string): BigNumbe
     return quote.div(base)
 }
 
+// the chain's price precision (MAX_PRICE_DECIMALS in ui-kit's amount.ts)
+const PRICE_DECIMALS = 14
+
+/** The starting price as text: exact in plain notation, cut to the chain's 14 price decimals (a division can repeat forever). */
+export function startingPriceText(price: BigNumber): string {
+    return price.decimalPlaces(PRICE_DECIMALS, BigNumber.ROUND_DOWN).toFixed()
+}
+
 /** The MsgCreateLiquidityPool fields, from the answers in micro-units: pair sorted, swap fee as a fraction, `stable: false`. */
 export function createPoolMsgValue(input: {
     creator: string;

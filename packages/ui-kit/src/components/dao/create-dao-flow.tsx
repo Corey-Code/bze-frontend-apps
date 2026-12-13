@@ -20,6 +20,7 @@ import {useTxFeeDenom} from '../../hooks/useTxFeeDenom';
 import {FeeEstimateRow} from '../fee-estimate';
 import {prettyAmount, uAmountToBigNumberAmount} from '../../utils/amount';
 import {DaoCreated, FetchTxEvents} from '../../utils/dao/created';
+import {plural} from '../../utils/plural';
 import BigNumber from 'bignumber.js';
 import {buildCreateDaoMsg} from '../../utils/dao/msgs';
 import {
@@ -540,7 +541,7 @@ const Wizard = ({preset, locked, draft: savedDraft, onDraftChange, services, par
                 ? (subDao
                     ? `${summary.count} reward${summary.count === 1 ? '' : 's'}${summary.stakingDenom ? ` staking ${denomTicker(summary.stakingDenom)}` : ''}`
                     : rewardsText)
-                : `${validMembers(draft.membersText).length} members`,
+                : `${validMembers(draft.membersText).length} ${plural(validMembers(draft.membersText).length, 'member', 'members')}`,
         admin: draft.adminChoice === 'voters' ? 'Nobody: its voters decide' : draft.adminChoice === 'me' ? 'You, for now' : adminIsDao ? adminIsDao.name : draft.adminAddress,
         rules: presetName,
         review: '',

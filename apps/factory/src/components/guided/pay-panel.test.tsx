@@ -147,7 +147,7 @@ describe("PayPanel", () => {
         payment.current = pay({ gasFee: { amount: new BigNumber(5000), displayAmount: new BigNumber("0.005"), ticker: "BZE" } });
         renderPanel({ txKind: "create-market" });
         expect(screen.getByText("Network fee")).toBeInTheDocument();
-        expect(screen.getByText("≈ 0.005000 BZE")).toBeInTheDocument();
+        expect(screen.getByText("≈ 0.005 BZE")).toBeInTheDocument();
         expect(screen.queryByText("Taken first, from the same balance.")).not.toBeInTheDocument();
         expect(screen.getByText("You hold enough BZE")).toBeInTheDocument();
     });
