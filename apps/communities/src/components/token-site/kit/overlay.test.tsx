@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
 import {createHiveGlowSystem, type DenomBranding} from "@bze/bze-ui-kit";
 import {forbidNetwork} from "@bze/vitest-preset/no-network";
+import {rulesFor} from "@/test-support/css-rules";
 
 vi.mock("@/components/ui/color-mode", () => ({
     useColorMode: () => ({colorMode: "dark", setColorMode: vi.fn(), toggleColorMode: vi.fn()}),
@@ -122,6 +123,8 @@ describe("TsDialog", () => {
             </ChakraProvider>,
         );
 
-        expect(screen.getByTestId("token-site-backdrop")).toHaveStyle({background: "var(--chakra-colors-hg-backdrop)"});
+        const rules = rulesFor(screen.getByTestId("token-site-backdrop"));
+        expect(rules).toMatch(/var\(--chakra-colors-hg-backdrop\)/);
+        expect(rules).not.toMatch(/color-mix/);
     });
 });
