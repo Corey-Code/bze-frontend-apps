@@ -10,6 +10,7 @@ import {DaoModuleUnsupported, parseDaoId, type Part} from './dao-view-loader';
 import {modelFromChain, modelFromScan, type ProposalModel} from './proposal-model';
 import type {ScanOptionCounts, ScanProposalDetail, ScanVoteList} from './proposal-types';
 import type {SubDaoLookup} from './sub-dao-created';
+import type {CloseTimes} from './close-times';
 
 /** What the proposal pages read from the chain, injected so tests need no network. */
 export interface ProposalChain {
@@ -38,6 +39,8 @@ export interface ProposalDeps {
     subDaos?: Pick<SubDaoLookup, 'txEvents' | 'daosByAdmin'>;
     /** The spendable balances of an account (the DAO's treasury); throws when they cannot be read. Without it the treasury is not checked. */
     treasury?: (address: string) => Promise<DaoCoin[]>;
+    /** The block times behind the real close dates ("Settled early on 28 Nov", "Cancelled on 1 Dec"); without it the planned end decides the words. */
+    closeTimes?: CloseTimes;
 }
 
 const settle = <T,>(read: () => Promise<T>): Promise<Part<T>> =>

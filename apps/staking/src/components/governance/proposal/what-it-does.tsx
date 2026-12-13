@@ -3,9 +3,10 @@
 import {useState} from 'react';
 import {Box, Button, Grid, HStack, Link, Stack, Text} from '@chakra-ui/react';
 import {LuChevronDown, LuChevronUp, LuCoins, LuFileText, LuRefreshCw, LuSlidersHorizontal, LuCable, LuNewspaper, LuPuzzle, LuTriangleAlert, LuMessageSquareText} from 'react-icons/lu';
-import {AppLink, getExplorerAccountURL, getExplorerProposalURL, IconTile, truncateAddress, type GovProposal} from '@bze/bze-ui-kit';
+import {AppLink, getExplorerAccountURL, getExplorerProposalURL, IconTile, plural, truncateAddress, type GovCoin, type GovProposal} from '@bze/bze-ui-kit';
 import {describeProposal, humanise, type Action, type Entry, type Part} from '@/lib/governance/describe';
-import {coinsText, isOpen, type DenomResolver} from '@/lib/governance/details';
+import {moduleName} from '@/lib/governance/describe/modules';
+import {coinText, coinsText, isOpen, type DenomResolver} from '@/lib/governance/details';
 import {Panel} from './panel';
 
 // One box per proposal message, in plain words (the describers are BZE
@@ -55,26 +56,55 @@ function Address({address}: {address: string}) {
     );
 }
 
-/** A raw value: a legacy param's JSON-encoded string decoded, text as is, anything else as JSON. */
-function valueText(value: unknown): string {
+/** An object of exactly `{denom, amount}`, a whole-number amount, as a coin; else null. */
+function asCoin(value: unknown): GovCoin | null {
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
+    const keys = Object.keys(value);
+    if (keys.length !== 2 || !keys.includes('denom') || !keys.includes('amount')) return null;
+    const {denom, amount} = value as Record<string, unknown>;
+    if (typeof denom !== 'string' || denom === '' || (typeof amount !== 'string' && typeof amount !== 'number')) return null;
+    const text = String(amount);
+    return /^\d+$/.test(text) ? {denom, amount: text} : null;
+}
+
+/** An object or a list: a coin or a non-empty list of coins as `50,000 BZE`, anything else as JSON. */
+function objectText(value: object, resolve?: DenomResolver): string {
+    const coin = asCoin(value);
+    if (coin) return coinText(coin, resolve);
+    if (Array.isArray(value) && value.length > 0) {
+        const list = value.map(asCoin);
+        if (list.every((c): c is GovCoin => c !== null)) return coinsText(list, resolve);
+    }
+    return JSON.stringify(value);
+}
+
+/** A raw value: a legacy param's JSON-encoded string decoded, text as is, coins in words, anything else as JSON. */
+function valueText(value: unknown, resolve?: DenomResolver): string {
     if (typeof value === 'string') {
         try {
             const parsed: unknown = JSON.parse(value);
-            return typeof parsed === 'string' ? parsed : typeof parsed === 'object' && parsed !== null ? JSON.stringify(parsed) : String(parsed);
+            return typeof parsed === 'string' ? parsed : typeof parsed === 'object' && parsed !== null ? objectText(parsed, resolve) : String(parsed);
         } catch {
             return value;
         }
     }
-    return typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value);
+    return typeof value === 'object' && value !== null ? objectText(value, resolve) : String(value);
 }
 
-function EntryTable({entries}: {entries: Entry[]}) {
+/** `Sets the DAO module's parameter:`, `Sets all 5 parameters of the DAO module:`, `Changes 2 parameters of the staking module:`. */
+function paramsText(module: string, count: number, whole: boolean): string {
+    const name = moduleName(module);
+    if (count === 1) return whole ? `Sets the ${name} module's parameter:` : `Changes a parameter of the ${name} module:`;
+    return `${whole ? 'Sets all' : 'Changes'} ${count} ${plural(count, 'parameter', 'parameters')} of the ${name} module:`;
+}
+
+function EntryTable({entries, resolve}: {entries: Entry[]; resolve?: DenomResolver}) {
     return (
         <Grid templateColumns={{base: 'minmax(0, 1fr)', md: 'minmax(0, 220px) minmax(0, 1fr)'}} columnGap="4" rowGap={{base: '0.5', md: '1.5'}} fontSize="sm">
             {entries.map((e) => (
                 <Box key={e.key} display="contents">
                     <Text color="fg.muted" mt={{base: '1.5', md: '0'}}>{humanise(e.key)}</Text>
-                    <Text fontFamily="mono" fontSize="xs" color="fg" wordBreak="break-all" alignSelf="center">{valueText(e.value)}</Text>
+                    <Text fontFamily="mono" fontSize="xs" color="fg" wordBreak="break-all" alignSelf="center">{valueText(e.value, resolve)}</Text>
                 </Box>
             ))}
         </Grid>
@@ -126,10 +156,8 @@ function ActionText({action, proposal, resolve}: {action: Action; proposal: GovP
         case 'params':
             return (
                 <>
-                    <Text fontSize="sm" color="fg.muted">
-                        {`${action.whole ? 'Sets all' : 'Changes'} ${action.entries.length} ${action.module} ${action.entries.length === 1 ? 'parameter' : 'parameters'}${action.whole ? ', to these values:' : ':'}`}
-                    </Text>
-                    <EntryTable entries={action.entries} />
+                    <Text fontSize="sm" color="fg.muted">{paramsText(action.module, action.entries.length, action.whole)}</Text>
+                    <EntryTable entries={action.entries} resolve={resolve} />
                 </>
             );
         case 'publisher':
@@ -172,7 +200,7 @@ function ActionText({action, proposal, resolve}: {action: Action; proposal: GovP
             );
         case 'other':
             return action.entries.length > 0
-                ? <EntryTable entries={action.entries} />
+                ? <EntryTable entries={action.entries} resolve={resolve} />
                 : <Text fontSize="sm" color="fg.muted">No details.</Text>;
     }
 }

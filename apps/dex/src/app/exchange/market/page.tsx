@@ -525,7 +525,7 @@ const TradingPageContent = () => {
             toCheck = activeOrders.buyOrders;
         }
 
-        if (toCheck.length <= 1) {
+        if (toCheck.length === 0) {
             return [];
         }
 
@@ -583,8 +583,23 @@ const TradingPageContent = () => {
         const openTx = () => openExternalLink(getExplorerTxURL(res.txhash));
         toast.clickableSuccess(text ? 'Order result' : TxStatus.Successful, openTx, 'View on Explorer', text, text ? 12000 : undefined);
         fetchMyOrders();
-    }, [toast, address, baseAsset, quoteAsset, fetchMyOrders])
-    const submitFillOrdersMsg = useCallback(async (toFill: AggregatedOrderSDKType[]) => {
+        // the order changed the book: reload it so the match hint is computed from the new levels
+        fetchActiveOrders();
+    }, [toast, address, baseAsset, quoteAsset, fetchMyOrders, fetchActiveOrders])
+    // After a successful order the form keeps its price and clears amount and total, like the swap
+    // form. A failed tx never calls this, so the form stays as it was.
+    const onOrderSuccess = useCallback((orderType: string) => (res: TxSuccessResponse) => {
+        if (orderType === ORDER_TYPE_BUY) {
+            setBuyAmount('');
+            setBuyTotal('');
+        } else {
+            setSellAmount('');
+            setSellTotal('');
+        }
+
+        return reportOrderResult(res);
+    }, [reportOrderResult])
+    const submitFillOrdersMsg = useCallback(async (orderType: string, toFill: AggregatedOrderSDKType[]) => {
         if (!marketId || marketId === '' || !address || !tx) {
             return;
         }
@@ -600,10 +615,10 @@ const TradingPageContent = () => {
             orders: msgOrders,
         })
 
-        await tx([msg], {onSuccess: reportOrderResult, successToast: false});
+        await tx([msg], {onSuccess: onOrderSuccess(orderType), successToast: false});
 
         setSubmittingOrder(false);
-    }, [marketId, address, tx, reportOrderResult])
+    }, [marketId, address, tx, onOrderSuccess])
     const submitCreateOrderMsg = useCallback(async (orderType: string, uPrice: BigNumber, uAmount: BigNumber) => {
         if (!address || !tx || !activeOrders || !marketId || marketId === '') {
             toast.error('Please connect your wallet');
@@ -632,10 +647,10 @@ const TradingPageContent = () => {
         setSubmittingOrder(true);
         const msgs = getOrderTxMessages(activeOrders, marketId, address, isBuy, uAmount.toFixed(0), uPriceToMsgPrice(uPrice));
 
-        await tx(msgs, {onSuccess: reportOrderResult, successToast: false});
+        await tx(msgs, {onSuccess: onOrderSuccess(orderType), successToast: false});
 
         setSubmittingOrder(false);
-    }, [address, tx, activeOrders, toast, marketId, reportOrderResult])
+    }, [address, tx, activeOrders, toast, marketId, onOrderSuccess])
     const onOrderSubmit = useCallback(async (orderType: string) => {
         if (!address || !tx) {
             toast.error('Please connect your wallet');
@@ -670,7 +685,7 @@ const TradingPageContent = () => {
         //a buy locks quote, a sell locks base — plus the gas fee and the trading fee the chain
         //takes on top, from the same balances (chain charging order: gas, module fee, amount)
         const toFill = getMatchingOrders(orderType, price, amount);
-        const txSpec = toFill.length > 1 ? {kind: 'fill-orders' as const, count: toFill.length} : 'create-order' as const;
+        const txSpec = toFill.length > 0 ? {kind: 'fill-orders' as const, count: toFill.length} : 'create-order' as const;
         const moduleFee = (toFill.length > 0 ? takerFeeEstimate : makerFeeEstimate).resolvedFee;
         const spendAsset = orderType === ORDER_TYPE_BUY ? quoteAsset : baseAsset;
         const spendAmount = orderType === ORDER_TYPE_BUY ? amount.multipliedBy(price) : amount;
@@ -699,11 +714,11 @@ const TradingPageContent = () => {
 
         if (toFill.length === 0) {
             return submitCreateOrderMsg(orderType, price, amount);
-        } else if (toFill.length === 1) {
-            return submitCreateOrderMsg(orderType, toBigNumber(toFill[0].price), amount);
         }
 
-        return submitFillOrdersMsg(toFill);
+        // One price level or several: MsgFillOrders fills them, best price first, and places no
+        // leftover. A create at the level's price would rest the leftover at that price.
+        return submitFillOrdersMsg(orderType, toFill);
 
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [quoteAsset, baseAsset, buyAmount, buyPrice, sellAmount, sellPrice, getMatchingOrders, submitCreateOrderMsg, submitFillOrdersMsg, estimateGasFee, getBalanceByDenom, takerFeeEstimate.resolvedFee, makerFeeEstimate.resolvedFee])
@@ -737,13 +752,11 @@ const TradingPageContent = () => {
         if (buyPrice === '' || buyAmount === '') return undefined;
 
         return multipleOrdersFillMessage(ORDER_TYPE_BUY, buyPrice, buyAmount);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [buyPrice, buyAmount])
+    }, [buyPrice, buyAmount, multipleOrdersFillMessage])
     const sellFillMessage = useMemo(() => {
         if (sellPrice === '' || sellAmount === '') return undefined;
         return multipleOrdersFillMessage(ORDER_TYPE_SELL, sellPrice, sellAmount);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [sellPrice, sellAmount])
+    }, [sellPrice, sellAmount, multipleOrdersFillMessage])
 
     useEffect(() => {
         if (!marketId || marketId === '') return

@@ -20,6 +20,7 @@ import {cosmos} from '@bze/bzejs';
 import {LuWallet} from 'react-icons/lu';
 import {ValidatorAvatar} from './validator-avatar';
 import {InsetRow, ProgressLine, StakingDialog} from '@/components/ui/staking/dialog';
+import {showTxSuccess} from '@/lib/tx-toast';
 import {
     anyCompletesSoon,
     cancelUnbondingValues,
@@ -88,12 +89,17 @@ export function CancelUnbondingModal({isOpen, onClose, entries, skippedCount = 0
 
             // Never sign with the 500k default gas when the simulation fails: with several
             // messages it runs out of gas, and a failing simulation means the chain refuses it.
-            const success = await tx(messages, {abortOnSimulationError: true});
-            if (success) {
-                toast.success(
+            const success = await tx(messages, {
+                abortOnSimulationError: true,
+                successToast: false,
+                onSuccess: (res) => showTxSuccess(
+                    toast,
+                    res,
                     'Unbonding cancelled',
                     `${prettyAmount(totalHuman)} ${ticker} staked again with ${validatorCount} validator${validatorCount > 1 ? 's' : ''}`,
-                );
+                ),
+            });
+            if (success) {
                 onSuccess();
             } else {
                 onFailure?.();

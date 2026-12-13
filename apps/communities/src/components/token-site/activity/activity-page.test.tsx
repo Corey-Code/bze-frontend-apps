@@ -18,8 +18,10 @@ const HASH = "EDA31BBD24F96E51707CCC623670317FDE5AE23DC5F9EEB46E8B224AB159B3C0";
 
 const getDenomReward = vi.fn();
 const getStakingRewards = vi.fn();
+const getFactoryDenomAuthority = vi.fn();
 vi.mock("@bze/bze-ui-kit", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@bze/bze-ui-kit")>()),
+    getFactoryDenomAuthority: (denom: string) => getFactoryDenomAuthority(denom),
     getDenomReward: (denom: string) => getDenomReward(denom),
     getStakingRewards: () => getStakingRewards(),
     useAssets: () => ({denomTicker: (denom: string) => (denom === "ubze" ? "BZE" : denom), denomDecimals: () => 6}),
@@ -102,6 +104,7 @@ function client(over: Parameters<typeof scanClient>[0] = {}) {
 
 beforeEach(() => {
     asset = NOAD_ASSET;
+    getFactoryDenomAuthority.mockReset().mockResolvedValue({admin: CREATOR, mintable: true, mintableKnown: true});
     getDenomReward.mockResolvedValue({staking_denom: NOAD, lock: 7, min_stake: "1", staked_amount: "20000000"});
     getStakingRewards.mockResolvedValue({list: [{reward_id: "1", staking_denom: NOAD, staked_amount: "5000000"}, {reward_id: "2", staking_denom: "ubze", staked_amount: "999"}]});
 });
@@ -120,11 +123,32 @@ describe("activityStats", () => {
     });
 
     it("says what is unknown yet", () => {
-        const stats = activityStats(token({holders_count: null, admin: null}), "NOAD", 6, false);
+        const stats = activityStats(token({holders_count: null, admin: null}), "NOAD", 6, false, {denom: NOAD, admin: ""});
 
         expect(stats.find((stat) => stat.id === "holders")?.value).toBe("—");
         expect(stats.find((stat) => stat.id === "created")).toMatchObject({value: "—", note: "not indexed yet"});
         expect(stats.find((stat) => stat.id === "supply")?.note).toBe("fixed: no admin");
+    });
+
+    it("reads the supply note from the chain's authority: minting on, minting off, no admin", () => {
+        const note = (authority: Parameters<typeof activityStats>[4]) =>
+            activityStats(token(), "NOAD", 6, false, authority).find((stat) => stat.id === "supply")?.note;
+
+        expect(note({denom: NOAD, admin: CREATOR, mintable: true})).toBe("admin can still mint");
+        expect(note({denom: NOAD, admin: CREATOR, mintable: false})).toBe("minting off");
+        expect(note({denom: NOAD, admin: "", mintable: false})).toBe("fixed: no admin");
+    });
+
+    it("shows no supply note while the chain's authority is loading", () => {
+        expect(activityStats(token(), "NOAD", 6, false).find((stat) => stat.id === "supply")?.note).toBeUndefined();
+    });
+
+    it("falls back to the admin BZE Scan indexed when the chain's authority couldn't be read", () => {
+        const note = (scanAdmin: string | null) =>
+            activityStats(token({admin: scanAdmin}), "NOAD", 6, false, {denom: NOAD}).find((stat) => stat.id === "supply")?.note;
+
+        expect(note(CREATOR)).toBe("admin can still mint");
+        expect(note(null)).toBe("fixed: no admin");
     });
 
     it("shows where an IBC token comes from instead of its creation", () => {
@@ -144,6 +168,30 @@ describe("ActivityPage", () => {
         expect(row).toHaveTextContent("Sold NOAD");
         await waitFor(() => expect(row).toHaveTextContent("Fee 0.003823 BZE"));
         expect(screen.getByRole("link", {name: "NoAdminToken"})).toHaveAttribute("href", `/token?denom=${encodeURIComponent(NOAD)}`);
+    });
+
+    it("says minting is off when the chain says so, even though BZE Scan still lists an admin", async () => {
+        getFactoryDenomAuthority.mockResolvedValue({admin: CREATOR, mintable: false, mintableKnown: true});
+        renderWithScan(<ActivityPage/>, client());
+
+        await waitFor(() => expect(screen.getByTestId("activity-stat-supply")).toHaveTextContent("minting off"));
+        expect(screen.getByTestId("activity-stat-supply")).not.toHaveTextContent("admin can still mint");
+        expect(getFactoryDenomAuthority).toHaveBeenCalledWith(NOAD);
+    });
+
+    it("shows no supply note until the chain answers, then says minting is off", async () => {
+        let answer: (authority: unknown) => void = () => {};
+        getFactoryDenomAuthority.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+        renderWithScan(<ActivityPage/>, client());
+
+        const supply = await screen.findByTestId("activity-stat-supply");
+        expect(supply).toHaveTextContent("1,000,880 NOAD");
+        expect(supply).not.toHaveTextContent("admin can still mint");
+        expect(supply).not.toHaveTextContent("minting off");
+
+        answer({admin: CREATOR, mintable: false, mintableKnown: true});
+        await waitFor(() => expect(screen.getByTestId("activity-stat-supply")).toHaveTextContent("minting off"));
+        expect(screen.getByTestId("activity-stat-supply")).not.toHaveTextContent("admin can still mint");
     });
 
     it("shows the empty state when Scan has no rows", async () => {
@@ -207,5 +255,6 @@ describe("ActivityPage", () => {
         expect(await screen.findByRole("tab", {name: "Activity"})).toBeInTheDocument();
         expect(screen.queryByRole("tab", {name: "History"})).not.toBeInTheDocument();
         expect(await screen.findByTestId("activity-stat-origin")).toBeInTheDocument();
+        expect(getFactoryDenomAuthority).not.toHaveBeenCalled();
     });
 });

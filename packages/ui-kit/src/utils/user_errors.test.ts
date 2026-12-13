@@ -58,7 +58,7 @@ describe('prettyError — every existing key', () => {
         ["failed to execute message; message index: 0: amount is smaller than staking reward min stake", "Amount is smaller than minimum required stake"],
         ["the resulted amount is too low", "The minimum amount could not be met (the price moved). Increase the slippage and try again."],
         ["amount is too low to be traded", "Amount is too low to be traded"],
-        ["can not buy more than 50 tickets", "You can only contribute up to 50 times per transaction."],
+        ["can not buy more than 50 tickets", "You can add up to 50 entries per transaction."],
         ["can be used to pay for fees only if enough liquidity is available", "Your selected fee token does not have enough liquidity. Please switch to the native token in Settings."],
         ["you are not a participant in this denom reward", "You have no stake in this denom reward any more — it may already have been exited. Refresh the page."],
         ["amount is smaller than denom reward min stake", "Your stake would stay below this denom reward's minimum stake. Stake enough for your whole position to reach it."],
@@ -154,5 +154,72 @@ describe('prettyError — DAOs (x/dao)', () => {
     it('leaves the existing mappings as they were', () => {
         expect(prettyError(raw('denom reward not found'))).toMatch(/no denom reward yet/)
         expect(prettyError('broadcast failed with code 7')).toMatch(/fee token/)
+    })
+})
+
+// Failures that never reach the chain: the wallet, the connection, our own encoders.
+describe('prettyError — wallet and connection', () => {
+    it.each([
+        ['Request rejected', /You declined the request in your wallet/],
+                ['User rejected the request.', /You declined the request in your wallet/],
+        ['Failed to retrieve account from signer', /wallet account changed/],
+        ['Signer address does not match', /wallet account changed/],
+        ['signers mismatch', /wallet account changed/],
+        ['This site is not connected.', /not connected to this site/],
+        ['Keplr is locked', /locked or disconnected/],
+        ['The request was rejected.', /You declined the request in your wallet/],
+        ['No encoder found for type /bze.dao.v1.MsgFoo', /can't send this kind of action/],
+        ['account sequence mismatch, expected 12, got 11: incorrect account sequence', /too soon after another transaction/],
+        ['Failed to fetch', /connection to the network dropped/],
+        ['TypeError: NetworkError when attempting to fetch resource.', /connection to the network dropped/],
+    ])('maps %s', (raw, expected) => {
+        expect(prettyError(raw)).toMatch(expected)
+    })
+
+    // Only a broadcast timeout (a hash, the wait gave up) says the transaction may have landed; that lives in the panels.
+    it('does not claim the transaction may have gone through when the connection drops', () => {
+        expect(prettyError('Failed to fetch')).not.toMatch(/gone through|check your transactions/i)
+    })
+
+    it('shows an unknown error with its own text', () => {
+        expect(prettyError('something odd happened')).toBe('something odd happened')
+    })
+
+    it('keeps the chain keys ahead of the wallet texts', () => {
+        // holds a chain key (order not found) and wallet phrases (the request was rejected, failed to fetch)
+        const raw = 'failed to execute message; message index: 0: order not found: the request was rejected, failed to fetch'
+        expect(prettyError(raw)).toMatch(/merged into a newer order/)
+    })
+
+    it('passes a chain log that only mentions "locked" or "not connected" through unchanged', () => {
+        const locked = 'failed to execute message; message index: 0: funds are locked until day 5'
+        const notConnected = 'channel channel-9 is not connected to the counterparty'
+        expect(prettyError(locked)).toBe(locked)
+        expect(prettyError(notConnected)).toBe(notConnected)
+    })
+})
+
+// B2/X3: a refused broadcast now hands prettyError the chain's raw log (code 18, ValidateBasic).
+describe('prettyError — broadcast refusals', () => {
+    it('maps the raffle limit refusal (code 18) to the existing sentence', () => {
+        expect(prettyError('can not buy more than 50 tickets: invalid request')).toBe('You can add up to 50 entries per transaction.')
+        expect(prettyError('failed to execute message; message index: 0: can not buy more than 50 tickets')).toBe('You can add up to 50 entries per transaction.')
+    })
+
+    it('still maps every key when the chain log is the whole text (the old text was "broadcast failed with code N")', () => {
+        expect(prettyError('broadcast failed with code 7')).toMatch(/fee token may not have enough liquidity/)
+    })
+})
+
+describe('prettyError — redelegation (x/staking)', () => {
+    const REGISTERED = 'redelegation to this validator already in progress; first redelegation to this validator must complete before next redelegation'
+    const TEXT = "Stake that was just moved to this validator can't be moved again until the earlier move completes."
+
+    it('maps the chain refusal of a move out of stake that is still being moved in', () => {
+        expect(prettyError(`failed to execute message; message index: 0: ${REGISTERED}`)).toBe(TEXT)
+    })
+
+    it('maps the same refusal when the fee simulation reports it', () => {
+        expect(prettyError(`ABCI query failed (code 32): failed to execute message; message index: 0: ${REGISTERED}`)).toBe(TEXT)
     })
 })

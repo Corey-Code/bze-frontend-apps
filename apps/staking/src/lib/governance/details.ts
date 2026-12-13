@@ -1,7 +1,7 @@
 import BigNumber from "bignumber.js";
-import {prettyAmount, uAmountToBigNumberAmount, type GovCoin, type GovParams, type GovProposal, type GovTally} from "@bze/bze-ui-kit";
+import {durationText, prettyAmount, uAmountToBigNumberAmount, type GovCoin, type GovParams, type GovProposal, type GovTally} from "@bze/bze-ui-kit";
 import {passingChecks, totalVotes, type Check, type Checks} from "./tally";
-import {durationText, formatDateTimeUtc, fractionPct} from "./format";
+import {formatDateTimeUtc, fractionPct} from "./format";
 
 // The proposal page in plain words: amounts, what happens to the deposit, the
 // final result's checks and the timeline. Pure functions; the clock is always

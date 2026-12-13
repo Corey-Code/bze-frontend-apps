@@ -137,10 +137,31 @@ describe("whenLine", () => {
         expect(whenLine({status: "VOTING", votingEnd: "2026-12-01T12:00:00Z"}, NOW, "in 3 days", "1 Dec 2026")).toBe("Ends in 3 days");
         expect(whenLine({status: "VOTING", votingEnd: "2026-11-28T10:00:00Z"}, NOW, "2 hours ago", "28 Nov 2026")).toBe("Voting ended 2 hours ago");
         expect(whenLine({status: "EXECUTED", votingEnd: "2026-11-12T10:00:00Z"}, NOW, "16 days ago", "12 Nov 2026")).toBe("Voting ended 12 Nov 2026");
-        expect(whenLine({status: "CANCELLED", votingEnd: "2026-12-01T12:00:00Z"}, NOW, "in 3 days", "1 Dec 2026")).toBe("Closed before its planned end");
+        expect(whenLine({status: "EXECUTED", votingEnd: "2026-12-01T12:00:00Z"}, NOW, "in 3 days", "1 Dec 2026")).toBe("Closed before its planned end");
         expect(whenLine({status: "VOTING", votingEnd: null}, NOW, "", "")).toBe("");
         // ending within 45 s still reads as ending
         expect(whenLine({status: "VOTING", votingEnd: "2026-11-28T12:00:30Z"}, NOW, "just now", "28 Nov 2026")).toBe("Ends in under a minute");
+    });
+
+    it("with the real close time: settled early on its day, even once the planned end has passed; a late settle says voting ended", () => {
+        const LATER = Date.parse("2026-12-10T00:00:00Z");
+        const early = {time: "2026-11-28T09:00:00Z", day: "28 Nov 2026"};
+        expect(whenLine({status: "EXECUTED", votingEnd: "2026-12-01T12:00:00Z"}, LATER, "9 days ago", "1 Dec 2026", early)).toBe("Settled early on 28 Nov 2026");
+        expect(whenLine({status: "EXECUTION_FAILED", votingEnd: "2026-12-01T12:00:00Z"}, NOW, "in 3 days", "1 Dec 2026", early)).toBe("Settled early on 28 Nov 2026");
+        expect(whenLine({status: "EXECUTED", votingEnd: "2026-11-12T10:00:00Z"}, NOW, "16 days ago", "12 Nov 2026", {time: "2026-11-13T10:00:00Z", day: "13 Nov 2026"})).toBe("Voting ended 12 Nov 2026");
+    });
+
+    it("a cancelled row: 'Cancelled on <day>' with its close time, else just 'Cancelled', never the planned end", () => {
+        expect(whenLine({status: "CANCELLED", votingEnd: "2026-12-01T12:00:00Z"}, NOW, "in 3 days", "1 Dec 2026", {time: "2026-11-27T08:00:00Z", day: "27 Nov 2026"})).toBe("Cancelled on 27 Nov 2026");
+        expect(whenLine({status: "CANCELLED", votingEnd: "2026-12-01T12:00:00Z"}, NOW, "in 3 days", "1 Dec 2026")).toBe("Cancelled");
+        expect(whenLine({status: "CANCELLED", votingEnd: "2026-11-01T12:00:00Z"}, NOW, "27 days ago", "1 Nov 2026", null)).toBe("Cancelled");
+        expect(whenLine({status: "CANCELLED", votingEnd: "2026-11-01T12:00:00Z"}, NOW, "27 days ago", "1 Nov 2026", "loading")).toBe("Cancelled");
+    });
+
+    it("while the close time is read a settled row says just 'Settled', never the planned end", () => {
+        expect(whenLine({status: "EXECUTED", votingEnd: "2026-11-12T10:00:00Z"}, NOW, "16 days ago", "12 Nov 2026", "loading")).toBe("Settled");
+        expect(whenLine({status: "EXPIRED", votingEnd: "2026-12-01T12:00:00Z"}, NOW, "in 3 days", "1 Dec 2026", "loading")).toBe("Settled");
+        expect(whenLine({status: "VOTING", votingEnd: "2026-12-01T12:00:00Z"}, NOW, "in 3 days", "1 Dec 2026", "loading")).toBe("Ends in 3 days");
     });
 });
 

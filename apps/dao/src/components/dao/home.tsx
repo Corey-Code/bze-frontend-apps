@@ -13,6 +13,7 @@ import {matchesFilter} from '@/lib/dao-cards';
 import {mineCount, numberedCount} from '@/lib/home-list';
 import {searchTerm} from '@/lib/home-query';
 import {clampPage, cursorCount, pageCount, slicePage} from '@/lib/pagination';
+import {HERO_BAND_DIVIDER, HERO_BAND_PB} from '@/components/ui/layout-hero';
 import {Pagination, PrevNext} from '@/components/ui/pagination';
 import {DaoCards, DaoTable, type DaoRow} from './dao-list';
 import {MineSwitch, SearchBox, TypeFilter} from './home-filters';
@@ -40,9 +41,9 @@ function useDebouncedSearch(committed: string, commit: (q: string) => void) {
 }
 
 const HeroBand = () => (
-    <Box position="relative" overflow="hidden">
+    <Box position="relative" overflow="hidden" {...HERO_BAND_DIVIDER}>
         <HeroGlow strength="home" />
-        <PageContainer position="relative" zIndex="1" pt={{base: '20px', md: '52px'}} pb={{base: '0', md: '8px'}}>
+        <PageContainer position="relative" zIndex="1" pt={{base: '20px', md: '52px'}} pb={HERO_BAND_PB}>
             <Flex direction="column" gap={{base: '16px', md: '18px'}} data-testid="page-hero">
                 <Eyebrow app="dao" iconSize={22} phone={{iconSize: 18, fontSize: 11}}>BeeZee DAO</Eyebrow>
                 <chakra.h1 m="0" textStyle="hero" fontSize={{base: '28px', md: '52px'}}>

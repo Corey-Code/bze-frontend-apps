@@ -18,6 +18,7 @@ import {
     uAmountToBigNumberAmount,
     useAssets,
     useBalance,
+    useStakedAmount,
 } from '@bze/bze-ui-kit'
 import { useChain } from '@interchain-kit/react'
 import { useDenomAdmin } from '@/hooks/useDenomAdmin'
@@ -52,6 +53,7 @@ function TokenPageBody({ asset }: { asset: Asset }) {
     const { balance } = useBalance(asset.denom)
     const { dao: daoAdmin } = useDaoAdmin(admin)
     const setup = useTokenSetup(asset.denom, { admin, supply })
+    const { stakedAmount, isLoading: isStakedLoading, hasError: stakedError } = useStakedAmount(asset.denom)
     useScrollToSection()
 
     const ticker = asset.ticker
@@ -73,11 +75,16 @@ function TokenPageBody({ asset }: { asset: Asset }) {
                 stats={{
                     supply: isSupplyLoading ? <StatShimmer /> : `${prettyAmount(supplyDisplay)} ${ticker}`,
                     held: address ? `${prettyAmount(uAmountToBigNumberAmount(balance.amount, asset.decimals))} ${ticker}` : undefined,
-                    staked: setup.isLoading
+                    // Everything locked in the token's rewards; "stakable" (has a compounded reward) is its own line.
+                    staked: isStakedLoading
                         ? <StatShimmer />
-                        : setup.denomReward
-                            ? `${prettyAmount(uAmountToBigNumberAmount(setup.denomReward.staked_amount, asset.decimals))} ${ticker}`
-                            : 'Not stakable yet',
+                        : stakedAmount
+                            ? `${prettyAmount(uAmountToBigNumberAmount(stakedAmount.total, asset.decimals))} ${ticker}`
+                            : 'Unknown',
+                    // Left out while unknown: a failed DR read is not "no compounded reward".
+                    stakedHint: setup.isLoading || setup.denomRewardError || stakedError
+                        ? undefined
+                        : setup.denomReward ? 'has a compounded reward' : 'no compounded reward yet',
                 }}
             />
 

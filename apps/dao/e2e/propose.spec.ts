@@ -326,6 +326,21 @@ test.describe("a stake DAO that charges for proposals", () => {
         await expect(page.getByTestId("cost-balance")).toHaveText("You hold14 TBZE ✓");
         await expect(page.getByTestId("submit-proposal")).toBeEnabled();
     });
+
+    test("the rules form offers four presets in a 2 × 2 grid, every name on one line", async ({page}) => {
+        await installFakeKeplr(page, WALLET);
+        await page.goto("/dao/4/propose");
+        await connectWallet(page);
+        await pick(page, "update-rules");
+        const cards = page.getByRole("radiogroup", {name: "Rules preset"}).getByRole("radio");
+        await expect(cards).toHaveText([/^Current rules/, /^Small council/, /^Simple majority/, /^Token community/]);
+        const boxes = await Promise.all([0, 1, 2, 3].map(async (i) => (await cards.nth(i).boundingBox())!));
+        expect(new Set(boxes.map((b) => Math.round(b.y))).size).toBe(2);
+        expect(new Set(boxes.map((b) => Math.round(b.x))).size).toBe(2);
+        for (let i = 0; i < 4; i++) {
+            expect(await cards.nth(i).locator("strong").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+        }
+    });
 });
 
 test.describe("on a phone (board I5)", () => {
@@ -388,6 +403,8 @@ test.describe("on a phone (board I5)", () => {
 test.describe("failures", () => {
     test("a DAO that does not exist", async ({page}) => {
         await page.goto("/dao/9/propose");
-        await expect(page.getByText("DAO not found")).toBeVisible();
+        await expect(page.getByTestId("not-found-card")).toContainText("DAO not found");
+        await expect(page.getByTestId("not-found-card")).toContainText("We couldn't find one for this link. It may be on mainnet or testnet only.");
+        await expect(page.getByTestId("not-found-card").getByRole("link", {name: "All DAOs"})).toHaveAttribute("href", "/");
     });
 });

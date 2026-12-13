@@ -126,7 +126,12 @@ test.describe("rename and rules", () => {
         // "Current rules" is the first preset, picked, with nothing marked as changed
         await expect(page.getByTestId("preset-current")).toHaveAttribute("aria-checked", "true");
         await expect(page.getByTestId("rules-edited")).toHaveCount(0);
-        await page.getByRole("button", {name: "About Turnout needed"}).first().click();
+        // a member list has no token, so no Token community preset: three cards in one row
+        const cards = page.getByRole("radiogroup", {name: "Rules preset"}).getByRole("radio");
+        await expect(cards).toHaveText([/^Current rules/, /^Small council/, /^Simple majority/]);
+        const tops = await Promise.all([0, 1, 2].map(async (i) => (await cards.nth(i).boundingBox())?.y));
+        expect(new Set(tops).size).toBe(1);
+        await page.getByRole("button", {name: "About Turnout", exact: true}).first().click();
         await expect(page.getByTestId("rules-form").getByRole("status")).toHaveText("Quorum: the share of all members that must vote.");
         await page.getByTestId("rules-quorumPct-input").fill("0");
         await expect(page.getByTestId("action-error")).toContainText("quorum must be above 0%");

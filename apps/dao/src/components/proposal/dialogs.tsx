@@ -3,7 +3,7 @@
 import {useState, type ReactNode} from 'react';
 import {Button, chakra, CloseButton, Dialog, Flex, Portal} from '@chakra-ui/react';
 import {LuCheck, LuRotateCw} from 'react-icons/lu';
-import {hgVariant, Notice, type DaoCoin} from '@bze/bze-ui-kit';
+import {DAO_RULE_NAMES, hgVariant, Notice, type DaoCoin} from '@bze/bze-ui-kit';
 import type {AsyncValue} from '@/hooks/useAsync';
 import {cancelNotice, VOTE_CHOICES, type VoteChoice} from '@/lib/proposal-actions';
 import {optionLabel, type MyVote} from '@/lib/proposal-loader';
@@ -145,7 +145,7 @@ const VoteSettleForm = ({actions, model, mine, formatWeight, effects}: Omit<Prop
                         py="6px"
                         rows={[
                             {label: memberList ? 'Yes of all members' : 'Yes of all voting power', value: <>{spaced(yes.achieved)} <chakra.span color="hg.success.text">{`· needs more than ${spaced(yes.required)}${tick(yes.met)}`}</chakra.span></>},
-                            {label: 'Turnout', value: <>{spaced(turnout.achieved)} <chakra.span color="hg.success.text">{`· needs ${spaced(turnout.required)}${tick(turnout.met)}`}</chakra.span></>},
+                            {label: DAO_RULE_NAMES.turnout, value: <>{spaced(turnout.achieved)} <chakra.span color="hg.success.text">{`· needs ${spaced(turnout.required)}${tick(turnout.met)}`}</chakra.span></>},
                         ]}
                     />
                 </Flex>

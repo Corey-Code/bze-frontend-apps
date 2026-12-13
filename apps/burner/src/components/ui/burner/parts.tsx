@@ -24,7 +24,7 @@ export const SectionHeader = ({title, tag, actions, id}: SectionHeaderProps) => 
     </Flex>
 );
 
-/** The app-tinted pill: counts, "All time", "Never coming back". */
+/** The app-tinted pill: counts, "All time", "Locked forever". */
 export const AppPill = ({children}: {children: ReactNode}) => (
     <chakra.span
         display="inline-flex"

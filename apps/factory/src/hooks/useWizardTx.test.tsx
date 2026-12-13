@@ -104,6 +104,8 @@ describe("useWizardTx", () => {
             last().resolve(false);
         });
         expect(result.current.panelProps?.status).toBe("declined");
+        // the error text reaches the panel: a failure without a hash is "Not sent", whatever the cause
+        expect(result.current.panelProps?.error).toEqual({ reason: "Request rejected" });
         expect(store.getSnapshot()).toEqual([]);
 
         act(() => result.current.panelProps?.onRetry());
@@ -135,6 +137,24 @@ describe("useWizardTx", () => {
         });
     });
 
+    it("a broadcast the node refused: failed with the reason and the log, no hash and no fee spent", async () => {
+        const { result } = setup();
+        act(() => result.current.submit());
+        // no onBroadcast: the refused tx is never followed
+        await act(async () => {
+            last().opts.onFailure?.("Sent too soon", { stage: "chain", txHash: "HASH1", rawLog: "account sequence mismatch", code: 32 });
+            last().resolve(false);
+        });
+
+        expect(store.getSnapshot()).toEqual([]);
+        expect(result.current.panelProps).toEqual(expect.objectContaining({
+            status: "failed",
+            error: { reason: "Sent too soon", details: "account sequence mismatch" },
+        }));
+        expect(result.current.panelProps?.hash).toBeUndefined();
+        expect(result.current.panelProps?.error?.feeSpent).toBeUndefined();
+    });
+
     it("a gas pre-flight refusal shows as failed with its reason and nothing spent", async () => {
         const { result } = setup();
         act(() => result.current.submit());
@@ -146,6 +166,19 @@ describe("useWizardTx", () => {
         expect(result.current.panelProps).toMatchObject({ status: "failed", error: { reason: "Not enough BZE for the network fee" } });
         expect(result.current.panelProps?.error?.feeSpent).toBeFalsy();
         expect(result.current.panelProps?.hash).toBeUndefined();
+    });
+
+    it("a connection failure with no hash: Not sent with the error and Try again, no warning that it may have landed", async () => {
+        const { result } = setup();
+        act(() => result.current.submit());
+        await act(async () => {
+            last().opts.onFailure?.("The connection to the network dropped. Check your connection and try again.", { stage: "sign", rawLog: "Failed to fetch" });
+            last().resolve(false);
+        });
+        expect(result.current.panelProps?.status).toBe("declined");
+        expect(result.current.panelProps?.error?.reason).not.toMatch(/gone through|check your transactions/i);
+        expect(result.current.panelProps?.onRetry).toBeTypeOf("function");
+        expect(store.getSnapshot()).toEqual([]);
     });
 
     it("60 s after broadcast with no result: Taking longer (the wait's own timeout keeps watching)", async () => {
@@ -202,7 +235,7 @@ describe("useWizardTx", () => {
             await act(async () => { await result.current.panelProps?.onCheckStatus?.(); });
             expect(result.current.panelProps).toMatchObject({
                 status: "failed",
-                error: { reason: "account sequence mismatch", details: "account sequence mismatch", feeSpent: true },
+                error: { reason: "This was sent too soon after another transaction, while the wallet was still counting it. Wait a few seconds and try again.", details: "account sequence mismatch", feeSpent: true },
             });
         });
 
