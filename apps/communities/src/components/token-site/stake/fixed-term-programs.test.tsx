@@ -27,6 +27,7 @@ let addressData: AddressRewardsStaking | undefined;
 let prices: Map<string, BigNumber>;
 let balance: BigNumber;
 let status: WalletState = WalletState.Connected;
+let loading = false;
 
 // Message type URLs on the x/circuit disable list (empty unless a test sets it).
 let pausedUrls: string[] = [];
@@ -57,7 +58,7 @@ vi.mock("@interchain-kit/react", () => ({
 }));
 
 vi.mock("@/hooks/useRewardsStakingData", () => ({
-    useRewardsStakingData: () => ({rewards, addressData, isLoading: false, reload, rewardsMap: new Map()}),
+    useRewardsStakingData: () => ({rewards, addressData, isLoading: loading, reload, rewardsMap: new Map()}),
 }));
 
 import {TokenSiteTheme} from "../kit";
@@ -92,9 +93,9 @@ const mine = (active: [string, string][], unlocking: [string, string, number][] 
     }]])),
 });
 
-function renderPrograms() {
+function renderPrograms(onProgramsKnown?: (hasRunning: boolean) => void) {
     const user = userEvent.setup();
-    render(<FixedTermPrograms asset={ASSET}/>, {
+    render(<FixedTermPrograms asset={ASSET} onProgramsKnown={onProgramsKnown}/>, {
         wrapper: ({children}: { children: ReactNode }) => (
             <ChakraProvider value={defaultSystem}><TokenSiteTheme kit={DEFAULT_DENOM_BRANDING}>{children}</TokenSiteTheme></ChakraProvider>
         ),
@@ -110,6 +111,7 @@ beforeEach(() => {
     vi.clearAllMocks();
     pausedUrls = [];
     status = WalletState.Connected;
+    loading = false;
     rewards = [
         program("01", {payouts: 30}), // finished
         program("02"), // running, pays BZE
@@ -128,6 +130,33 @@ describe("FixedTermPrograms", () => {
         renderPrograms();
 
         expect(screen.getByTestId("token-site")).toBeEmptyDOMElement();
+    });
+
+    it("tells the page nothing while the programs load", () => {
+        loading = true;
+        const onProgramsKnown = vi.fn();
+        renderPrograms(onProgramsKnown);
+
+        expect(screen.getByTestId("programs-loading")).toBeInTheDocument();
+        expect(onProgramsKnown).not.toHaveBeenCalled();
+    });
+
+    it("tells the page whether a program staking T still runs", () => {
+        const onProgramsKnown = vi.fn();
+        renderPrograms(onProgramsKnown);
+
+        expect(onProgramsKnown).toHaveBeenLastCalledWith(true);
+    });
+
+    it("tells the page no program runs when the only ones left are finished, even with the viewer in them", () => {
+        rewards = [program("01", {payouts: 30}), program("04", {staking_denom: "ubze", prize_denom: T})];
+        addressData = mine([["01", "2000000000"]]);
+        const onProgramsKnown = vi.fn();
+        renderPrograms(onProgramsKnown);
+
+        expect(cardIds()).toEqual(["program-01"]);
+        expect(onProgramsKnown).toHaveBeenLastCalledWith(false);
+        expect(onProgramsKnown).not.toHaveBeenCalledWith(true);
     });
 
     it("shows only the running programs to a visitor, each asking to connect to stake", async () => {

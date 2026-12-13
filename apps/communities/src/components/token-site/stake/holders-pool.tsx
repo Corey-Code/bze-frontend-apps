@@ -201,7 +201,7 @@ function EmptyState({asset}: { asset: Asset }) {
             <Flex direction="column" gap="12px" align="flex-start">
                 <chakra.h3 m="0" fontSize="22px" fontWeight={700}>No holders pool yet</chakra.h3>
                 <chakra.p m="0" color={ts.muted} lineHeight="1.55">
-                    A holders pool shares daily rewards among everyone staking {asset.ticker}. The token&apos;s team can start one.
+                    A holders pool shares daily rewards among everyone staking {asset.ticker}. Anyone can start one.
                 </chakra.p>
                 {link && (
                     <TsLinkButton variant="ghost" href={link} target="_blank" rel="noopener noreferrer">Start a holders pool</TsLinkButton>

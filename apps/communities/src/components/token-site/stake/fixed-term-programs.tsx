@@ -1,6 +1,6 @@
 'use client';
 
-import React, {useState} from "react";
+import React, {useEffect, useState} from "react";
 import BigNumber from "bignumber.js";
 import {chakra, Flex, Grid, Skeleton} from "@chakra-ui/react";
 import {useChain} from "@interchain-kit/react";
@@ -162,13 +162,19 @@ interface Selected {
 /**
  * "Fixed-term programs" under the holders pool (Business Logic R6): every x/rewards program
  * staking T, each paying one reward until it ends, with the viewer's position and actions.
- * Hidden when T has none.
+ * Hidden when T has none. `onProgramsKnown` tells the page, once loaded, whether one is still running.
  */
-export function FixedTermPrograms({asset}: { asset: Asset }) {
+export function FixedTermPrograms({asset, onProgramsKnown}: { asset: Asset; onProgramsKnown?: (hasRunning: boolean) => void }) {
     const {status, address, connect} = useChain(getChainName());
     const connected = status === WalletState.Connected && Boolean(address);
     const {programs, isLoading, reload} = useFixedTermPrograms(asset.denom, connected ? address : undefined);
     const [selected, setSelected] = useState<Selected>();
+
+    // Finished programs the viewer is still in don't count: nobody can stake in them.
+    const hasRunning = programs.some((item) => !isProgramFinished(item.program));
+    useEffect(() => {
+        if (!isLoading) onProgramsKnown?.(hasRunning);
+    }, [isLoading, hasRunning, onProgramsKnown]);
 
     if (isLoading) return <Skeleton height="280px" borderRadius="20px" data-testid="programs-loading"/>;
     if (programs.length === 0) return null;

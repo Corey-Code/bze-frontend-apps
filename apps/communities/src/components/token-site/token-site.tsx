@@ -9,6 +9,7 @@ import {useTokenBrandKit} from "@/hooks/token-site/useTokenBrandKit";
 import {TokenFeeModeProvider} from "@/hooks/token-site/useTokenFeeMode";
 import {TokenWalletProvider} from "@/hooks/token-site/useTokenWallet";
 import {siteSections} from "@/lib/token-site/sections";
+import {canStake} from "@/lib/token-site/stake";
 import {isTradable} from "@/lib/token-site/swap";
 
 import {TokenSiteTheme, ts, tsContainer} from "./kit";
@@ -48,6 +49,8 @@ export function TokenSite({denom}: { denom: string }) {
     const {opportunities} = useEarnOpportunities(resolved?.denom);
     // Undefined until the holders pool has loaded; the first Earn card is featured only without one.
     const [hasHoldersPool, setHasHoldersPool] = useState<boolean>();
+    // Undefined until the fixed-term programs have loaded: whether one staking T still runs.
+    const [hasRunningPrograms, setHasRunningPrograms] = useState<boolean>();
 
     // A known token renders at once, even while balances reload; "not found" waits for the assets.
     if ((!resolved && isLoading) || (resolved && !kit)) {
@@ -65,6 +68,8 @@ export function TokenSite({denom}: { denom: string }) {
         hasTrade: isTradable(resolved.denom, pools),
         page: "main",
     });
+    // "Stake T" in the hero and the phone bar only once there is something to stake in.
+    const hasStake = canStake({hasPool: hasHoldersPool, hasPrograms: hasRunningPrograms});
 
     return (
         <TokenSiteTheme kit={kit}>
@@ -83,9 +88,15 @@ export function TokenSite({denom}: { denom: string }) {
                         />
                         <SiteHeader asset={resolved} sections={sections}/>
                         <chakra.main position="relative">
-                            <Hero asset={resolved} hasStake={true}/>
+                            <Hero asset={resolved} hasStake={hasStake}/>
                             <KeyNumbers denom={resolved.denom}/>
-                            <StakeSection asset={resolved} onPoolKnown={setHasHoldersPool}/>
+                            <StakeSection
+                                asset={resolved}
+                                hasPool={hasHoldersPool}
+                                hasPrograms={hasRunningPrograms}
+                                onPoolKnown={setHasHoldersPool}
+                                onProgramsKnown={setHasRunningPrograms}
+                            />
                             <EarnSection asset={resolved} opportunities={opportunities} featureFirst={hasHoldersPool === false}/>
                             <TradeSection asset={resolved}/>
                             <BurnSection asset={resolved} raffle={<BurnRaffle asset={resolved}/>}/>
@@ -93,7 +104,7 @@ export function TokenSite({denom}: { denom: string }) {
                             <TokenDetails asset={resolved}/>
                         </chakra.main>
                         <SiteFooter asset={resolved}/>
-                        <PhoneActionBar asset={resolved} hasStake={true}/>
+                        <PhoneActionBar asset={resolved} hasStake={hasStake}/>
                     </Box>
                     <WalletDrawer asset={resolved}/>
                 </TokenWalletProvider>
