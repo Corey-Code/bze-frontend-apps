@@ -9,6 +9,7 @@ import {bze} from '@bze/bzejs';
 import {PageRequest} from '@bze/bzejs/cosmos/base/query/v1beta1/pagination';
 import {createDaoScanClient, browserScanGetter} from './dao-scan';
 import {createDaoPageScan} from './dao-page-scan';
+import {createTreasuryScan, type TreasuryScan} from './treasury-activity';
 import {createDaoProposalScan} from './dao-proposal-scan';
 import {createCloseTimes} from './close-times';
 import type {ProposalChain, ProposalDeps} from './proposal-loader';
@@ -81,6 +82,9 @@ export const liveDaoViewDeps: DaoViewDeps = {
     chain: liveDaoViewChain,
     scan: createDaoPageScan(browserScanGetter),
 };
+
+/** The DAO page's Treasury tab: Scan's activity of the DAO's account. */
+export const liveTreasuryScan: TreasuryScan = createTreasuryScan(browserScanGetter);
 
 /** The chain side of the proposal pages. */
 export const liveProposalChain: ProposalChain = {

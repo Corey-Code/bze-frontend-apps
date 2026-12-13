@@ -7,7 +7,7 @@ const describe1 = (type: string, attrs: unknown) => describeDaoEvent({type, attr
 
 describe("describeDaoEvent", () => {
     it("EventDaoCreated: who governs it and who runs it, in the decided words", () => {
-        expect(describe1("EventDaoCreated", {id: "1", address: DAO, admin: DAO, type: "DAO_TYPE_STAKE"})).toEqual({title: "DAO created", details: ["Stakers · no admin"], icon: "created", meta: "EventDaoCreated"});
+        expect(describe1("EventDaoCreated", {id: "1", address: DAO, admin: DAO, type: "DAO_TYPE_STAKE"})).toEqual({title: "DAO created", details: ["Stakers · no admin"], icon: "created", meta: ""});
         expect(describe1("EventDaoCreated", {admin: "bze1named", type: "DAO_TYPE_STATIC_LIST", members: ["bze1a", "bze1b"]}).details).toEqual(["Member list · admin Alice · 2 members"]);
         expect(describe1("EventDaoCreated", {admin: "bze1unnamed000000000000000"}).details).toEqual(["Admin bze1unn…0000"]);
         // a line that starts with an address keeps it as it is (never "Bze1…")
@@ -85,11 +85,12 @@ describe("describeDaoEvent", () => {
         expect(describe1("EventAdminExecuted", {admin: "bze1named", msg_count: "3"}).title).toBe("Alice ran 3 actions as this DAO");
     });
 
-    it("the faint third line: the event's name, the message count, the raw config fields", () => {
-        expect(describe1("EventAdminExecuted", {admin: "bze1named", msg_count: "1"}).meta).toBe("EventAdminExecuted · 1 message");
-        expect(describe1("EventAdminExecuted", {admin: "bze1named", msg_count: "3"}).meta).toBe("EventAdminExecuted · 3 messages");
-        expect(describe1("EventDaoConfigUpdated", {fields: ["proposal_deposit", "deposit_refund_policy"]}).meta).toBe("EventDaoConfigUpdated · proposal_deposit, deposit_refund_policy");
-        expect(describe1("bze.dao.EventAdminChanged", {new_admin: "bze1named"}).meta).toBe("EventAdminChanged");
+    it("the faint third line: the message count and the raw config fields, never the event's name", () => {
+        expect(describe1("EventAdminExecuted", {admin: "bze1named", msg_count: "1"}).meta).toBe("1 message");
+        expect(describe1("EventAdminExecuted", {admin: "bze1named", msg_count: "3"}).meta).toBe("3 messages");
+        expect(describe1("EventDaoConfigUpdated", {fields: ["proposal_deposit", "deposit_refund_policy"]}).meta).toBe("proposal_deposit, deposit_refund_policy");
+        expect(describe1("bze.dao.EventAdminChanged", {new_admin: "bze1named"}).meta).toBe("");
+        expect(describe1("EventDaoMetadataUpdated", {id: "1"}).meta).toBe("");
     });
 
     it("accepts the package-prefixed type, JSON-quoted strings and arrays sent as strings", () => {

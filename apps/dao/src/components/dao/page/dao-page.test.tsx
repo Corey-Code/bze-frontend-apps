@@ -39,7 +39,7 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => ({
     getSettings: () => ({endpoints: {rpcEndpoint: "wss://rpc.example"}}),
     getChainFeed: () => feed.api,
 }));
-vi.mock("@/lib/dao-chain", () => ({liveDaoViewDeps: {}, liveProposalDeps: {}, liveSubDaoDeps: {}, liveRelationDeps: {}, liveNominationChain: {}}));
+vi.mock("@/lib/dao-chain", () => ({liveDaoViewDeps: {}, liveProposalDeps: {}, liveSubDaoDeps: {}, liveRelationDeps: {}, liveNominationChain: {}, liveTreasuryScan: {}}));
 
 import {FOURTH, PARAMS, THIRD, WALLET} from "@/test/composer-fixtures";
 import {pageDao} from "@/test/dao-page-fixtures";
@@ -50,6 +50,7 @@ import type {DaoViewDeps} from "@/lib/dao-view-loader";
 import type {ProposalDeps} from "@/lib/proposal-loader";
 import {AddressWatchProvider, createAddressWatchRegistry, useAddressWatchRegistry, type AddressWatchRegistry} from "@/contexts/address-watch";
 import {useBlockchainListener} from "@/hooks/useBlockchainListener";
+import type {TreasuryScan} from "@/lib/treasury-activity";
 import {DaoPage} from "./dao-page";
 
 function deps(dao: Dao, detail: Partial<ScanDaoDetail> | null = {proposals_open: 1, proposals_total: 3}): DaoViewDeps {
@@ -85,12 +86,14 @@ const noNominations: NominationNoticeDeps = {
     staleness: {getController: async () => null, getDaoByAddress: async () => null},
 };
 
+const treasuryScan: TreasuryScan = {activity: vi.fn(async () => ({items: [], next_cursor: null, total: 0}))};
+
 function renderPage(dao: Dao, {search = "", address, nominationDeps = noNominations}: {search?: string; address?: string; nominationDeps?: NominationNoticeDeps} = {}) {
     nav.search = search;
     nav.address = address;
     return render(
         <ChakraProvider value={defaultSystem}>
-            <DaoPage id={dao.id} deps={deps(dao)} proposalDeps={proposalDeps} subDaoDeps={subDaoDeps} nominationDeps={nominationDeps} />
+            <DaoPage id={dao.id} deps={deps(dao)} proposalDeps={proposalDeps} subDaoDeps={subDaoDeps} nominationDeps={nominationDeps} treasuryScan={treasuryScan} />
         </ChakraProvider>,
     );
 }
@@ -182,6 +185,15 @@ describe("the DAO page", () => {
         unmount();
         renderPage(pageDao(), {search: "tab=nope"});
         expect(await screen.findByTestId("overview-tab")).toBeInTheDocument();
+    });
+
+    it("?tab=treasury opens the Treasury tab on the DAO's account, the treasury's tokens as its token filter", async () => {
+        const dao = pageDao();
+        renderPage(dao, {search: "tab=treasury"});
+        expect(await screen.findByTestId("treasury-tab")).toBeInTheDocument();
+        expect(await screen.findByTestId("treasury-empty")).toBeInTheDocument();
+        expect(treasuryScan.activity).toHaveBeenCalledWith(dao.address, {page: 1}, 20, {category: null, denom: null, incoming: false});
+        expect(screen.getByRole("option", {name: "BZE"})).toHaveAttribute("value", "ubze");
     });
 
     it("the Admin console tab is there for the admin", async () => {
@@ -337,7 +349,7 @@ describe("the live treasury (W10): the chain listener re-reads it when coins mov
             <ChakraProvider value={defaultSystem}>
                 <AddressWatchProvider registry={registry}>
                     <Listener />
-                    {withPage && <DaoPage id={dao.id} deps={d} proposalDeps={proposalDeps} subDaoDeps={subDaoDeps} nominationDeps={noNominations} />}
+                    {withPage && <DaoPage id={dao.id} deps={d} proposalDeps={proposalDeps} subDaoDeps={subDaoDeps} nominationDeps={noNominations} treasuryScan={treasuryScan} />}
                 </AddressWatchProvider>
             </ChakraProvider>
         );

@@ -31,17 +31,19 @@ interface Route {
     allowed?: Record<string, string[]>;
 }
 
-/** The DAO routes of Scan's /api/v1 the app reads, and one block (its time). */
+/** The DAO routes of Scan's /api/v1 the app reads, one block (its time), and the activity of an account (a DAO's treasury). */
 const ROUTES: Route[] = [
     {pattern: /^daos$/, params: ["type", "q", "member", "source", "pending_admin", "admin", "page", ...PAGE]},
     {pattern: /^daos\/\d+$/, params: []},
-    {pattern: /^daos\/\d+\/history$/, params: ["page", ...PAGE]},
+    {pattern: /^daos\/\d+\/history$/, params: ["include", "page", ...PAGE], allowed: {include: ["proposals"]}},
     {pattern: /^daos\/\d+\/proposals$/, params: ["status", "page", ...PAGE]},
     {pattern: /^dao-proposals\/\d+$/, params: []},
     {pattern: /^dao-proposals\/\d+\/votes$/, params: ["option", "page", ...PAGE], allowed: {option: ["yes", "no", "abstain"]}},
     {pattern: /^dao-votes$/, params: ["voter", ...PAGE]},
     // a block's time: when a proposal was really settled or cancelled
     {pattern: BLOCK, params: []},
+    // a DAO's Treasury tab: the money moved in and out of its account
+    {pattern: /^accounts\/bze1[02-9ac-hj-np-z]{38,58}\/activity$/, params: ["category", "denom", "incoming", "page", ...PAGE], allowed: {incoming: ["true"]}},
 ];
 
 const IMMUTABLE = "public, max-age=31536000, immutable";
