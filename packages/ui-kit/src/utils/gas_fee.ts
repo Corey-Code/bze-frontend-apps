@@ -156,9 +156,10 @@ export function addSurchargeSplitGas(
  * such fills as `fill-orders`, whose per-entry increment is measured above (entries beyond 10 are
  * extrapolated; the simulation stays the source of truth for the fee a tx is signed with).
  * Re-tuned on 2026-12-13 from the last 100 successful txs of each type on bzetestnet-3 (v8.3.0):
- * each value is a ceiling above the highest gas used (widened where under 10 samples) (see the per-kind comments), so
- * MAX and the "can't afford" check never undershoot, but the number shown while typing is no longer
- * 2-4 times the real fee. The Review step simulates once and shows the real fee instead.
+ * each value is a ceiling above the highest gas used (widened where under 10 samples; see the
+ * per-kind comments), so MAX and the "can't afford" check never undershoot, but the number shown
+ * while typing is no longer 2-4 times the real fee. The Review step simulates once and shows the
+ * real fee instead.
  * Kinds marked "no on-chain sample" had no transaction to measure yet and carry a generous
  * estimate instead. Conservative on purpose: `useTx` still simulates the real gas at submit,
  * these only decide how much MAX leaves behind and when to warn — over-estimating by a few
@@ -180,7 +181,7 @@ export const GAS_ESTIMATES: Record<TxKind, GasProfile> = {
     'cancel-order': {base: 105_000}, // testnet: 91 txs, all 96.5k
     'swap': {base: 250_000, perItem: 65_000, feeSwaps: 1}, // testnet: native fee 1 hop median 179k max 202k (n=53), 2 hops max 289k (n=15), 3 hops max 365k (n=4); fee in another token 1 hop max 285k (n=4), 2 hops 310k (n=1) = native + FEE_SWAP_GAS
     'add-liquidity': {base: 201_000}, // testnet: 32 txs, median 146k, p90 158k, max 170k; mainnet max 201k kept
-    'remove-liquidity': {base: 220_000}, // testnet: 7 txs, max 170k, widened
+    'remove-liquidity': {base: 220_000}, // testnet: 7 txs, max 170k; mainnet max 203k kept
     'create-market': {base: 165_000, feeSwaps: 1}, // testnet: 112k (n=1), widened; mainnet 165k kept
     'create-pool': {base: 275_000, feeSwaps: 1}, // testnet: 5 txs, max 211k, widened
     'delegate': {base: 241_000}, // testnet: 6 txs, max 186k, widened (staking gas varies with pending rewards); mainnet max 241k kept

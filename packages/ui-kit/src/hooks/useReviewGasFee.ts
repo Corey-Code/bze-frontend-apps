@@ -46,14 +46,14 @@ export function messagesKey(messages: EncodeObject[]): string {
  *
  * While the user types, the fee comes from the gas table ({@link useGasFeeEstimate}), a ceiling
  * that MAX and the affordability check rely on. At the Review step the messages are final, so
- * this simulates them once (again only when they change, or after a failed try when the signing
+ * this simulates them once (again only when they or the fee token change, or after a failed try when the signing
  * client changes, e.g. it was not ready yet) and returns that fee in the same shape as the table
  * estimate. If the simulation fails, the table estimate stays. Display only: affordability checks
  * keep using the table.
  */
 export function useReviewGasFee(options: UseReviewGasFeeOptions): UseReviewGasFeeResult {
     const {estimate: table, messages, simulateFee, enabled = true, memo} = options;
-    const key = enabled && messages && messages.length > 0 ? `${memo ?? ''}|${messagesKey(messages)}` : undefined;
+    const key = enabled && messages && messages.length > 0 ? `${table.denom}|${memo ?? ''}|${messagesKey(messages)}` : undefined;
 
     const [simulated, setSimulated] = useState<{key: string; fee: StdFee}>();
     const simulateRef = useRef(simulateFee);

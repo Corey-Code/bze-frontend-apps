@@ -100,6 +100,17 @@ describe('useReviewGasFee', () => {
         expect(result.current.amount.toNumber()).toBe(1000)
     })
 
+    it('simulates again when the fee token changes at the review step', async () => {
+        const other = { ...table, denom: 'uother', asset: { denom: 'uother', ticker: 'OTH', decimals: 6 } }
+        const { result, rerender } = renderHook((p: { t: typeof table }) =>
+            useReviewGasFee({ estimate: p.t, messages: msg('1'), simulateFee }), { initialProps: { t: table } })
+        await waitFor(() => expect(result.current.isSimulated).toBe(true))
+        simulateFee.mockResolvedValue({ amount: [{ denom: 'uother', amount: '77' }], gas: '50000' })
+        rerender({ t: other })
+        await waitFor(() => expect(result.current.amount.toNumber()).toBe(77))
+        expect(simulateFee).toHaveBeenCalledTimes(2)
+    })
+
     it('falls back to the table without a simulateFee', () => {
         const { result } = renderHook(() => useReviewGasFee({ estimate: table, messages: msg('1') }))
         expect(result.current.isSimulated).toBe(false)
