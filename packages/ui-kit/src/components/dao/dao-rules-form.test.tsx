@@ -10,7 +10,9 @@ import {DaoRulesForm} from './dao-rules-form'
 
 const HONEY = 'factory/bze1x/honey'
 const SM = presetRules('simple-majority')
-const TC = presetRules('token-community', HONEY)
+// HONEY has 20,000,000 in supply: its Token community deposit is 1,000
+const SUPPLY = (d: string) => (d === HONEY ? '20000000' : undefined)
+const TC = presetRules('token-community', HONEY, SUPPLY)
 const COINS: CoinOption[] = [
     {denom: 'ubze', ticker: 'BZE', name: 'BeeZee', type: 'Native'},
     {denom: 'ibc/atom', ticker: 'ATOM', name: 'Cosmos Hub', type: 'IBC'},
@@ -69,13 +71,20 @@ afterEach(() => {
 })
 
 describe('DaoRulesForm', () => {
-    it('offers three compact preset cards and no Custom card', () => {
-        renderForm()
+    it('offers a Stakers DAO three compact preset cards and no Custom card', () => {
+        renderForm({voters: 'voting power'})
         const cards = within(screen.getByRole('radiogroup', {name: 'Rules preset'})).getAllByRole('radio')
         expect(cards.map(c => c.querySelector('strong')?.textContent)).toEqual(['Small council', 'Simple majority', 'Token community'])
         expect(screen.queryByTestId('preset-custom')).toBeNull()
         expect(screen.getByTestId('preset-small-council').textContent).toContain('3–15 people who act fast')
         expect(screen.getByTestId('preset-simple-majority').getAttribute('aria-checked')).toBe('true')
+    })
+
+    it('offers a member list no Token community card (it has no token)', () => {
+        renderForm()
+        const cards = within(screen.getByRole('radiogroup', {name: 'Rules preset'})).getAllByRole('radio')
+        expect(cards.map(c => c.querySelector('strong')?.textContent)).toEqual(['Small council', 'Simple majority'])
+        expect(screen.queryByTestId('preset-token-community')).toBeNull()
     })
 
     it('shows every field, always, under five headings with the new labels', () => {
@@ -84,16 +93,18 @@ describe('DaoRulesForm', () => {
         expect(form.textContent).not.toContain('Every setting')
         expect(form.querySelector('details')).toBeNull()
         for (const group of ['voting', 'expedited', 'propose', 'cost', 'deposit']) expect(screen.getByTestId(`rules-group-${group}`)).toBeTruthy()
-        expect((screen.getByLabelText('Turnout needed') as HTMLInputElement).value).toBe('40')
-        expect((screen.getByLabelText('Yes needed') as HTMLInputElement).value).toBe('50')
-        expect((screen.getByLabelText('Voting duration') as HTMLInputElement).value).toBe('7')
+        expect((screen.getByLabelText('Turnout') as HTMLInputElement).value).toBe('40')
+        expect((screen.getByLabelText('Yes') as HTMLInputElement).value).toBe('50')
+        expect((screen.getByLabelText('Voting time') as HTMLInputElement).value).toBe('7')
         expect(screen.getByRole('radiogroup', {name: 'Who can submit'}).textContent).toBe('Members onlyAnyone')
-        for (const old of ['Quorum (% of all voting power)', 'Pass threshold', 'Voting period', 'Expedite yes']) expect(form.textContent).not.toContain(old)
+        for (const old of ['Quorum (% of all voting power)', 'Pass threshold', 'Voting period', 'Expedite yes', 'Turnout needed', 'Yes needed', 'Voting duration']) {
+            expect(form.textContent).not.toContain(old)
+        }
     })
 
     it('keeps the text short: no long line but the free-proposals warning', () => {
         renderForm()
-        const long = texts(screen.getByTestId('rules-form')).filter(t => t.length > 60 && !t.startsWith('Proposals are free:'))
+        const long = texts(screen.getByTestId('rules-form')).filter(t => t.length > 60 && !t.startsWith('Proposals are free:') && !t.startsWith('Proposals cost nothing here:'))
         expect(long).toEqual([])
     })
 
@@ -105,8 +116,8 @@ describe('DaoRulesForm', () => {
             fireEvent.click(button)
             return text
         }
-        const [turnout, expediteTurnout] = screen.getAllByRole('button', {name: 'About Turnout needed'})
-        const [yes, expediteYes] = screen.getAllByRole('button', {name: 'About Yes needed'})
+        const [turnout, expediteTurnout] = screen.getAllByRole('button', {name: 'About Turnout'})
+        const [yes, expediteYes] = screen.getAllByRole('button', {name: 'About Yes'})
         expect(tipOf(turnout)).toBe('Quorum: the share of all members that must vote.')
         expect(tipOf(yes)).toMatch(/^Threshold: /)
         expect(tipOf(expediteTurnout)).toMatch(/^Expedite quorum: /)
@@ -115,22 +126,27 @@ describe('DaoRulesForm', () => {
     })
 
     it('a preset fills every field', () => {
-        const {onChange} = renderForm()
+        const {onChange} = renderForm({voters: 'voting power'})
         fireEvent.click(screen.getByTestId('preset-small-council'))
         expect(onChange).toHaveBeenCalledWith('small-council', presetRules('small-council'))
         fireEvent.click(screen.getByTestId('preset-token-community'))
         expect(onChange).toHaveBeenLastCalledWith('token-community', presetRules('token-community'))
     })
 
-    it('a Token community preset takes its deposit in the given staking token', () => {
-        const {onChange} = renderForm({depositDenom: HONEY})
+    it('a Token community preset takes its deposit in the given staking token, sized by its supply', () => {
+        const {onChange} = renderForm({voters: 'voting power', depositDenom: HONEY, supplyOf: SUPPLY})
         fireEvent.click(screen.getByTestId('preset-token-community'))
         expect(onChange).toHaveBeenCalledWith('token-community', TC)
+        expect(TC).toMatchObject({depositAmount: '1000', depositDenom: HONEY})
+        cleanup()
+        const bigger = renderForm({voters: 'voting power', depositDenom: HONEY, supplyOf: () => '64000000'})
+        fireEvent.click(screen.getByTestId('preset-token-community'))
+        expect(bigger.last()[1]).toMatchObject({depositAmount: '3000', depositDenom: HONEY})
     })
 
     it('an edit keeps the preset picked', () => {
         const {last} = renderForm()
-        fireEvent.change(screen.getByLabelText('Turnout needed'), {target: {value: '45'}})
+        fireEvent.change(screen.getByLabelText('Turnout'), {target: {value: '45'}})
         expect(last()).toEqual(['simple-majority', {...SM, quorumPct: '45'}])
     })
 
@@ -177,12 +193,13 @@ describe('DaoRulesForm', () => {
     describe('fields that do not apply hide', () => {
         it('the expedited fields only with expedited proposals allowed', () => {
             renderForm()
-            expect(screen.queryByLabelText('Expedited duration')).toBeNull()
+            expect(screen.queryByLabelText('Expedited voting time')).toBeNull()
             expect(screen.getByTestId('rules-expedite-off').textContent).toBe('Off: every proposal runs the full voting duration.')
             cleanup()
             renderForm({rules: {...SM, allowExpedite: true}})
-            expect(screen.getByLabelText('Expedited duration')).toBeTruthy()
-            expect(screen.getAllByLabelText('Turnout needed')).toHaveLength(2)
+            expect(screen.getByLabelText('Expedited voting time')).toBeTruthy()
+            expect(screen.getAllByLabelText('Turnout')).toHaveLength(2)
+            expect(screen.getAllByLabelText('Yes')).toHaveLength(2)
             expect(screen.queryByTestId('rules-expedite-off')).toBeNull()
         })
 
@@ -299,5 +316,19 @@ describe('DaoRulesForm', () => {
     it('warns about free proposals in one sentence with the real slot count', () => {
         renderForm()
         expect(screen.getByTestId('free-proposals').textContent).toBe('Proposals are free: anyone who can submit can fill all 10 proposal slots.')
+    })
+
+    it('with a deposit that always comes back, the warning says why proposals still cost nothing', () => {
+        renderForm({rules: {...SM, depositAmount: '50000', refundPolicy: 'ALWAYS'}})
+        expect(screen.getByTestId('free-proposals').textContent)
+            .toBe('Proposals cost nothing here: the deposit always comes back, so anyone who can submit can fill all 10 proposal slots.')
+    })
+
+    it('no warning with a cost, or a deposit that can be kept', () => {
+        renderForm({rules: {...SM, costAmount: '5'}})
+        expect(screen.queryByTestId('free-proposals')).toBeNull()
+        cleanup()
+        renderForm({rules: {...SM, depositAmount: '50000', refundPolicy: 'ONLY_PASSED'}})
+        expect(screen.queryByTestId('free-proposals')).toBeNull()
     })
 })

@@ -13,9 +13,9 @@ const fmt = (c: {denom: string; amount: string}) => `${c.amount} ${c.denom}`;
 const value = (rules: ReturnType<typeof describeRules>, id: string) => rules.rows.find((r) => r.id === id)?.value;
 
 describe("describeRules", () => {
-    it("quorum, to pass and the voting period in the boards' words", () => {
+    it("turnout, yes and the voting time in the boards' words", () => {
         const rules = describeRules("DAO_TYPE_STAKE", config(), PARAMS, fmt);
-        expect(rules.rows.map((r) => r.label)).toEqual(["Quorum", "To pass", "Voting", "Expedited", "Who can propose", "Proposal cost", "Deposit"]);
+        expect(rules.rows.map((r) => r.label)).toEqual(["Turnout", "Yes", "Voting time", "Expedited", "Who can propose", "Proposal cost", "Deposit"]);
         expect(value(rules, "quorum")).toBe("40 % of all voting power must vote");
         expect(value(rules, "threshold")).toBe("More than 50 % of yes + no");
         expect(value(rules, "voting-period")).toBe("3 days");
