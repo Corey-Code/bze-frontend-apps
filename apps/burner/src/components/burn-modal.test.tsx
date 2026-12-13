@@ -7,17 +7,26 @@ import BigNumber from "bignumber.js";
 const ASSETS: Record<string, { denom: string; ticker: string; name: string; decimals: number }> = {
     ubze: { denom: "ubze", ticker: "BZE", name: "BeeZee", decimals: 6 },
     "ibc/ABC": { denom: "ibc/ABC", ticker: "ATOM", name: "Atom", decimals: 6 },
+    "factory/x/uhoney": { denom: "factory/x/uhoney", ticker: "HONEY", name: "Honey", decimals: 6 },
+    "ulp_1": { denom: "ulp_1", ticker: "LP1", name: "LP One", decimals: 6 },
 };
 
 // Message type URLs on the x/circuit disable list.
 const pausedMock = vi.hoisted(() => ({ urls: [] as string[] }));
+// The wallet's balance of the selected coin (base units), the tx sender and the toast.
+const walletMock = vi.hoisted(() => ({ balance: "5000000" }));
+const { txMock, clickableSuccess, openExternalLink } = vi.hoisted(() => ({
+    txMock: vi.fn(),
+    clickableSuccess: vi.fn(),
+    openExternalLink: vi.fn(),
+}));
 
 vi.mock("@interchain-kit/react", () => ({ useChain: () => ({ address: "bze1me" }) }));
 vi.mock("@/components/ui/asset_logo", () => ({ AssetLogo: () => null }));
 vi.mock("@/components/ui/burner/dialog", () => ({
     BurnerDialog: ({ title, children, footer }: { title: string; children: ReactNode; footer: ReactNode }) => <div><h2>{title}</h2>{children}{footer}</div>,
     CoinRow: () => null,
-    InsetRow: () => null,
+    InsetRow: ({ label, children }: { label: string; children: ReactNode }) => <div data-testid="inset-row">{label} {children}</div>,
 }));
 vi.mock("@bze/bze-ui-kit", async (importActual) => {
     const actual = await importActual<typeof import("@bze/bze-ui-kit")>();
@@ -25,11 +34,12 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => {
         ...actual,
         useAssets: () => ({ getAsset: (d: string) => ASSETS[d], denomDecimals: () => 6 }),
         useBalances: () => ({ assetsBalances: Object.values(ASSETS).map(a => ({ ...a, amount: new BigNumber(5_000_000) })) }),
-        useBalance: () => ({ balance: { amount: new BigNumber(5_000_000) } }),
+        useBalance: () => ({ balance: { amount: new BigNumber(walletMock.balance) } }),
         useMaxSpendable: () => ({ inputValue: "5" }),
         useCanAffordTx: () => ({ canAfford: true }),
-        useToast: () => ({ toast: { error: vi.fn() } }),
-        useBZETx: () => ({ tx: vi.fn() }),
+        useToast: () => ({ toast: { error: vi.fn(), clickableSuccess } }),
+        useBZETx: () => ({ tx: txMock }),
+        openExternalLink,
         usePausedMessages: (urls: string[]) => {
             const paused = urls.filter(u => pausedMock.urls.includes(u));
             return { paused, isPaused: paused.length > 0 };
@@ -37,6 +47,7 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => {
     };
 });
 
+import { prettyAmount } from "@bze/bze-ui-kit";
 import { BurnModal } from "./burn-modal";
 
 const renderModal = (preselectedCoin?: string) =>
@@ -46,6 +57,10 @@ const renderModal = (preselectedCoin?: string) =>
 
 beforeEach(() => {
     pausedMock.urls = [];
+    walletMock.balance = "5000000";
+    txMock.mockReset();
+    clickableSuccess.mockReset();
+    openExternalLink.mockReset();
     // jsdom lacks what Chakra's Select (zag) touches when it opens.
     Element.prototype.scrollTo = vi.fn();
     vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
@@ -85,6 +100,78 @@ describe("BurnModal wording", () => {
         expect(screen.getByRole("heading", { name: "Lock your tokens" })).toBeInTheDocument();
         expect(screen.getByText("Select Token to Lock")).toBeInTheDocument();
         expect(screen.getByText("Amount of ATOM to Lock")).toBeInTheDocument();
+    });
+});
+
+describe("BurnModal, Burn or Lock by the chain's rule", () => {
+    it("uses Lock wording for an LP coin, with the locked-forever story", () => {
+        renderModal("ulp_1");
+
+        expect(screen.getByRole("heading", { name: "Lock LP1" })).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: /Lock it!/ })).toBeInTheDocument();
+        expect(screen.getByText("Locked forever: no one can take them back. If the coin has a BZE pool, small parts can be added to it as liquidity, which stays locked too.")).toBeInTheDocument();
+    });
+
+    it("tells the same story for an IBC coin", () => {
+        renderModal("ibc/ABC");
+
+        expect(screen.getByText(/^Locked forever: no one can take them back\./)).toBeInTheDocument();
+        expect(screen.queryByText(/lock address/)).not.toBeInTheDocument();
+    });
+
+    it("uses Burn wording for a factory token", () => {
+        renderModal("factory/x/uhoney");
+
+        expect(screen.getByRole("heading", { name: "Burn HONEY" })).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: /Burn it!/ })).toBeInTheDocument();
+    });
+});
+
+describe("BurnModal available balance", () => {
+    it("formats the balance like the coin picker", () => {
+        walletMock.balance = "1234567891000"; // 1,234,567.891 BZE
+        renderModal("ubze");
+
+        expect(screen.getByTestId("inset-row")).toHaveTextContent(`Available Balance: ${prettyAmount(new BigNumber("1234567.891"))} BZE`);
+        expect(screen.getByTestId("inset-row")).not.toHaveTextContent("1234567.891");
+    });
+
+    it("keeps MAX at the exact spendable amount", async () => {
+        const { fireEvent } = await import("@testing-library/react");
+        renderModal("ubze");
+        fireEvent.click(screen.getByRole("button", { name: "MAX" }));
+
+        expect(screen.getByPlaceholderText("0.00 BZE")).toHaveValue("5");
+    });
+});
+
+describe("BurnModal success toast", () => {
+    const submit = async (denom: string, ticker: string, amount: string) => {
+        const { fireEvent, waitFor } = await import("@testing-library/react");
+        txMock.mockImplementation(async (_msgs: unknown, options: { onSuccess?: (res: { txhash: string }) => void }) => {
+            options.onSuccess?.({ txhash: "HASH1" });
+            return true;
+        });
+        renderModal(denom);
+        fireEvent.change(screen.getByPlaceholderText(`0.00 ${ticker}`), { target: { value: amount } });
+        fireEvent.click(screen.getByRole("button", { name: /it!/ }));
+        await waitFor(() => expect(clickableSuccess).toHaveBeenCalledTimes(1));
+    };
+
+    it("turns the generic toast off and says Burned 1 BZE with the explorer link", async () => {
+        await submit("ubze", "BZE", "1");
+
+        expect(txMock).toHaveBeenCalledWith(expect.any(Array), expect.objectContaining({ successToast: false }));
+        expect(clickableSuccess).toHaveBeenCalledWith("Burned", expect.any(Function), "View on Explorer", `Burned ${prettyAmount(new BigNumber("1"))} BZE`);
+
+        clickableSuccess.mock.calls[0][1]();
+        expect(openExternalLink).toHaveBeenCalledWith(expect.stringContaining("HASH1"));
+    });
+
+    it("says Locked for a coin the chain locks", async () => {
+        await submit("ibc/ABC", "ATOM", "2.5");
+
+        expect(clickableSuccess).toHaveBeenCalledWith("Locked", expect.any(Function), "View on Explorer", `Locked ${prettyAmount(new BigNumber("2.5"))} ATOM`);
     });
 });
 

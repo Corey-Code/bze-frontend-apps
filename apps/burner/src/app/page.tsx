@@ -140,7 +140,7 @@ const PendingBurnBox = ({denom, amount, locked, onClick}: {
             </Flex>
             <Flex direction="column" gap="2px">
                 <chakra.span fontSize="11px" letterSpacing="0.1em" textTransform="uppercase" fontWeight="700" color="hg.text.faint">{locked ? 'Will be locked' : 'Ready to burn'}</chakra.span>
-                <chakra.span fontSize="22px" fontWeight="800" color="hg.link" overflowWrap="anywhere">{prettyAmountValue}</chakra.span>
+                <chakra.span fontSize={{base: '18px', md: '22px'}} fontWeight="800" color="hg.link" whiteSpace="nowrap">{prettyAmountValue}</chakra.span>
                 {usdValue.gt(0) && <chakra.span fontSize="13px" color="hg.text.faint">≈ ${prettyAmount(usdValue)}</chakra.span>}
             </Flex>
         </HgCard>
@@ -299,7 +299,7 @@ export default function BurnerHomePage() {
                             label="Total value locked forever"
                             value={`$${prettyAmount(totalLockedUsdValue)}`}
                             foot={coinsLabel(lockedTokens.length)}
-                            tag={<AppPill>Never coming back</AppPill>}
+                            tag={<AppPill>Locked forever</AppPill>}
                         />
                         <BurnStat
                             label="Coins in the pot"
