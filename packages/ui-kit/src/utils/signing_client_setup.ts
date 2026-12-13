@@ -19,10 +19,12 @@ import {
     MsgClaimStakingRewards, MsgCreateTradingReward, MsgActivateTradingReward, MsgDeleteStakingReward,
     MsgCreateDenomReward, MsgCreateDenomRewardSchedule, MsgUpdateDenomRewardSchedule,
     MsgDistributeDenomRewards, MsgJoinDenomReward, MsgClaimDenomRewards, MsgExitDenomReward,
+    MsgDistributeStakingRewards,
 } from "@bze/bzejs/bze/rewards/tx";
 import {MsgFundBurner, MsgStartRaffle, MsgJoinRaffle} from "@bze/bzejs/bze/burner/tx";
 import {
     MsgCreateDenom, MsgMint, MsgBurn, MsgChangeAdmin, MsgSetDenomMetadata, MsgSetDenomBranding,
+    MsgSetDenomConfig, MsgDisableMinting,
 } from "@bze/bzejs/bze/tokenfactory/tx";
 import {MsgAddArticle, MsgPayPublisherRespect, MsgAcceptDomain, MsgSavePublisher} from "@bze/bzejs/bze/cointrunk/tx";
 // x/dao (chain v8.3.0); a namespace import because MsgSubmitProposal, MsgVote and
@@ -97,6 +99,10 @@ const ALL_MSG_TYPES: MsgCodec[] = [
     MsgCreateDenom, MsgMint, MsgBurn, MsgChangeAdmin, MsgSetDenomMetadata,
     // BZE tokenfactory — token brand kit (chain v8.2.0)
     MsgSetDenomBranding,
+    // BZE tokenfactory — fee settings and turning minting off for good
+    MsgSetDenomConfig, MsgDisableMinting,
+    // BZE rewards — airdrop to a simple reward's stakers (permissionless)
+    MsgDistributeStakingRewards,
     // BZE cointrunk
     MsgAddArticle, MsgPayPublisherRespect, MsgAcceptDomain, MsgSavePublisher,
     // BZE dao (chain v8.3.0). Always signed direct, see daoTxOptions.
