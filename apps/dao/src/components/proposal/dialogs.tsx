@@ -123,9 +123,11 @@ const VoteForm = ({actions, model, initial, formatWeight}: {actions: ProposalAct
 };
 
 /** E5 dialog 3: vote yes and settle in one transaction, the expedite bars as they will be with this yes. */
-const VoteSettleForm = ({actions, model, mine, formatWeight, effects}: Omit<Props, 'formatCoin' | 'treasuryWarnings' | 'nowMs'>) => {
+const VoteSettleForm = ({actions, model, mine, formatWeight, effects, warnings}: Omit<Props, 'formatCoin' | 'treasuryWarnings' | 'nowMs'> & {warnings?: TreasuryWarnings}) => {
     const vs = actions.view.voteAndSettle;
     if (!vs) return null;
+    // it passes and runs the actions: warn (never block) when the treasury cannot pay them, as the Settle dialog does
+    const short = model.msgs.length > 0 ? warnings?.settle ?? '' : '';
     const memberList = model.daoType === 'DAO_TYPE_STATIC_LIST';
     const after = tallyWithYes(model.tally, mine.data?.ballot ?? null, vs.weight);
     const bars = tallyView(model.config, after, true)?.bars ?? [];
@@ -149,6 +151,7 @@ const VoteSettleForm = ({actions, model, mine, formatWeight, effects}: Omit<Prop
                     />
                 </Flex>
             )}
+            {short && <div data-testid="treasury-short"><Notice status="warning">{short}</Notice></div>}
             <P testId="vote-and-settle-note">
                 {`One transaction does both: your vote (YES, counted at ${formatWeight(vs.weight)}), then the settle. The proposal passes`}
                 {effects.length === 0
@@ -257,7 +260,7 @@ export const ProposalDialogs = ({actions, model, effects, mine, formatWeight, fo
     const body = moved
         ? <TxPanel state={actions.flow.state} progress={actions.progress} status={model.status} executionError={model.outcome?.executionError} onRecheck={() => void actions.flow.recheck()} />
         : dialog.kind === 'vote' ? <VoteForm actions={actions} model={model} initial={dialog.option} formatWeight={formatWeight} />
-            : dialog.kind === 'vote-settle' ? <VoteSettleForm actions={actions} model={model} effects={effects} mine={mine} formatWeight={formatWeight} />
+            : dialog.kind === 'vote-settle' ? <VoteSettleForm actions={actions} model={model} effects={effects} mine={mine} formatWeight={formatWeight} warnings={treasuryWarnings} />
                 : dialog.kind === 'settle' ? <SettleForm actions={actions} model={model} warnings={treasuryWarnings} nowMs={nowMs} />
                     : dialog.kind === 'cancel' ? <CancelForm actions={actions} model={model} formatCoin={formatCoin} />
                         : <CleanupForm actions={actions} />;

@@ -21,6 +21,8 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => ({
     useBalance: (denom: string) => ({balance: {denom, amount: new BigNumber(1000)}, isLoading: false, hasAmount: () => true}),
 }));
 vi.mock("@/lib/dao-chain", () => ({liveProposalDeps: {}}));
+const clock = vi.hoisted(() => ({now: null as number | null}));
+vi.mock("@/hooks/useNow", () => ({useNow: () => clock.now ?? Date.now()}));
 
 import type {DaoProposalScan} from "@/lib/dao-proposal-scan";
 import type {ProposalChain, ProposalDeps} from "@/lib/proposal-loader";
@@ -68,6 +70,7 @@ const renderPage = (d: ProposalDeps) =>
 
 beforeEach(() => {
     wallet.address = undefined;
+    clock.now = null;
 });
 
 describe("ProposalPage", () => {
@@ -185,6 +188,8 @@ describe("ProposalPage", () => {
         const ended = {getProposal: vi.fn(async () => ({...RESPONSE, voting_ended: true, proposal: {...PROPOSAL, msgs: MSGS}}))};
 
         it("reads the DAO's balances and warns in the banner when they cannot pay the actions, with the retry deadline", async () => {
+            // before the retry deadline
+            clock.now = Date.UTC(2026, 10, 1);
             const treasury = vi.fn(async () => [{denom: "ubze", amount: "20000000"}]);
             renderPage(deps(ended, treasury));
             const notice = await screen.findByTestId("treasury-short");

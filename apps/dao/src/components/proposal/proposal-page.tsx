@@ -138,17 +138,22 @@ const Body = ({deps, data, wallet, nowMs, onRetryScan, refresh, version, polls, 
     const noRetry = firstStale ? staleRetryText(daoOf(firstStale)?.name ?? 'the DAO', staleAccepts.get(firstStale)!) : '';
     const proposalActions = useProposalActions({deps, data, wallet, nowMs, mine, refresh, fingerprint: () => proposalFingerprint(peek()?.model), retryOff: noRetry ? RETRY_OFF : undefined, onVoteOpen: () => setVoteOpens((n) => n + 1)});
     const live: ProposalActions | null = DAO_FEATURES.proposalActions ? proposalActions : null;
-    // what the actions take from the treasury, against what it holds now: read only when a settle or a retry is next
+    // what the actions take from the treasury, against what it holds now: read only when a settle, a retry or a vote-and-settle is next
     const kind = settleKind(model, nowMs);
+    const settleNext = (kind !== null && kind !== 'expire') || !!live?.view.voteAndSettle;
     const readTreasury = deps.treasury;
-    const treasuryAddress = readTreasury && dao?.address && model.msgs.length > 0 && kind !== null && kind !== 'expire' ? dao.address : null;
+    const treasuryAddress = readTreasury && dao?.address && model.msgs.length > 0 && settleNext ? dao.address : null;
     const treasury = useAsync(treasuryAddress ? `${model.id}:treasury:${treasuryAddress}:${model.status}:${version}` : null, () => readTreasury!(treasuryAddress!));
     const params = data.params.ok ? data.params.value : null;
+    // a failed execution has the chain's deadline; before the first settle (early ones included) it is voting end + the execution window
+    const retryIso = model.retryDeadline ?? retryUntil(model, params);
+    const retryMs = retryIso ? new Date(retryIso).getTime() : NaN;
     const warnings = treasuryWarnings(
-        checkTreasury({msgs: model.msgs, daoAddress: dao?.address ?? null, treasury: treasuryAddress && treasury.data && !treasury.error ? treasury.data : null, params}),
+        checkTreasury({msgs: model.msgs, daoAddress: dao?.address ?? null, treasury: treasuryAddress && treasury.data && !treasury.error ? treasury.data : null, params, proposal: model}),
         coins.exact,
-        // a failed execution has the chain's deadline; before the settle it is voting end + the execution window
-        deadlineOf(model.retryDeadline ?? (kind === 'settle' ? retryUntil(model, params) : null), new Date(nowMs)),
+        deadlineOf(retryIso, new Date(nowMs)),
+        // the chain refuses a retry from the deadline on
+        Number.isFinite(retryMs) && nowMs >= retryMs,
     );
     const nameOf = (a: string) => (a === dao?.address ? dao.name : undefined);
     const memberCount = model.daoType === 'DAO_TYPE_STATIC_LIST' && dao ? dao.members.length : null;
