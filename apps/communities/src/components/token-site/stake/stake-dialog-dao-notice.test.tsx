@@ -104,9 +104,11 @@ describe("StakeDialog DAO notice", () => {
         open(target, "stake");
 
         expect(await screen.findByTestId("dao-source-notice")).toHaveTextContent(
-            "Stake you add now won't count on its 2 open proposals, and a top-up makes your whole stake here stop counting on them. Vote first, then add.",
+            "Stake you add now won't count on its 2 open proposals; the stake you already have here still counts, before or after you vote.",
         );
         expect(sources).toEqual([`sr/${(target as {rewardId: string}).rewardId}`]);
+        // drawn as the kit's warning notice, not the plain info tint
+        expect(screen.getByTestId("dao-source-notice")).toHaveAttribute("data-tone", "warning");
         // it never blocks the action: the stake button is still there
         expect(screen.getByRole("button", {name: "Stake"})).toBeInTheDocument();
     });
@@ -116,7 +118,7 @@ describe("StakeDialog DAO notice", () => {
         const target = pool(true);
         open(target, "stake");
 
-        expect(await screen.findByTestId("dao-source-notice")).toHaveTextContent("its 1 open proposal,");
+        expect(await screen.findByTestId("dao-source-notice")).toHaveTextContent("its 1 open proposal;");
         expect(sources).toEqual([`dr/${(target as {stakingDenom: string}).stakingDenom}`]);
     });
 
@@ -127,12 +129,15 @@ describe("StakeDialog DAO notice", () => {
         expect(await screen.findByTestId("dao-source-notice")).toHaveTextContent(
             "Leaving now lowers your votes on 2 open proposals of DAO Club, and joining again won't bring them back.",
         );
+        expect(screen.getByTestId("dao-source-notice")).toHaveAttribute("data-tone", "warning");
     });
 
     it("shows one muted line when no proposal is open, and nothing on an unstake", async () => {
         scanDaos = {items: [{id: 3, name: "Club", type: "stake"}], next_cursor: null};
         open(pool(false), "stake");
         expect(await screen.findByTestId("dao-source-notice")).toHaveTextContent("This program's stake votes in DAO Club.");
+        // the muted line is plain text, not a notice
+        expect(screen.getByTestId("dao-source-notice")).not.toHaveAttribute("data-tone");
 
         cleanup();
         open(pool(true), "unstake");

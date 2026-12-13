@@ -249,7 +249,7 @@ describe("Denom Reward DAO notice", () => {
         renderWith(<DenomRewardStakePanel item={item} />);
 
         expect(await screen.findByTestId("dao-source-notice")).toHaveTextContent(
-            "Stake you add now won't count on its 2 open proposals, and a top-up makes your whole stake here stop counting on them. Vote first, then add.",
+            "Stake you add now won't count on its 2 open proposals; the stake you already have here still counts, before or after you vote.",
         );
         expect(sourcesAsked).toEqual([`dr/${denom}`]);
     });
@@ -258,7 +258,7 @@ describe("Denom Reward DAO notice", () => {
         daoWithOpenProposals(1);
         renderWith(<DenomRewardStakePanel item={freshItem(positionOf("20000000")).item} />);
 
-        expect(await screen.findByTestId("dao-source-notice")).toHaveTextContent("its 1 open proposal,");
+        expect(await screen.findByTestId("dao-source-notice")).toHaveTextContent("its 1 open proposal;");
         expect(stakeInput()).toBeEnabled();
     });
 
