@@ -6,6 +6,9 @@ import {LuArrowLeft, LuLink, LuSearchX} from 'react-icons/lu';
 import {
     AppLink,
     Asset,
+    ASSET_TYPE_FACTORY,
+    getCommunitiesApp,
+    getFactoryApp,
     getExplorerTokenURL,
     useAsset,
     useAssetPrice,
@@ -84,6 +87,13 @@ const AssetHeader = ({ asset }: { asset: Asset }) => {
                                 </Skeleton>
                             )}
                         </Flex>
+                        {/* A Factory token also has its Communities site and its Factory page. */}
+                        {asset.type === ASSET_TYPE_FACTORY && (
+                            <>
+                                <AppLink app="communities" href={`${getCommunitiesApp().href}/token?denom=${encodeURIComponent(asset.denom)}`}>Communities</AppLink>
+                                <AppLink app="factory" href={`${getFactoryApp().href}/tokens/token?denom=${encodeURIComponent(asset.denom)}`}>Factory</AppLink>
+                            </>
+                        )}
                         <AppLink app="explorer" href={getExplorerTokenURL(asset.denom)}>Explorer</AppLink>
                         <IconButton
                             aria-label="Copy link to this asset"

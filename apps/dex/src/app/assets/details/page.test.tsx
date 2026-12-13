@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { render, screen } from "@testing-library/react";
 import { ChakraProvider, defaultSystem } from "@chakra-ui/react";
 import BigNumber from "bignumber.js";
-import { getExplorerBaseURL, type Asset, type BlockedIbcInbound } from "@bze/bze-ui-kit";
+import { getCommunitiesApp, getExplorerBaseURL, getFactoryApp, type Asset, type BlockedIbcInbound } from "@bze/bze-ui-kit";
 
 // The details page reads the asset, its price, the toast helper and the chain's IBC
 // inbound block list from ui-kit. Those hooks are fed directly; the notice lookup
@@ -216,5 +216,36 @@ describe("asset details page — price and 24h change", () => {
 
         expect(screen.getByText("$2")).toBeInTheDocument();
         expect(screen.queryByTestId("price-change")).not.toBeInTheDocument();
+    });
+});
+
+describe("asset details page — Communities and Factory links", () => {
+    beforeEach(() => {
+        useAssetMock.mockReset();
+        useBlockedIbcInboundMock.mockReset().mockReturnValue([]);
+    });
+
+    it("links a Factory token to its Communities site and its Factory page, next to the Explorer", () => {
+        useAssetMock.mockReturnValue({ asset: { ...BZE, type: "Factory", denom: "factory/bze1abc/uhoney" }, isLoading: false });
+
+        renderPage();
+
+        const encoded = "factory%2Fbze1abc%2Fuhoney";
+        expect(screen.getByRole("link", { name: /Communities/ })).toHaveAttribute("href", `${getCommunitiesApp().href}/token?denom=${encoded}`);
+        expect(screen.getByRole("link", { name: /Factory/ })).toHaveAttribute("href", `${getFactoryApp().href}/tokens/token?denom=${encoded}`);
+        expect(screen.getByRole("link", { name: /Explorer/ })).toBeInTheDocument();
+    });
+
+    it.each([
+        ["native", BZE],
+        ["IBC", USDC_N],
+    ])("keeps only the Explorer link for a %s asset", (_kind, asset) => {
+        useAssetMock.mockReturnValue({ asset, isLoading: false });
+
+        renderPage();
+
+        expect(screen.getByRole("link", { name: /Explorer/ })).toBeInTheDocument();
+        expect(screen.queryByRole("link", { name: /Communities/ })).not.toBeInTheDocument();
+        expect(screen.queryByRole("link", { name: /Factory/ })).not.toBeInTheDocument();
     });
 });
