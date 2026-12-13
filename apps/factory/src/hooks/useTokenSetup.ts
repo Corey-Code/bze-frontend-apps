@@ -69,6 +69,8 @@ export function useTokenSetup(denom: string, { admin, supply }: TokenSetupOption
         hasError: brandingError || denomRewardError || registry.status === 'error',
         refresh,
         denomReward,
+        /** The compounded reward could not be read: `denomReward` is unknown, not absent. */
+        denomRewardError,
         pools,
         hasMarket,
         /** Something is staked in the token's compounded reward: airdrops have someone to reach. */

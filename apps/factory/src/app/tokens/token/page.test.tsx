@@ -196,10 +196,21 @@ describe("token page: the Staked stat", () => {
         expect(screen.getByTestId("token-stats")).toHaveTextContent("Staked6 TOKhas a compounded reward");
     });
 
-    it("an unreadable staked amount says so", async () => {
+    it("an unreadable staked amount says so and leaves the compounded reward line out", async () => {
         m.staked.mockReturnValue({ stakedAmount: undefined, isLoading: false, hasError: true, reload: vi.fn() });
         await renderSettled();
-        expect(screen.getByTestId("token-stats")).toHaveTextContent("StakedUnknown");
+        const stats = screen.getByTestId("token-stats");
+        expect(stats).toHaveTextContent("StakedUnknown");
+        expect(stats).not.toHaveTextContent("compounded reward");
+    });
+
+    it("a failed compounded reward read leaves its line out instead of saying there is none", async () => {
+        m.setup.mockReturnValue(setup({ hasError: true, denomRewardError: true }));
+        m.staked.mockReturnValue(stakedOf(undefined));
+        await renderSettled();
+        const stats = screen.getByTestId("token-stats");
+        expect(stats).toHaveTextContent("Staked5 TOK");
+        expect(stats).not.toHaveTextContent("compounded reward");
     });
 });
 

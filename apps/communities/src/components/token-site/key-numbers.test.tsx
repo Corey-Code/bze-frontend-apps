@@ -14,18 +14,19 @@ const useAssetPrice = vi.fn();
 const useAssetLiquidityPools = vi.fn();
 const getDenomReward = vi.fn();
 const getStakingRewards = vi.fn();
-// The staked amount is ui-kit's real `getStakedAmount`, fed by the mocked chain reads.
+// The staked amount is ui-kit's real `useStakedAmount`, fed by the mocked chain reads.
 vi.mock("@bze/bze-ui-kit", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@bze/bze-ui-kit")>();
+    const stakedQueries = {
+        getDenomReward: (d: string) => getDenomReward(d),
+        getStakingRewards: () => getStakingRewards(),
+    };
     return {
         ...actual,
         useAsset: (denom: string) => useAsset(denom),
         useAssetPrice: (denom: string) => useAssetPrice(denom),
         useAssetLiquidityPools: (denom: string) => useAssetLiquidityPools(denom),
-        getStakedAmount: (denom: string) => actual.getStakedAmount(denom, {
-            getDenomReward: (d: string) => getDenomReward(d),
-            getStakingRewards: () => getStakingRewards(),
-        }),
+        useStakedAmount: (denom: string) => actual.useStakedAmount(denom, stakedQueries),
     };
 });
 

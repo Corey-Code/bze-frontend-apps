@@ -53,7 +53,7 @@ function TokenPageBody({ asset }: { asset: Asset }) {
     const { balance } = useBalance(asset.denom)
     const { dao: daoAdmin } = useDaoAdmin(admin)
     const setup = useTokenSetup(asset.denom, { admin, supply })
-    const { stakedAmount, isLoading: isStakedLoading } = useStakedAmount(asset.denom)
+    const { stakedAmount, isLoading: isStakedLoading, hasError: stakedError } = useStakedAmount(asset.denom)
     useScrollToSection()
 
     const ticker = asset.ticker
@@ -81,7 +81,8 @@ function TokenPageBody({ asset }: { asset: Asset }) {
                         : stakedAmount
                             ? `${prettyAmount(uAmountToBigNumberAmount(stakedAmount.total, asset.decimals))} ${ticker}`
                             : 'Unknown',
-                    stakedHint: setup.isLoading
+                    // Left out while unknown: a failed DR read is not "no compounded reward".
+                    stakedHint: setup.isLoading || setup.denomRewardError || stakedError
                         ? undefined
                         : setup.denomReward ? 'has a compounded reward' : 'no compounded reward yet',
                 }}

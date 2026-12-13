@@ -1,13 +1,13 @@
 'use client';
 
-import {useEffect, useMemo, useState} from "react";
+import {useMemo} from "react";
 import BigNumber from "bignumber.js";
 import {
-    getStakedAmount,
     uAmountToBigNumberAmount,
     useAsset,
     useAssetLiquidityPools,
     useAssetPrice,
+    useStakedAmount,
 } from "@bze/bze-ui-kit";
 
 import {useBurningHistory} from "@/hooks/useBurningHistory";
@@ -21,47 +21,15 @@ export interface KeyNumbers {
     volume24h?: BigNumber;
 }
 
-interface StakedState {
-    denom: string;
-    /** Base units; undefined when the holders pool could not be read. */
-    amount?: BigNumber;
-}
-
-/**
- * Staked T in base units (ui-kit's `getStakedAmount`): the holders pool's `staked_amount` plus
- * every fixed-term program staking T that still holds stakes, finished ones included. Undefined
- * while loading or when the holders pool query failed (a missing pool counts as 0; reward
- * programs fail open to an empty list in ui-kit).
- */
-function useStakedAmount(denom: string): BigNumber | undefined {
-    const [state, setState] = useState<StakedState | undefined>(undefined);
-
-    useEffect(() => {
-        if (!denom) return;
-        let cancelled = false;
-
-        getStakedAmount(denom)
-            .then(({total}) => {
-                if (!cancelled) setState({denom, amount: total});
-            })
-            .catch((e) => {
-                console.error("failed to load the staked amount of", denom, e);
-                if (!cancelled) setState({denom});
-            });
-
-        return () => { cancelled = true; };
-    }, [denom]);
-
-    return state?.denom === denom ? state.amount : undefined;
-}
-
 /** Business Logic R3: market cap, supply, staked, burned and 24h volume, each when computable. */
 export function useKeyNumbers(denom: string): KeyNumbers {
     const {asset} = useAsset(denom);
     const {price, hasPrice} = useAssetPrice(denom);
     const {assetPools, assetPoolsData} = useAssetLiquidityPools(denom);
     const {burnHistory, isLoading: burnsLoading} = useBurningHistory(denom);
-    const stakedBase = useStakedAmount(denom);
+    // Staked T in base units (ui-kit): holders pool + every program staking T, finished ones
+    // included. Hidden while loading or when the holders pool could not be read.
+    const stakedBase = useStakedAmount(denom).stakedAmount?.total;
 
     return useMemo(() => {
         const numbers: KeyNumbers = {};
