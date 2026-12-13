@@ -57,6 +57,7 @@ vi.mock("@/components/token-site/activity/activity-snippet", () => ({ActivitySni
 vi.mock("@/components/token-site/earn/earn-section", () => ({
     EarnSection: ({opportunities}: { opportunities: unknown[] }) => (opportunities.length > 0 ? <div data-testid="earn-section"/> : null),
 }));
+vi.mock("@/components/ui/navigation/navbar", () => ({TopNavBar: () => <nav aria-label="BeeZee top bar"/>}));
 let opportunities: unknown[] = [];
 vi.mock("@/hooks/token-site/useEarnOpportunities", () => ({
     useEarnOpportunities: () => ({opportunities, isLoading: false}),
@@ -284,15 +285,21 @@ describe("Communities token page", () => {
     it("shows not found for a denom that isn't a factory token", () => {
         renderPage("ubze", makeAsset("ubze", {type: "native"}));
 
-        expect(screen.getByRole("heading", {name: "Token not found"})).toBeInTheDocument();
-        expect(screen.getByRole("button", {name: "Browse all tokens"})).toBeInTheDocument();
+        expect(screen.getByTestId("not-found-card")).toBeInTheDocument();
+        expect(screen.getByText("Token not found")).toBeInTheDocument();
+        expect(screen.getByRole("link", {name: /Browse all tokens/})).toHaveAttribute("href", "/");
         expect(getDenomBranding).not.toHaveBeenCalled();
     });
 
     it("shows not found for an unknown denom", () => {
         renderPage("factory/bze1owner/umissing", null);
 
-        expect(screen.getByRole("heading", {name: "Token not found"})).toBeInTheDocument();
+        expect(screen.getByRole("navigation", {name: "BeeZee top bar"})).toBeInTheDocument();
+        expect(screen.getByTestId("not-found-card")).toBeInTheDocument();
+        expect(screen.getByText("Token not found")).toBeInTheDocument();
+        expect(screen.getByText("We couldn't find one for this link. It may be on mainnet or testnet only.")).toBeInTheDocument();
+        expect(screen.getByRole("link", {name: /Browse all tokens/})).toHaveAttribute("href", "/");
+        expect(screen.queryByTestId("token-site")).not.toBeInTheDocument();
     });
 
     it("keeps showing a known token while the wallet balances reload", async () => {
@@ -312,6 +319,8 @@ describe("Communities token page", () => {
         render(<ChakraProvider value={defaultSystem}><TokenPage/></ChakraProvider>);
 
         expect(screen.getByTestId("token-site-loading")).toBeInTheDocument();
+        expect(screen.queryByTestId("not-found-card")).not.toBeInTheDocument();
         expect(screen.queryByText("Token not found")).not.toBeInTheDocument();
+        expect(screen.queryByRole("navigation", {name: "BeeZee top bar"})).not.toBeInTheDocument();
     });
 });
