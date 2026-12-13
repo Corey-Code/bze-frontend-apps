@@ -315,7 +315,7 @@ export {
     initialDraft, restoreDraft, withPresetDeposit, describeProposalMoney, validateCreateDaoStep, firstInvalidStep, liveElectorateError, buildCreateDaoFromDraft,
     memberRows, parseMemberTokens, validMembers, validateDaoAdminAddress, daoCreationFeeText, daoFeeDestinationText, daoFeeDestinationTail, rulesSentence,
     CREATE_SUBDAO_STEPS, initialSubDaoDraft, subDaoHasNoVoters, withoutVotersDeposit, validateSubDaoStep, subDaoArgsFromDraft, rulesPresetName,
-    alignHiddenRules, daoRulesPresets, rulesPresetLabel, DAO_RULE_NAMES, daoSupplyOf
+    alignHiddenRules, daoRulesPresets, rulesPresetLabel, DAO_RULE_NAMES, daoSupplyOf, isRulesEdited
 } from './utils/dao/create';
 export type {
     CreateDaoStep, CreateDaoDraft, CreateDaoPreset, CreateDaoLocked, CreateDaoContext, DaoRulesDraft, DaoRulePresetId, DaoAdminChoice, MemberRow, CreateDaoArgs,

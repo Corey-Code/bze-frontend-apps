@@ -1,10 +1,10 @@
 'use client';
 
-import {useState, type ReactNode} from 'react';
+import {useEffect, useRef, useState, type ReactNode} from 'react';
 import {chakra, Field, Flex, Input, NativeSelect, Textarea} from '@chakra-ui/react';
 import {LuPlus, LuX} from 'react-icons/lu';
 import {
-    canonicalAddress, DAO_MAX_NAME_BYTES, InfoTip, Notice, parseMemberTokens, utf8Length, DaoRulesForm, DaoSourcePicker, daoRulesPresets, daoSourceRows, rulesFromConfig,
+    canonicalAddress, DAO_MAX_NAME_BYTES, InfoTip, isRulesEdited, Notice, presetRules, parseMemberTokens, utf8Length, DaoRulesForm, DaoSourcePicker, daoRulesPresets, daoSourceRows, rulesFromConfig,
     summarizeDaoElectorate, toggleDaoSource,
     type CoinPin, type DaoRulesDraft, type DaoRulesPreset, type DaoStakeSource,
 } from '@bze/bze-ui-kit';
@@ -93,6 +93,17 @@ export const RulesForm = ({fields, onChange, ctx, error}: ActionFormProps) => {
         ...staked,
     ])];
     const depositDenom = staked[0] ?? ctx.nativeDenom;
+    // a Token community card picked while the staked token's supply was unknown asked no deposit: once the supply
+    // is known, the untouched preset gets its deposit (an edited one is left alone)
+    const supply = stake ? ctx.supplyOf?.(depositDenom) : undefined;
+    const seenSupply = useRef(supply);
+    useEffect(() => {
+        const before = seenSupply.current;
+        seenSupply.current = supply;
+        if (before !== undefined || supply === undefined || !read.ok || read.presetId !== 'token-community' || read.rules.depositAmount !== '') return;
+        if (isRulesEdited('token-community', read.rules, {depositDenom, nativeDenom: ctx.nativeDenom})) return;
+        onChange(rulesToFields('token-community', presetRules('token-community', depositDenom, ctx.supplyOf)));
+    }, [supply, read, depositDenom, ctx.nativeDenom, ctx.supplyOf, onChange]);
     // BZE, then the staked token(s); the form adds the coin set now
     const pins: CoinPin[] = [
         {denom: ctx.nativeDenom, note: 'The chain coin'},

@@ -452,7 +452,7 @@ export const initialDraft = (input: {creator: string; preset?: CreateDaoPreset; 
         adminChoice,
         adminAddress: adminChoice === 'other' ? admin : '',
         ...(hasConfig
-            ? hostRules(rulesFromConfig(preset!.config!, decimalsOf), type === 'DAO_TYPE_STAKE' ? depositDenom : undefined, input.ctx?.nativeDenom ?? '', supplyOf)
+            ? hostRules(rulesFromConfig(preset!.config!, decimalsOf), type === 'DAO_TYPE_STAKE', depositDenom, input.ctx?.nativeDenom ?? '', supplyOf)
             : {
                 presetId: type === 'DAO_TYPE_STAKE' ? 'token-community' : 'simple-majority',
                 rules: type === 'DAO_TYPE_STAKE' ? stakeRules : presetRules('simple-majority'),
@@ -463,8 +463,8 @@ export const initialDraft = (input: {creator: string; preset?: CreateDaoPreset; 
 }
 
 /** Rules a host brings: they show as the preset they match exactly, else with no preset picked. */
-const hostRules = (rules: DaoRulesDraft, depositDenom: string | undefined, nativeDenom: string, supplyOf?: DaoSupplyOf): Pick<CreateDaoDraft, 'presetId' | 'rules' | 'presetDepositDenom'> => {
-    const presetId = matchingRulesPreset(rules, {depositDenom, nativeDenom, supplyOf}) ?? 'custom';
+const hostRules = (rules: DaoRulesDraft, stake: boolean, stakingDenom: string | undefined, nativeDenom: string, supplyOf?: DaoSupplyOf): Pick<CreateDaoDraft, 'presetId' | 'rules' | 'presetDepositDenom'> => {
+    const presetId = matchingRulesPreset(rules, {depositDenom: stake ? stakingDenom : undefined, nativeDenom, supplyOf, stake}) ?? 'custom';
     return {presetId, rules, presetDepositDenom: presetId === 'token-community' ? rules.depositDenom || null : null};
 };
 
@@ -887,6 +887,8 @@ export interface DaoPresetMatchContext {
     depositDenom?: string;
     nativeDenom: string;
     supplyOf?: DaoSupplyOf;
+    /** false: a member list, which is never matched to the Token community preset (it has no token). */
+    stake?: boolean;
 }
 
 /** The preset whose fields the rules match exactly, if one does. */
@@ -894,7 +896,9 @@ export const matchingRulesPreset = (
     rules: DaoRulesDraft,
     ctx: DaoPresetMatchContext,
 ): Exclude<DaoRulePresetId, 'custom'> | undefined =>
-    DAO_RULE_PRESETS.find((p) => rulesEdits(rules, presetRules(p.id, ctx.depositDenom, ctx.supplyOf), ctx.nativeDenom).length === 0)?.id;
+    DAO_RULE_PRESETS
+        .filter((p) => ctx.stake !== false || p.id !== 'token-community')
+        .find((p) => rulesEdits(rules, presetRules(p.id, ctx.depositDenom, ctx.supplyOf), ctx.nativeDenom).length === 0)?.id;
 
 /** Whether the rules differ from the preset they started from (rules with no preset count as the user's own). */
 export const isRulesEdited = (presetId: DaoRulePresetId, rules: DaoRulesDraft, ctx: DaoPresetMatchContext): boolean =>

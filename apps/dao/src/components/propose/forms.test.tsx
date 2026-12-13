@@ -1,6 +1,6 @@
 import {useState} from "react";
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
-import {cleanup, fireEvent, render, screen, within} from "@testing-library/react";
+import {cleanup, fireEvent, render, screen, waitFor, within} from "@testing-library/react";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
 import {ctxWith, DAO_ADDRESS, FOURTH, OTHER, STAKE_DAO, THIRD, WALLET} from "@/test/composer-fixtures";
 import {membersEntry} from "@/lib/actions/members";
@@ -314,6 +314,17 @@ describe("the change-the-rules form", () => {
             renderRules(stakeCtx("20000000"));
             const cards = within(screen.getByRole("radiogroup", {name: "Rules preset"})).getAllByRole("radio");
             expect(cards.map((c) => c.querySelector("strong")?.textContent)).toEqual(["Current rules", "Small council", "Simple majority", "Token community"]);
+        });
+
+        it("a supply that loads after the card was picked fills the deposit, and the card is not edited", async () => {
+            const onFields = vi.fn();
+            const tree = (ctx: ActionContext) => <Harness form={RulesForm} initial={rulesEntry.initialFields(ctx)} ctx={ctx} onFields={onFields} />;
+            const view = render(tree(stakeCtx(undefined)));
+            fireEvent.click(screen.getByTestId("preset-token-community"));
+            expect(onFields.mock.lastCall?.[0]).toMatchObject({preset: "token-community", depositAmount: "", depositDenom: ""});
+            view.rerender(tree(stakeCtx("20000000")));
+            await waitFor(() => expect(onFields.mock.lastCall?.[0]).toMatchObject({preset: "token-community", depositAmount: "1000", depositDenom: HONEY}));
+            expect(screen.queryByTestId("preset-edited")).toBeNull();
         });
 
         it("the Token community deposit is in the staked token and follows its supply", () => {

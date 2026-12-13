@@ -487,9 +487,11 @@ const Wizard = ({preset, locked, draft: savedDraft, onDraftChange, services, par
         const keepPreset = isRulesEdited(draft.presetId, draft.rules, {depositDenom: stakingDenomOf(draft, ctx), nativeDenom, supplyOf});
         const presetId = type === 'DAO_TYPE_STAKE' ? 'token-community' : 'simple-majority';
         const rules = presetRules(presetId, type === 'DAO_TYPE_STAKE' ? lockedStakingDenom : undefined, supplyOf);
+        // a member list has no Token community preset: edited rules stay, as the user's own
+        const dropPreset = keepPreset && type !== 'DAO_TYPE_STAKE' && draft.presetId === 'token-community';
         patch({
             type,
-            ...(keepPreset ? {} : {
+            ...(dropPreset ? {presetId: 'custom' as const, presetDepositDenom: null} : keepPreset ? {} : {
                 presetId,
                 rules,
                 presetDepositDenom: type === 'DAO_TYPE_STAKE' ? rules.depositDenom || null : null,
@@ -509,7 +511,17 @@ const Wizard = ({preset, locked, draft: savedDraft, onDraftChange, services, par
     const voters = stake ? 'voting power' : 'members';
     // a SubDAO with no voters yet has no staking token, so its Token community preset asks no deposit
     const rulesDepositDenom = noVoters ? undefined : stakingDenom;
-    const presetName = rulesPresetLabel(draft.presetId, draft.rules, {depositDenom: rulesDepositDenom, nativeDenom, supplyOf});
+    // the Token community deposit was filled while the token's supply was unknown (none asked): once the supply is
+    // known, an untouched preset gets its deposit (an edited one, or one already filled, is left alone)
+    const rulesSupply = rulesDepositDenom ? supplyOf(rulesDepositDenom) : undefined;
+    const [seenSupply, setSeenSupply] = useState(rulesSupply);
+    if (rulesSupply !== seenSupply) {
+        setSeenSupply(rulesSupply);
+        if (seenSupply === undefined && rulesSupply !== undefined) {
+            setDraft(d => (d.rules.depositAmount === '' ? withPresetDeposit(d, rulesDepositDenom, supplyOf) : d));
+        }
+    }
+    const presetName = rulesPresetLabel(draft.presetId, draft.rules, {depositDenom: rulesDepositDenom, nativeDenom, supplyOf, stake});
     // the rewards are read only when they are wanted (a SubDAO that starts with no voters never reads them)
     const loadSources = () => {
         if (sources.status !== 'idle') return;

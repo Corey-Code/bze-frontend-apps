@@ -154,6 +154,13 @@ describe('the Token community deposit follows the supply', () => {
         expect(matchingRulesPreset(rules, {nativeDenom: 'ubze', depositDenom: honey, supplyOf: SUPPLY})).toBeUndefined()
     })
 
+    it('a member list is never matched to Token community', () => {
+        const noDeposit = presetRules('token-community')
+        expect(matchingRulesPreset(noDeposit, {nativeDenom: 'ubze'})).toBe('token-community')
+        expect(matchingRulesPreset(noDeposit, {nativeDenom: 'ubze', stake: false})).toBeUndefined()
+        expect(rulesPresetLabel('custom', noDeposit, {nativeDenom: 'ubze', stake: false})).toBe('Custom rules')
+    })
+
     it('a draft opened before the supply was known gets its deposit once it is', () => {
         const d = initialDraft({creator: CREATOR, preset: {type: 'DAO_TYPE_STAKE'}, locked: {type: true, stakingDenom: honey}})
         expect(d.rules).toMatchObject({depositAmount: '', depositDenom: ''})

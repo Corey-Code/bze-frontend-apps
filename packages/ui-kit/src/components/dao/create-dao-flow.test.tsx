@@ -7,6 +7,7 @@ import {toBech32} from '@interchainjs/encoding'
 import {RECORDED_PARAMS} from '../../query/dao.fixtures'
 import type {DaoStakeSource} from '../../utils/dao/create-sources'
 import type {CreateDaoTx} from '../../hooks/useCreateDao'
+import {initialDraft, presetRules} from '../../utils/dao/create'
 import {CreateDaoFlow, type CreateDaoFlowProps, type SubDaoMode} from './create-dao-flow'
 
 const addr = (n: number) => toBech32('bze', new Uint8Array(20).fill(n))
@@ -111,6 +112,25 @@ describe('CreateDaoFlow with a locked type and staking token', () => {
         expect((await screen.findByTestId('review-proposal deposit')).textContent).toContain('1,000 HONEY')
     })
 
+    it('a supply that loads after the deposit was filled fills it, and nothing reads as edited', async () => {
+        supply.honey = BigInt(0) // not known yet
+        const props = {onCreated: vi.fn(), services: services(), preset, locked: {type: true, stakingDenom: HONEY}}
+        const view = render(<ChakraProvider value={defaultSystem}><CreateDaoFlow {...props}/></ChakraProvider>)
+        await screen.findByTestId('create-dao-flow')
+        next(); await screen.findByTestId('source-picker')
+        next(); next()
+        await waitFor(() => expect(current()).toBe('step-rules'))
+        expect((screen.getByLabelText('Proposal deposit amount') as HTMLInputElement).value).toBe('')
+        expect(screen.queryByTestId('rules-edited')).toBeNull()
+
+        supply.honey = BigInt('20000000000000')
+        view.rerender(<ChakraProvider value={defaultSystem}><CreateDaoFlow {...props}/></ChakraProvider>)
+        await waitFor(() => expect((screen.getByLabelText('Proposal deposit amount') as HTMLInputElement).value).toBe('1000'))
+        expect(screen.getByTestId('preset-token-community').getAttribute('data-checked')).toBe('')
+        expect(screen.queryByTestId('rules-edited')).toBeNull()
+        expect(screen.queryByTestId('preset-edited')).toBeNull()
+    })
+
     it('the preset deposit follows the token\'s supply', async () => {
         supply.honey = BigInt('640000000000000') // 640,000,000 HONEY
         renderFlow({preset, locked: {type: true, stakingDenom: HONEY}})
@@ -165,6 +185,27 @@ describe('the review', () => {
         expect(screen.getByTestId('review-proposal cost').textContent).toContain('None')
         expect(screen.getByTestId('review-proposal deposit').textContent).toContain('None')
         expect(screen.getByText(/Proposals are free here/)).toBeTruthy()
+    })
+
+    it('edited Token community rules taken to a member list stay as they are, but never as Token community', async () => {
+        const saved = {
+            ...initialDraft({creator: CREATOR, preset: {type: 'DAO_TYPE_STAKE'}}),
+            presetId: 'token-community' as const,
+            rules: {...presetRules('token-community'), quorumPct: '40'},
+        }
+        renderFlow({preset: {name: 'Hive Council', members: [CREATOR, addr(2)]}, draft: saved})
+        await screen.findByTestId('create-dao-flow')
+        fireEvent.click(screen.getByTestId('type-static').querySelector('input')!)
+        next() // type
+        next() // name
+        next() // voters
+        next() // admin
+        expect(screen.queryByTestId('preset-token-community')).toBeNull()
+        expect((screen.getAllByLabelText('Turnout')[0] as HTMLInputElement).value).toBe('40')
+        next('Continue to review')
+        await screen.findByTestId('review')
+        expect(screen.getByTestId('review-rules').textContent).not.toContain('Token community')
+        expect(screen.getByTestId('review-rules').textContent).toContain('Custom rules')
     })
 })
 
