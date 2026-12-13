@@ -79,6 +79,37 @@ describe("ReviewStep", () => {
         expect(screen.queryByRole("heading", { name: "Permanent" })).not.toBeInTheDocument();
     });
 
+    describe("network fee from a simulation", () => {
+        const asset = { denom: "ubze", ticker: "BZE", decimals: 6 };
+        const MSGS = [{ typeUrl: "/bze.tokenfactory.MsgCreateDenom", value: { creator: "bze1x" } }];
+
+        beforeEach(() => {
+            payment.current = pay({ gasFee: { amount: new BigNumber(4000), displayAmount: new BigNumber("0.004"), ticker: "BZE", denom: "ubze", asset, isLoading: false } });
+        });
+
+        it("replaces the estimate with the simulated fee, simulating once, and keeps the balance check on the estimate", async () => {
+            const simulateFee = vi.fn().mockResolvedValue({ amount: [{ denom: "ubze", amount: "1500" }], gas: "150000" });
+            renderReview({ buildMessages: () => MSGS, simulateFee });
+            expect(await screen.findByText("≈ 0.0015 BZE")).toBeInTheDocument();
+            expect(screen.queryByText("≈ 0.004 BZE")).not.toBeInTheDocument();
+            expect(simulateFee).toHaveBeenCalledTimes(1);
+            expect(simulateFee.mock.calls[0][0]).toEqual(MSGS);
+        });
+
+        it("keeps the estimate when the simulation fails", async () => {
+            const simulateFee = vi.fn().mockRejectedValue(new Error("no"));
+            renderReview({ buildMessages: () => MSGS, simulateFee });
+            await vi.waitFor(() => expect(simulateFee).toHaveBeenCalledTimes(1));
+            expect(screen.getByText("≈ 0.004 BZE")).toBeInTheDocument();
+        });
+
+        it("does not simulate while the step is not the active one", () => {
+            const simulateFee = vi.fn();
+            renderReview({ state: "todo", buildMessages: () => MSGS, simulateFee });
+            expect(simulateFee).not.toHaveBeenCalled();
+        });
+    });
+
     it("titles the gets group \"You get\" by default, or the label given", () => {
         renderReview({ getsLabel: "They get" });
         expect(within(screen.getByRole("region", { name: "They get" })).getByText("HONEY")).toBeInTheDocument();

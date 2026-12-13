@@ -76,6 +76,25 @@ describe('GAS_ESTIMATES', () => {
         expect(gas('swap', 3)).toBeGreaterThanOrEqual(318_000)        // known pre-upgrade 3-hop max
     })
 
+    // Highest gas_used of the last 100 txs of each type on bzetestnet-3 (v8.3.0, 2026-12-13).
+    it('covers the gas measured on bzetestnet-3 on 2026-12-13 without being 2x too high', () => {
+        const gas = (kind: TxKind, count?: number) => estimateGasUsed({ kind, count }).toNumber()
+        const measured: Array<[TxKind, number]> = [
+            ['send', 101_282], ['cancel-order', 96_486], ['add-liquidity', 169_519], ['remove-liquidity', 170_408],
+            ['create-pool', 210_649], ['delegate', 185_696], ['undelegate', 222_239], ['redelegate', 281_827],
+            ['fund-burner', 84_034], ['change-admin', 61_262], ['vote', 71_295], ['join-staking', 125_901],
+            ['create-dao', 123_942], ['create-staking-reward', 136_206], ['update-staking-reward', 90_621],
+        ]
+        for (const [kind, max] of measured) {
+            expect(gas(kind), kind).toBeGreaterThanOrEqual(max)
+            expect(gas(kind), kind).toBeLessThanOrEqual(Math.ceil(max * 1.4))
+        }
+        expect(gas('fill-orders', 3)).toBeGreaterThanOrEqual(518_907)
+        expect(gas('fill-orders', 10)).toBeGreaterThanOrEqual(1_297_448)
+        expect(gas('swap', 2)).toBeGreaterThanOrEqual(309_960)
+        expect(gas('swap', 3)).toBeGreaterThanOrEqual(364_996)
+    })
+
     it('covers the measured gas through estimateGasFee with the gas multiplier', () => {
         const maker = estimateGasFee({ ...env, spec: 'create-order', txFeeDenom: NATIVE })
         expect(maker.gas.toNumber()).toBeGreaterThanOrEqual(Math.ceil(207_574 * 1.2))
@@ -101,7 +120,7 @@ describe('estimateGasUsed', () => {
     })
 
     it('estimates a governance vote', () => {
-        expect(estimateGasUsed('vote').toNumber()).toBe(120_000)
+        expect(estimateGasUsed('vote').toNumber()).toBe(80_000)
     })
 
     it('adds perItem gas for every item after the first', () => {
@@ -306,7 +325,7 @@ describe('estimateGasFee', () => {
     it('mirrors useTx.simulateFee for a native fee: ceil(ceil(gas × multiplier) × price)', () => {
         const result = estimateGasFee({ ...env, spec: 'send', txFeeDenom: NATIVE })
         const expected = computeNativeGasFee(GAS_ESTIMATES.send.base, CHAIN_GAS_PRICE, 1.2)
-        expect(result.gas.toNumber()).toBe(192_000)               // ceil(160000 × 1.2)
+        expect(result.gas.toNumber()).toBe(132_000)               // ceil(110000 × 1.2)
         expect(result.isNative).toBe(true)
         expect(result.denom).toBe(NATIVE)
         expect(result.gas.eq(expected.gas)).toBe(true)
@@ -328,7 +347,7 @@ describe('estimateGasFee', () => {
         const expected = computeForeignGasFee(native.gas, CHAIN_GAS_PRICE, 1.1, pool, NATIVE)!
         expect(result.gas.eq(native.gas)).toBe(true)
         expect(result.nativeAmount.eq(native.amount)).toBe(true)
-        expect(result.amount.toNumber()).toBe(22)                 // 1920 ubze → 19.2 uusdc × 1.1 = 21.12 → 22
+        expect(result.amount.toNumber()).toBe(15)                 // 1320 ubze → 13.2 uusdc × 1.1 = 14.52 → 15
         expect(result.isNative).toBe(false)
         expect(result.denom).toBe(USDC)
         expect(result.gas.eq(expected.gas)).toBe(true)
@@ -344,16 +363,16 @@ describe('estimateGasFee', () => {
 
     it('adds 30,000 gas before the margin in a token with a gas surcharge, and prices the fee on that limit', () => {
         const result = estimateGasFee({ ...env, spec: 'send', txFeeDenom: USDC, pool, gasSurcharge: 0.5 })
-        expect(result.gas.toNumber()).toBe(228_000)               // ceil((160000 + 30000) × 1.2)
-        expect(result.nativeAmount.toNumber()).toBe(2280)
-        expect(result.amount.toNumber()).toBe(38)                 // 22.8 uusdc × 1.5 × 1.1 = 37.62 → 38
+        expect(result.gas.toNumber()).toBe(168_000)               // ceil((110000 + 30000) × 1.2)
+        expect(result.nativeAmount.toNumber()).toBe(1680)
+        expect(result.amount.toNumber()).toBe(28)                 // 16.8 uusdc × 1.5 × 1.1 = 27.72 → 28
         expect(result.isNative).toBe(false)
     })
 
     it('adds the surcharge gas on top of the module fee swap, with one margin', () => {
         const result = estimateGasFee({ ...env, spec: 'create-order', txFeeDenom: USDC, pool, gasSurcharge: new BigNumber(2) })
-        // ceil((220000 + 100000 + 30000) × 1.2)
-        expect(result.gas.toNumber()).toBe(420_000)
+        // ceil((290000 + 100000 + 30000) × 1.2)
+        expect(result.gas.toNumber()).toBe(504_000)
     })
 
     it('adds no gas in a token without a gas surcharge', () => {
@@ -369,7 +388,7 @@ describe('estimateGasFee', () => {
         const shallow = estimateGasFee({ ...env, spec: 'send', txFeeDenom: USDC, pool, minNativeLiquidity: pool.reserve_base, gasSurcharge: 0.5 })
         for (const result of [noPool, shallow]) {
             expect(result.isNative).toBe(true)
-            expect(result.gas.toNumber()).toBe(192_000)            // ceil(160000 × 1.2)
+            expect(result.gas.toNumber()).toBe(132_000)            // ceil(110000 × 1.2)
         }
     })
 
@@ -382,12 +401,12 @@ describe('estimateGasFee', () => {
 
     it('adds the module fee swap to the gas limit in another token, with one margin', () => {
         const result = estimateGasFee({ ...env, spec: 'create-order', txFeeDenom: USDC, pool })
-        // ceil((220000 + 100000) × 1.2)
+        // ceil((290000 + 100000) × 1.2)
         expect(result.gas.toNumber()).toBe(Math.ceil((GAS_ESTIMATES['create-order'].base + FEE_SWAP_GAS) * 1.2))
-        expect(result.gas.toNumber()).toBe(384_000)
-        expect(result.nativeAmount.toNumber()).toBe(3840)
+        expect(result.gas.toNumber()).toBe(468_000)
+        expect(result.nativeAmount.toNumber()).toBe(4680)
         const native = estimateGasFee({ ...env, spec: 'create-order', txFeeDenom: NATIVE })
-        expect(native.gas.toNumber()).toBe(264_000)               // ceil(220000 × 1.2), no swap in ubze
+        expect(native.gas.toNumber()).toBe(348_000)               // ceil(290000 × 1.2), no swap in ubze
     })
 
     it('is exactly what useTx would send, and satisfies ceil(gasLimit × 0.01 / spot)', () => {

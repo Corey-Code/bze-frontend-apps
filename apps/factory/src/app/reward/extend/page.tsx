@@ -221,7 +221,7 @@ function ExtendContent() {
         refresh()
         if (input) setDone({ input, hash })
     }, [refresh])
-    const { submit, panelProps, locked } = useWizardTx<ExtendDoneInput>(buildMsgs, {
+    const { submit, panelProps, locked, simulateFee } = useWizardTx<ExtendDoneInput>(buildMsgs, {
         title: rewardId ? `Extend reward #${rewardId}` : 'Extend reward',
         onDone,
         href: rewardId ? extendHref(rewardId) : undefined,
@@ -348,6 +348,8 @@ function ExtendContent() {
                 <TxPanel {...panelProps} />
             ) : (
                 <ReviewStep
+                    buildMessages={buildMsgs}
+                    simulateFee={simulateFee}
                     {...steps.step('review')}
                     question="Everything right?"
                     leaves={leaves}

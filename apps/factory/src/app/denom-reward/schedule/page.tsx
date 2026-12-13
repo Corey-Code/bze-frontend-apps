@@ -144,7 +144,7 @@ function ScheduleFormContent() {
         void dr.refresh()
         if (input) setDone({ input, hash })
     }
-    const { submit, panelProps, locked } = useWizardTx<PrizeDoneInput>(buildMsgs, {
+    const { submit, panelProps, locked, simulateFee } = useWizardTx<PrizeDoneInput>(buildMsgs, {
         title: isExtend ? `Extend a daily prize for ${stakedName} stakers` : `Daily prize for ${stakedName} stakers`,
         onDone,
     })
@@ -219,6 +219,8 @@ function ScheduleFormContent() {
         <TxPanel {...panelProps} />
     ) : (
         <ReviewStep
+            buildMessages={buildMsgs}
+            simulateFee={simulateFee}
             {...steps.step('review')}
             question="Everything right?"
             leaves={payRows}

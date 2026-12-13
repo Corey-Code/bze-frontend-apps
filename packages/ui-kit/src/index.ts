@@ -409,6 +409,8 @@ export { useTxFeeDenom } from './hooks/useTxFeeDenom';
 export type { UseTxFeeDenomResult } from './hooks/useTxFeeDenom';
 export { useGasPrice, useGasFeeEstimator, useGasFeeEstimate } from './hooks/useGasFeeEstimate';
 export type { UseGasFeeEstimatorResult, UseGasFeeEstimateResult } from './hooks/useGasFeeEstimate';
+export { useReviewGasFee, messagesKey } from './hooks/useReviewGasFee';
+export type { UseReviewGasFeeOptions, UseReviewGasFeeResult, SimulateFee } from './hooks/useReviewGasFee';
 export { useMaxSpendable } from './hooks/useMaxSpendable';
 export type { UseMaxSpendableResult, UseMaxSpendableOptions } from './hooks/useMaxSpendable';
 export { useCanAffordTx } from './hooks/useCanAffordTx';

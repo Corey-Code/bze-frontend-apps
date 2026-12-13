@@ -125,20 +125,23 @@ const defaultFee = {
 }
 
 export const useSDKTx = (chainName?: string) => {
-    const {tx, progressTrack} = useTx(chainName ?? getChainName());
-
-    return {
-        tx,
-        progressTrack
-    }
-}
-
-export const useBZETx = () => {
-    const {tx, progressTrack} = useTx(getChainName());
+    const {tx, progressTrack, simulateFee} = useTx(chainName ?? getChainName());
 
     return {
         tx,
         progressTrack,
+        simulateFee,
+    }
+}
+
+export const useBZETx = () => {
+    const {tx, progressTrack, simulateFee} = useTx(getChainName());
+
+    return {
+        tx,
+        progressTrack,
+        /** The fee `tx` signs a message list with (a simulation); for showing it before the wallet opens. */
+        simulateFee,
     }
 }
 
@@ -476,6 +479,7 @@ const useTx = (chainName: string) => {
 
     return {
         tx,
-        progressTrack
+        progressTrack,
+        simulateFee,
     };
 };
