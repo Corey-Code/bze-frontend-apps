@@ -142,7 +142,7 @@ describe("RedelegateModal pending move into the source validator", () => {
 });
 
 describe("RedelegateModal transaction", () => {
-    it("stops before signing when the simulation fails and shows one toast with the tx link", async () => {
+    it("passes abortOnSimulationError: true, turns the generic toast off and shows one toast with the tx link", async () => {
         txMock.mockImplementation(async (_msgs: unknown, options: { onSuccess: (res: unknown) => void }) => {
             options.onSuccess({ txhash: "ABC123", height: 7, code: 0 });
             return true;
