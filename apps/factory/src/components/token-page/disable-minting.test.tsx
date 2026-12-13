@@ -18,6 +18,7 @@ type TxOpts = {
 
 const m = vi.hoisted(() => ({
     tx: vi.fn(),
+    simulate: vi.fn(),
     toast: vi.fn(),
     address: "" as string | undefined,
 }));
@@ -29,7 +30,7 @@ vi.mock("next/navigation", () => ({
     useSearchParams: () => new URLSearchParams(`denom=factory/${OWNER}/uhoney`),
 }));
 vi.mock("@interchain-kit/react", () => ({ useChain: () => ({ address: m.address }) }));
-vi.mock("@/hooks/useFactoryTx", () => ({ useFactoryTx: () => ({ tx: m.tx }) }));
+vi.mock("@/hooks/useFactoryTx", () => ({ useFactoryTx: () => ({ tx: m.tx, simulateFee: m.simulate }) }));
 vi.mock("@/hooks/useTokenRaffle", () => ({ useTokenRaffle: () => ({ raffle: { status: "none" }, refresh: vi.fn() }) }));
 vi.mock("@bze/bze-ui-kit", async (importActual) => {
     const actual = await importActual<typeof import("@bze/bze-ui-kit")>();
@@ -38,7 +39,7 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => {
         useToast: () => ({ toast: { success: m.toast } }),
         useEpochs: () => ({ hourEpochInfo: undefined }),
         getBurnerApp: () => ({ href: "https://burner.test" }),
-        useGasFeeEstimate: () => ({ amount: new BigNumber(20000), displayAmount: new BigNumber("0.02"), ticker: "TBZE", denom: "ubze", isNative: true, isLoading: false }),
+        useGasFeeEstimate: () => ({ amount: new BigNumber(20000), displayAmount: new BigNumber("0.02"), ticker: "TBZE", denom: "ubze", isNative: true, isLoading: false, asset: { denom: "ubze", ticker: "TBZE", decimals: 6 } }),
         getExplorerTxURL: (hash: string) => `https://explorer.example/tx/${hash}`,
     };
 });
@@ -81,6 +82,8 @@ beforeEach(() => {
         opts.onSuccess?.({ txhash: "ABCDEF0123456789", height: 42, code: 0 });
         return true;
     });
+    m.simulate.mockReset();
+    m.simulate.mockResolvedValue({ amount: [{ denom: "ubze", amount: "7000" }], gas: "70000" });
     m.toast.mockReset();
     m.address = OWNER;
 });
@@ -132,6 +135,24 @@ describe("Turn off minting dialog", () => {
         await user.type(screen.getByPlaceholderText("HONEY"), "HONEY");
         expect(confirm).toBeEnabled();
         expect(m.tx).not.toHaveBeenCalled();
+    });
+
+    it("shows the table fee until the ticker is typed, then the simulated fee, simulated once", async () => {
+        const user = await openDialog();
+        expect(screen.getByTestId("disable-minting-network-fee")).toHaveTextContent("≈ 0.02 TBZE");
+        expect(m.simulate).not.toHaveBeenCalled();
+        await user.type(screen.getByPlaceholderText("HONEY"), "HONEY");
+        expect(await screen.findByText("Network fee ≈ 0.007 TBZE")).toBeInTheDocument();
+        expect(m.simulate).toHaveBeenCalledTimes(1);
+        expect(m.simulate.mock.calls[0][0][0].typeUrl).toBe("/bze.tokenfactory.MsgDisableMinting");
+    });
+
+    it("keeps the table fee when the simulation fails", async () => {
+        m.simulate.mockRejectedValue(new Error("no"));
+        const user = await openDialog();
+        await user.type(screen.getByPlaceholderText("HONEY"), "HONEY");
+        await vi.waitFor(() => expect(m.simulate).toHaveBeenCalledTimes(1));
+        expect(screen.getByTestId("disable-minting-network-fee")).toHaveTextContent("≈ 0.02 TBZE");
     });
 
     it("signs exactly one MsgDisableMinting with the wallet address and the page denom, then refreshes", async () => {

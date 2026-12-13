@@ -91,6 +91,8 @@ export interface CreateDaoDraft {
     rules: DaoRulesDraft;
     /** A Stakers SubDAO only: it starts with no voters, its parent DAO runs it (no electorate is sent). */
     votersLater?: boolean;
+    /** The type was picked (by the user, or fixed by the host). Nothing is preselected: false until then. Missing on drafts saved before it existed. */
+    typeChosen?: boolean;
     /**
      * The token the app last filled the Token community deposit with (null: it filled none). The deposit counts as
      * the user's own once it differs from that fill. Missing on drafts saved before it existed.

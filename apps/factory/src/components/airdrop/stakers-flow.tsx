@@ -243,7 +243,7 @@ export function StakersAirdrop({ target, initialDenom = '', initialRewardId, ini
         simple.refresh()
         if (input) setDone({ input, hash })
     }
-    const { submit, panelProps, locked } = useWizardTx<AirdropDoneInput>(buildMsgs, {
+    const { submit, panelProps, locked, simulateFee } = useWizardTx<AirdropDoneInput>(buildMsgs, {
         title: `Airdrop to ${people}`,
         onDone,
     })
@@ -430,6 +430,8 @@ export function StakersAirdrop({ target, initialDenom = '', initialRewardId, ini
                 <TxPanel {...panelProps} />
             ) : (
                 <ReviewStep
+                    buildMessages={buildMsgs}
+                    simulateFee={simulateFee}
                     {...steps.step('review')}
                     question="Everything right?"
                     leaves={payRows}

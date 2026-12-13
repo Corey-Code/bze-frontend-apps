@@ -1,12 +1,13 @@
 "use client"
 
-import React, { useMemo, useState } from 'react'
+import React, { useCallback, useMemo, useRef, useState } from 'react'
 import NextLink from 'next/link'
-import { Button, Grid, HStack, Link, Text, VStack } from '@chakra-ui/react'
+import { Button, HStack, Link, Text, VStack } from '@chakra-ui/react'
 import { LuRefreshCw, LuSearchX } from 'react-icons/lu'
 import {
     CREATE_DAO_STEPS,
     CreateDaoFlow,
+    DaoVotersChoice,
     GradientText,
     HgCard,
     PageState,
@@ -17,6 +18,7 @@ import {
     uAmountToBigNumberAmount,
     useAssets,
     type Asset,
+    type CreateDaoDraft,
     type CreateDaoLocked,
     type CreateDaoPanel,
     type CreateDaoPreset,
@@ -29,7 +31,8 @@ import { createDaoNameSearch } from '@/lib/dao-name-search'
 import { createBrowserScanDaos } from '@/lib/scan-daos'
 import { DaoDone } from '@/components/dao-new/dao-done'
 import { MemberDaoDone } from '@/components/dao-new/member-dao-done'
-import { BlockerNote, ChoiceCard, FormFrame, FormPage, GuidedForm, Question, useGuidedSteps, useReturnTo, withReturn } from '@/components/guided'
+import { BlockerNote, FormFrame, FormPage, GuidedForm, Question, useGuidedSteps, useReturnTo, withReturn } from '@/components/guided'
+import { clearDaoDraft, loadDaoDraft, saveDaoDraft } from '@/lib/dao-draft'
 import { StakedTokenPicker } from '@/components/pickers/staked-token-picker'
 import { useDaoParams } from '@/hooks/useDaoParams'
 import { useDenomReward } from '@/hooks/useDenomReward'
@@ -48,8 +51,6 @@ function Frame({ children }: { children: React.ReactNode }) {
 // creator is the first one).
 const MEMBERS_PRESET: CreateDaoPreset = { type: 'DAO_TYPE_STATIC_LIST' }
 const MEMBERS_LOCKED: CreateDaoLocked = { type: true }
-const MEMBERS_NAMES = { voters: 'Members' }
-const STAKERS_NAMES = { voters: 'Rewards' }
 
 // The Admin step searches DAOs by name: BZE Scan's search, the chain's list when Scan is down.
 const DAO_SEARCH = createDaoNameSearch({ getDaos, getDaoByAddress }, createBrowserScanDaos())
@@ -62,18 +63,7 @@ type StepKey = typeof STAKER_STEPS[number]
 // The shared flow's steps after these questions (its Type step is answered here): one numbered list, "Step 1 of 7".
 const FLOW_STEPS = CREATE_DAO_STEPS.filter(s => s !== 'type').length
 
-const VOTERS: { value: DaoVoters; title: string; text: string }[] = [
-    {
-        value: 'stakers',
-        title: 'Token stakers',
-        text: 'Everyone who stakes a token in its rewards. Voting power = stake. Good for a token community.',
-    },
-    {
-        value: 'members',
-        title: 'A member list',
-        text: 'A fixed list of addresses, one vote each. Good for a team, a council or a small group that knows each other.',
-    },
-]
+const VOTER_TITLES: Record<DaoVoters, string> = { stakers: 'Stakers', members: 'A member list' }
 
 const SUBTITLES: Record<DaoVoters | 'none', string> = {
     stakers: 'A DAO voted by the people who stake a token.',
@@ -93,7 +83,12 @@ function DaoNewContent() {
     const linkKey = `${denomParam ?? ''}|${typeParam}`
     const linkVoters = readDaoVoters({ get: getQueryParam })
     const [choice, setChoice] = useState<{ link: string; voters: DaoVoters } | undefined>(undefined)
-    const voters = choice && choice.link === linkKey ? choice.voters : linkVoters
+    // A saved draft brings its own answer back (not before one was given).
+    const [savedDraft, setSavedDraft] = useState<CreateDaoDraft | undefined>(loadDaoDraft)
+    const draftVoters: DaoVoters | undefined = savedDraft && savedDraft.typeChosen !== false
+        ? (savedDraft.type === 'DAO_TYPE_STAKE' ? 'stakers' : 'members')
+        : undefined
+    const voters = choice && choice.link === linkKey ? choice.voters : linkVoters ?? draftVoters
 
     // The token is the link's (`?denom=`); a pick in the picker overrides it until the link changes.
     // A member-list DAO has no token, whatever was picked before switching to it.
@@ -101,6 +96,29 @@ function DaoNewContent() {
     const pickedDenom = pick && pick.param === (denomParam ?? '') ? pick.denom : (denomParam ?? '')
     const denom = voters === 'stakers' ? pickedDenom : ''
     const [done, setDone] = useState<DaoCreated | undefined>(undefined)
+
+    // The draft is kept in this browser once the flow reports a change from what it started with; the DAO being
+    // created forgets it. The flow's first report (what it started with) is not a change.
+    const flowKey = voters === 'members' ? 'members' : denom
+    const [hasDraft, setHasDraft] = useState(savedDraft !== undefined)
+    const baseline = useRef<{ key: string; json: string } | undefined>(undefined)
+    const onDraftChange = useCallback((d: CreateDaoDraft | undefined) => {
+        if (!d) {
+            clearDaoDraft()
+            setSavedDraft(undefined)
+            setHasDraft(false)
+            baseline.current = undefined
+            return
+        }
+        const json = JSON.stringify(d)
+        if (baseline.current?.key !== flowKey) {
+            baseline.current = { key: flowKey, json }
+        } else if (baseline.current.json !== json) {
+            saveDaoDraft(d)
+            setSavedDraft(d)
+            setHasDraft(true)
+        }
+    }, [flowKey])
     const [panel, setPanel] = useState<CreateDaoPanel | undefined>(undefined)
 
     const asset: Asset | undefined = denom ? getAsset(denom) : undefined
@@ -177,6 +195,7 @@ function DaoNewContent() {
         steps.close()
     }
 
+    const total = voters ? stepKeys.length + FLOW_STEPS : undefined
     const ticker = asset?.ticker ?? ''
     const back = returnTo
 
@@ -185,7 +204,7 @@ function DaoNewContent() {
     const votersOpen = steps.state.voters === 'active'
     let flow: React.ReactNode = null
     if (voters === 'members') {
-        flow = <CreateDaoFlow key="members" preset={MEMBERS_PRESET} locked={MEMBERS_LOCKED} onCreated={setDone} stepsBefore={stepKeys.length} stepNames={MEMBERS_NAMES} daoSearch={DAO_SEARCH} foldDone onPanel={setPanel} />
+        flow = <CreateDaoFlow key="members" preset={MEMBERS_PRESET} locked={MEMBERS_LOCKED} onCreated={setDone} draft={savedDraft} onDraftChange={onDraftChange} stepsBefore={stepKeys.length} daoSearch={DAO_SEARCH} foldDone onPanel={setPanel} />
     } else if (voters === 'stakers' && denom && steps.state.token === 'done') {
         if (staking.hasError || dr.hasError) {
             flow = (
@@ -209,7 +228,7 @@ function DaoNewContent() {
             flow = (
                 <>
                     {leftOutLine(electorate) && <Text fontSize="14px" color="fg.muted" data-testid="dao-new-voters">{leftOutLine(electorate)}</Text>}
-                    <CreateDaoFlow key={denom} preset={preset} locked={locked} onCreated={setDone} stepsBefore={stepKeys.length} stepNames={STAKERS_NAMES} daoSearch={DAO_SEARCH} foldDone onPanel={setPanel} />
+                    <CreateDaoFlow key={denom} preset={preset} locked={locked} onCreated={setDone} draft={savedDraft} onDraftChange={onDraftChange} stepsBefore={stepKeys.length} daoSearch={DAO_SEARCH} foldDone onPanel={setPanel} />
                 </>
             )
         }
@@ -221,10 +240,11 @@ function DaoNewContent() {
             crumb="DAO"
             title={<>Create a <GradientText>DAO</GradientText></>}
             subtitle={SUBTITLES[voters ?? 'none']}
+            status={hasDraft && <Text as="span">Draft saved in this browser</Text>}
             aside={flow && panel ? (
                 <YourDaoPanel
                     leading={[
-                        ...(!denomParam && voters ? [{ label: 'Voters', value: VOTERS.find(v => v.value === voters)?.title }] : []),
+                        ...(!denomParam && voters ? [{ label: 'Type', value: voters && VOTER_TITLES[voters] }] : []),
                         ...(asset ? [{ label: 'Token', value: `${asset.ticker} stakers` }] : []),
                     ]}
                     panel={panel}
@@ -233,17 +253,13 @@ function DaoNewContent() {
         >
             {!denomParam && (
                 <Question
-                    title="Voters"
+                    title="Type"
                     question="Who votes in your DAO?"
                     {...steps.step('voters')}
-                    total={stepKeys.length + FLOW_STEPS}
-                    summary={VOTERS.find(v => v.value === voters)?.title}
+                    total={total}
+                    summary={voters && VOTER_TITLES[voters]}
                 >
-                    <Grid role="radiogroup" aria-label="Who votes" templateColumns={{ base: 'minmax(0, 1fr)', md: 'repeat(2, minmax(0, 1fr))' }} gap="12px">
-                        {VOTERS.map(v => (
-                            <ChoiceCard key={v.value} selected={v.value === voters} title={v.title} text={v.text} onSelect={() => chooseVoters(v.value)} />
-                        ))}
-                    </Grid>
+                    <DaoVotersChoice value={voters} onChange={chooseVoters} />
                 </Question>
             )}
             {voters === 'stakers' && (
@@ -251,7 +267,7 @@ function DaoNewContent() {
                     title="Token"
                     question="Whose stakers will vote?"
                     {...steps.step('token')}
-                    total={stepKeys.length + FLOW_STEPS}
+                    total={total}
                     summary={asset && (
                         <HStack gap="8px" data-testid="token-summary">
                             <TokenDisc logo={asset.logo} ticker={asset.ticker} size={24} />

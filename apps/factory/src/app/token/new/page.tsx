@@ -106,7 +106,7 @@ function TokenNewContent() {
             void refreshAssetsAfterTx(input.denom)
         }
     }, [refreshAssetsAfterTx])
-    const { submit, panelProps, locked } = useWizardTx<TokenDoneInput>(buildMsgs, { title: `Create token ${form.symbol}`, onDone })
+    const { submit, panelProps, locked, simulateFee } = useWizardTx<TokenDoneInput>(buildMsgs, { title: `Create token ${form.symbol}`, onDone })
 
     // The token exists once the tx is confirmed: a draft left behind would only create it twice.
     const confirmed = panelProps?.status === 'confirmed'
@@ -300,6 +300,8 @@ function TokenNewContent() {
                 <TxPanel {...panelProps} />
             ) : (
                 <ReviewStep
+                    buildMessages={buildMsgs}
+                    simulateFee={simulateFee}
                     {...steps.step('review')}
                     question="Everything right?"
                     leaves={payRows}

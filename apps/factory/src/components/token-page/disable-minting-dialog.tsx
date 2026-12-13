@@ -5,7 +5,7 @@ import { Box, Button, Field, Grid, HStack, Input, Text, VStack } from '@chakra-u
 import { bze } from '@bze/bzejs'
 import type BigNumber from 'bignumber.js'
 import { LuCheck, LuX } from 'react-icons/lu'
-import { Asset, getChainName, hgVariant, prettyAmount, useGasFeeEstimate, useToast } from '@bze/bze-ui-kit'
+import { Asset, getChainName, hgVariant, prettyAmount, useGasFeeEstimate, useReviewGasFee, useToast } from '@bze/bze-ui-kit'
 import { useChain } from '@interchain-kit/react'
 import { FactoryDialog } from '@/components/ui/factory-dialog'
 import { TxPanel } from '@/components/guided/tx-panel'
@@ -59,7 +59,7 @@ function DisableMintingContent({ asset, supplyDisplay, open, onClose, onDisabled
     const ticker = asset.ticker
     const { address } = useChain(getChainName())
     const { toast } = useToast()
-    const gasFee = useGasFeeEstimate('change-admin')
+    const tableFee = useGasFeeEstimate('change-admin')
     const keepRef = useRef<HTMLButtonElement>(null)
     const [typed, setTyped] = useState('')
     const armed = disableMintingArmed(typed, ticker)
@@ -73,11 +73,14 @@ function DisableMintingContent({ asset, supplyDisplay, open, onClose, onDisabled
         onDisabled()
         toast.success(`Minting of ${ticker} turned off for good`)
     }
-    const { submit, panelProps } = useWizardTx(buildMsgs, {
+    const { submit, panelProps, simulateFee } = useWizardTx(buildMsgs, {
         title: `Turn off minting of ${ticker}`,
         onDone,
         href: adminTxHref(asset.denom, 'disable-minting'),
     })
+
+    // The real fee, simulated once the review is showing; the table estimate until then.
+    const gasFee = useReviewGasFee({ estimate: tableFee, messages: buildMsgs(), simulateFee, enabled: armed })
 
     const confirmed = panelProps?.status === 'confirmed'
     const finish = panelProps?.onContinue

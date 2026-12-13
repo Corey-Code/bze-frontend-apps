@@ -77,7 +77,7 @@ export function useWizardTxBroadcast(href?: string): boolean {
  */
 export function useWizardTx<D = unknown>(buildMsgs: () => Msgs | undefined, options: WizardTxOptions<D>) {
     const { title, onDone, onEdit, reader: injectedReader } = options
-    const { tx } = useFactoryTx()
+    const { tx, simulateFee } = useFactoryTx()
     const { store, entries } = usePendingTx()
     const currentHref = useCurrentHref()
     const href = options.href ?? currentHref
@@ -219,5 +219,6 @@ export function useWizardTx<D = unknown>(buildMsgs: () => Msgs | undefined, opti
     // (no Edit, no aside, no draft status) and hide "Start over". The wallet prompt, Failed and Not sent keep it open.
     const locked = panelProps?.status === 'submitted' || panelProps?.status === 'slow' || panelProps?.status === 'confirmed'
 
-    return { submit, panelProps, locked }
+    // `simulateFee`: the review step shows the real network fee through ui-kit's useReviewGasFee.
+    return { submit, panelProps, locked, simulateFee }
 }
