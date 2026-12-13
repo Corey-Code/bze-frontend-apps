@@ -42,6 +42,7 @@ export function SimpleRewardDone({ input, hash }: { input: SimpleRewardDoneInput
     const { recommended, more } = nextActions('simpleRewardCreated', {
         stakedDenom: stakingDenom,
         stakedTicker: stakingTicker,
+        rewardId,
     })
 
     return (

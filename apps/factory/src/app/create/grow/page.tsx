@@ -23,7 +23,7 @@ export default function ChooseGrowPage() {
                     </OptionCard>
                     <OptionCard
                         title="Burning raffle"
-                        line="People buy tickets to win from a prize pot you fund. What's left at the end is burned."
+                        line="People contribute to a prize pot you fund, and each entry has a chance to win. What's left at the end is burned."
                         action={{ label: 'Start raffle', href: GROW_TARGETS.raffle }}
                     />
                 </CardGrid>

@@ -23,6 +23,7 @@ vi.mock("@/components/ui/color-mode", () => ({useColorMode: () => ({colorMode: "
 vi.mock("../site-header", () => ({SiteHeader: () => <header/>}));
 vi.mock("../site-footer", () => ({SiteFooter: () => <footer/>}));
 vi.mock("../wallet", () => ({WalletDrawer: () => null}));
+vi.mock("@/components/ui/navigation/navbar", () => ({TopNavBar: () => <nav aria-label="BeeZee top bar"/>}));
 
 import {InnerSite} from "./inner-site";
 
@@ -51,13 +52,20 @@ describe("InnerSite", () => {
         renderSite();
 
         expect(screen.getByTestId("token-site-loading")).toBeInTheDocument();
+        expect(screen.queryByTestId("not-found-card")).not.toBeInTheDocument();
         expect(screen.queryByText("Token not found")).not.toBeInTheDocument();
+        expect(screen.queryByRole("navigation", {name: "BeeZee top bar"})).not.toBeInTheDocument();
     });
 
-    it("shows not found once the assets loaded without the token", () => {
+    it("shows the app's top bar and the shared not found card once the assets loaded without the token", () => {
         useAsset.mockReturnValue({asset: undefined, isLoading: false});
         renderSite();
 
-        expect(screen.getByRole("heading", {name: "Token not found"})).toBeInTheDocument();
+        expect(screen.getByRole("navigation", {name: "BeeZee top bar"})).toBeInTheDocument();
+        expect(screen.getByTestId("not-found-card")).toBeInTheDocument();
+        expect(screen.getByText("Token not found")).toBeInTheDocument();
+        expect(screen.getByText("We couldn't find one for this link. It may be on mainnet or testnet only.")).toBeInTheDocument();
+        expect(screen.getByRole("link", {name: /Browse all tokens/})).toHaveAttribute("href", "/");
+        expect(screen.queryByText(/Activity of/)).not.toBeInTheDocument();
     });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatDate, minMaxHint, notEnoughText, youHoldText } from "./format";
+import { formatDate, minMaxHint, notEnoughShortText, notEnoughText, youHoldText } from "./format";
 
 const NOW = new Date("2026-10-25T12:00:00Z");
 
@@ -22,5 +22,10 @@ describe("shared wording", () => {
     it("balance lines", () => {
         expect(youHoldText("12", "HONEY")).toBe("You hold 12 HONEY");
         expect(notEnoughText("HONEY", "12")).toBe("Not enough HONEY: you hold 12 HONEY.");
+    });
+
+    it("the one fee shortfall sentence says what to top up", () => {
+        expect(notEnoughShortText("BZE", "10,200.985")).toBe("Not enough BZE: 10,200.985 BZE short.");
+        expect(notEnoughShortText("BZE")).toBe("Not enough BZE.");
     });
 });

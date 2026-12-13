@@ -20,10 +20,12 @@ import {RULES_ID} from '@/lib/actions/rules';
 import {innerKey, SUB_ADMIN_ID, SUB_EXECUTE_ID, type SubAdminMode} from '@/lib/actions/sub-dao';
 import type {ActionContext, ActionDraft, ActionEntry, ActionFields} from '@/lib/actions/types';
 import type {MsgAction} from '@/lib/proposal-describe';
-import {cardDetail, pickerSubtitle, type CardTextContext, type Segment} from '@/lib/propose/composer-text';
+import {cardDetail, isTokenAction, pickerSubtitle, tokenTitle, type CardTextContext, type Segment} from '@/lib/propose/composer-text';
+import {shortAddress} from '@/lib/format';
 import {tryDescribe} from '@/lib/propose/describe';
 import {staleNominationText, type StaleNomination} from '@/lib/propose/relations';
 import {Described} from '@/components/proposal/actions-panel';
+import {TOKEN_ICONS} from '@/components/proposal/what-it-does';
 import {ACTION_FORMS} from './action-forms';
 import type {ActionsListProps} from './actions-list';
 import {groupOf, OTHER_DAOS_GROUP, PICKER_GROUPS, pickerTestId, STALE_NOTE, SUB_IDS, SUBDAOS_GROUP} from './picker-groups';
@@ -45,18 +47,22 @@ const ICONS: Record<string, ReactNode> = {
     [CREATE_SUB_DAO_ID]: <LuGitBranchPlus />,
 };
 
-/** The boards' words for each entry: the picker row and the card title, and the form card's header. */
-const COPY: Record<string, {title: string; hint?: string; form: string; tag?: string}> = {
-    [PAY_ID]: {title: 'Pay from the treasury', hint: 'Send tokens the DAO holds to an address.', form: 'Pay from the treasury', tag: "cosmos.bank MsgSend from the DAO's address"},
-    [CUSTOM_ID]: {title: 'Custom message (advanced)', hint: 'Any chain message, written as JSON, signed by the DAO.', form: 'Custom message'},
-    [METADATA_ID]: {title: 'Rename or edit the description', form: 'Rename or edit the description', tag: 'MsgUpdateMetadata'},
-    [RULES_ID]: {title: 'Change the voting rules', form: 'Change the voting rules', tag: 'MsgUpdateDaoConfig (whole config)'},
-    [MEMBERS_ID]: {title: 'Add or remove members', form: 'Add or remove members', tag: 'MsgUpdateMembers · member lists only'},
-    [ELECTORATE_ID]: {title: 'Change the voters', form: 'Change the voters', tag: 'MsgUpdateElectorate · Stakers DAOs only'},
-    [NOMINATE_ID]: {title: 'Nominate an admin', form: 'Hand over this DAO', tag: 'Only while it governs itself'},
-    [WITHDRAW_ID]: {title: 'Withdraw the admin nomination', form: 'Withdraw the admin nomination', tag: 'MsgWithdrawAdminNomination'},
-    [ACCEPT_ID]: {title: 'Accept: become the admin of another DAO', form: 'Become the admin of another DAO', tag: 'MsgAcceptAdminNomination'},
-    [CREATE_SUB_DAO_ID]: {title: 'Create a SubDAO', form: 'Create a SubDAO'},
+/**
+ * What the composer adds to an entry's name (the name itself is the registry's `label`, the one name of the
+ * action everywhere): the picker's hint, the form card's heading where it differs, and the plain-words tag
+ * beside that heading (the raw message stays in the review's JSON).
+ */
+const COPY: Record<string, {hint?: string; form?: string; tag?: string}> = {
+    [PAY_ID]: {hint: 'Send tokens the DAO holds to an address.', tag: "Paid from the DAO's address"},
+    [CUSTOM_ID]: {hint: 'Any chain message, written as JSON, signed by the DAO.', form: 'Custom message'},
+    [METADATA_ID]: {},
+    [RULES_ID]: {tag: 'Replaces all the rules'},
+    [MEMBERS_ID]: {tag: 'Member lists only'},
+    [ELECTORATE_ID]: {tag: 'Stakers DAOs only'},
+    [NOMINATE_ID]: {tag: 'Only while it governs itself'},
+    [WITHDRAW_ID]: {},
+    [ACCEPT_ID]: {form: 'Become the admin of another DAO'},
+    [CREATE_SUB_DAO_ID]: {},
 };
 
 const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
@@ -71,17 +77,17 @@ function cardTitle(draft: ActionDraft, entry: ActionEntry, ctx: ActionContext, n
     const daoName = daoNameIn(ctx);
     if (draft.type === ACCEPT_ID && draft.fields.daoId) return `Become the admin of ${daoName(draft.fields.daoId)}`;
     if (SUB_IDS.includes(draft.type)) return `Manage ${draft.fields.daoId ? daoName(draft.fields.daoId) : 'a SubDAO'} (SubDAO)`;
-    const title = COPY[draft.type]?.title ?? entry.label;
+    const title = entry.label;
     return nested ? `As ${ctx.dao.name}: ${lowerFirst(title).replace('the treasury', 'its treasury')}` : title;
 }
 
-const IconTile = ({id, size = 36, soft = false}: {id: string; size?: number; soft?: boolean}) => (
+const IconTile = ({id, size = 36, soft = false, icon}: {id: string; size?: number; soft?: boolean; icon?: ReactNode}) => (
     <chakra.span
         flex="none" boxSize={`${size}px`} borderRadius="10px" display="inline-flex" alignItems="center" justifyContent="center"
         bgImage={soft ? undefined : 'app'} bg={soft ? 'app.subtle' : undefined} color={soft ? 'hg.link' : 'white'}
         css={{'& svg': {width: '18px', height: '18px'}}} aria-hidden
     >
-        {ICONS[id] ?? <LuCode />}
+        {icon ?? ICONS[id] ?? <LuCode />}
     </chakra.span>
 );
 
@@ -127,8 +133,11 @@ interface CardProps {
 const ActionCard = ({index, draft, composed, ctx, nested, formatCoin, text, locked, onMoveUp, onEdit, onRemove}: CardProps) => {
     const entry = findAction(draft.type);
     if (!entry) return null;
-    const read = composed?.msg ? tryDescribe(composed.msg, ctx.dao, formatCoin, ctx.subDaos) : null;
+    const read = composed?.msg ? tryDescribe(composed.msg, ctx.dao, formatCoin, ctx.subDaos, ctx.ticker) : null;
     const action: MsgAction | null = read?.ok ? read.action : null;
+    // a custom message the describers read as a token action: the proposal page's title and icon
+    const token = draft.type === CUSTOM_ID && action && isTokenAction(action) ? action : null;
+    const tokenText = token && tokenTitle(token, formatCoin, (a) => text.nameOf(a) ?? shortAddress(a));
     const error = composed?.error;
     const number = index + 1;
 
@@ -139,10 +148,10 @@ const ActionCard = ({index, draft, composed, ctx, nested, formatCoin, text, lock
                 borderColor={error ? 'hg.danger/40' : 'app.muted'} data-invalid={error ? '' : undefined}
             >
                 <chakra.span fontSize="12px" fontWeight="700" color="hg.text.faint" w="14px" pt="10px" flex="none">{number}</chakra.span>
-                <IconTile id={draft.type} />
+                <IconTile id={draft.type} icon={token ? TOKEN_ICONS[token.type] : undefined} />
                 <Flex direction="column" gap="4px" fontSize="14px" lineHeight="1.55" minW="0">
-                    <chakra.strong fontSize="15px" data-testid="action-card-title">{cardTitle(draft, entry, ctx, nested)}</chakra.strong>
-                    {action && <DetailLine segments={cardDetail(action, text)} testId="action-preview" />}
+                    <chakra.strong fontSize="15px" data-testid="action-card-title">{tokenText ? (nested ? `As ${ctx.dao.name}: ${lowerFirst(tokenText)}` : tokenText) : cardTitle(draft, entry, ctx, nested)}</chakra.strong>
+                    {action && !token && <DetailLine segments={cardDetail(action, text)} testId="action-preview" />}
                     {action?.type === 'create_sub_dao' && (
                         <chakra.span color="hg.text.faint" fontSize="13px" data-testid="sub-dao-run-by">
                             {`Run by ${ctx.dao.name}${ctx.runsNow ? ', not by you' : ''}${/[1-9]/.test(ctx.params.dao_creation_fee.amount) ? ` · ${creationFeeText(ctx)} fee from the treasury` : ''}`}
@@ -157,6 +166,12 @@ const ActionCard = ({index, draft, composed, ctx, nested, formatCoin, text, lock
                         <chakra.details fontSize="12px" color="hg.text.faint">
                             <chakra.summary cursor="pointer">The message as JSON</chakra.summary>
                             <chakra.pre m="0" mt="6px" p="10px" bg="hg.card" borderRadius="10px" overflowX="auto" fontSize="12px" data-testid="action-json">{action.json}</chakra.pre>
+                        </chakra.details>
+                    )}
+                    {token && (
+                        <chakra.details fontSize="12px" color="hg.text.faint">
+                            <chakra.summary cursor="pointer">The message as JSON</chakra.summary>
+                            <chakra.pre m="0" mt="6px" p="10px" bg="hg.card" borderRadius="10px" overflowX="auto" fontSize="12px" data-testid="action-json">{String(draft.fields.json ?? '')}</chakra.pre>
                         </chakra.details>
                     )}
                     {read && !read.ok && <chakra.span color="hg.danger.text" role="alert" data-testid="action-unreadable">{`This message could not be read back: ${read.error}`}</chakra.span>}
@@ -220,7 +235,7 @@ const ActionEditor = ({commitLabel, wording, draft, ctx, nested, editing, format
     const copy = COPY[draft.type];
     const title = sub ? `Manage ${sub.dao.name}` : copy?.form ?? entry.label;
     const tag = sub ? `${ctx.dao.name} is its admin` : copy?.tag;
-    const read = draft.type === CUSTOM_ID && composed.msg && !composed.error ? tryDescribe(composed.msg, ctx.dao, formatCoin, ctx.subDaos) : null;
+    const read = draft.type === CUSTOM_ID && composed.msg && !composed.error ? tryDescribe(composed.msg, ctx.dao, formatCoin, ctx.subDaos, ctx.ticker) : null;
     const rules = draft.type === RULES_ID && composed.msg ? tryDescribe(composed.msg, ctx.dao, formatCoin, ctx.subDaos) : null;
     const changes = rules?.ok && rules.action.type === 'update_config' ? rules.action.changes : null;
 
@@ -352,10 +367,10 @@ const Picker = ({open, onClose, ctx, entries, stale, onPick}: PickerProps) => {
             ));
         }
         if (entry.id === CREATE_SUB_DAO_ID) {
-            return <PickerRow key={entry.id} id={entry.id} title="Create a SubDAO" hint={`A new DAO that ${ctx.dao.name} runs.`} testId={`add-${entry.id}`} onClick={() => onPick(entry.id)} />;
+            return <PickerRow key={entry.id} id={entry.id} title={entry.label} hint={`A new DAO that ${ctx.dao.name} runs.`} testId={`add-${entry.id}`} onClick={() => onPick(entry.id)} />;
         }
         const copy = COPY[entry.id];
-        return <PickerRow key={entry.id} id={entry.id} title={copy?.title ?? entry.label} hint={copy ? copy.hint : entry.description} testId={`add-${entry.id}`} onClick={() => onPick(entry.id)} />;
+        return <PickerRow key={entry.id} id={entry.id} title={entry.label} hint={copy ? copy.hint : entry.description} testId={`add-${entry.id}`} onClick={() => onPick(entry.id)} />;
     });
 
     return (

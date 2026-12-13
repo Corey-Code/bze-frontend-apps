@@ -51,6 +51,65 @@ export function validateSymbol(symbol: string): string {
     return ''
 }
 
+/** The chain's native token. Its ticker and name can't be reused by a factory token. */
+export const NATIVE_TOKEN_TICKER = 'BZE'
+export const NATIVE_TOKEN_NAME = 'BeeZee'
+
+/** What the identity check needs to know about a token the app already lists. */
+export interface KnownToken {
+    ticker?: string;
+    name?: string;
+    verified?: boolean;
+}
+
+export interface TokenIdentityCheck {
+    /** Blocking: the name is the native token's. */
+    nameError: string;
+    /** Blocking: the ticker is the native token's. */
+    symbolError: string;
+    /** Non-blocking: the ticker or name is already a verified token's. */
+    warnings: string[];
+}
+
+const sameText = (a: string | undefined, b: string) => (a ?? '').trim().toLowerCase() === b.trim().toLowerCase()
+
+/**
+ * Compares the new token's ticker and name with the native token (an error) and with the
+ * verified tokens in `known` (a warning: the chain allows duplicates, but holders may confuse them).
+ * Case-insensitive; empty values are never compared.
+ */
+export function checkTokenIdentity(name: string, symbol: string, known: readonly KnownToken[]): TokenIdentityCheck {
+    const trimmedName = name.trim()
+    const trimmedSymbol = symbol.trim()
+    const isNativeName = trimmedName !== '' && sameText(trimmedName, NATIVE_TOKEN_NAME)
+    const isNativeSymbol = trimmedSymbol !== '' && sameText(trimmedSymbol, NATIVE_TOKEN_TICKER)
+
+    const warnings: string[] = []
+    const verified = known.filter(t =>
+        t.verified && !sameText(t.ticker, NATIVE_TOKEN_TICKER) && !sameText(t.name, NATIVE_TOKEN_NAME)
+    )
+    if (trimmedSymbol && !isNativeSymbol) {
+        const match = verified.find(t => sameText(t.ticker, trimmedSymbol))
+        if (match) {
+            warnings.push(`${match.ticker} is already the ticker of ${match.name || match.ticker} (verified). Holders may confuse the two.`)
+        }
+    }
+    if (trimmedName && !isNativeName) {
+        const match = verified.find(t => sameText(t.name, trimmedName))
+        if (match) {
+            warnings.push(`${match.name} is already the name of ${match.ticker || match.name} (verified). Holders may confuse the two.`)
+        }
+    }
+
+    return {
+        nameError: isNativeName ? `${NATIVE_TOKEN_NAME} is the name of the chain's native token. Pick another one.` : '',
+        symbolError: isNativeSymbol
+            ? `${NATIVE_TOKEN_TICKER} is the ticker of ${NATIVE_TOKEN_NAME}, the chain's native token. Pick another one.`
+            : '',
+        warnings,
+    }
+}
+
 export function validateSubdenom(subdenom: string): string {
     if (!subdenom) return 'Subdenom is required.'
     if (subdenom.length > MAX_SUBDENOM_LENGTH) {

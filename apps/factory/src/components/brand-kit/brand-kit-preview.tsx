@@ -13,6 +13,7 @@ import {
     brandingFontsStylesheetUrl,
     contrastText,
 } from '@bze/bze-ui-kit'
+import { TokenDisc } from '@/components/ui/token-disc'
 
 export const PALETTE_LABELS: Record<BrandingPalette, string> = { light: 'Light', dark: 'Dark' }
 
@@ -47,7 +48,7 @@ function PalettePreview({ asset, branding, palette, compact }: { asset: Asset; b
             >
                 <VStack align="stretch" gap={compact ? 2 : 3}>
                     <HStack gap={2} minW={0}>
-                        <TokenLogo src={asset.logo} symbol={asset.ticker} size={compact ? '6' : '8'} circular={true} />
+                        <TokenLogo src={asset.logo} symbol={asset.ticker} size={compact ? '6' : '8'} circular={true} customFallback={<TokenDisc ticker={asset.ticker} size={compact ? 24 : 32} />} />
                         <VStack align="start" gap={0} minW={0}>
                             <Text fontWeight="bold" lineHeight="short" truncate maxW="full">
                                 {asset.name}

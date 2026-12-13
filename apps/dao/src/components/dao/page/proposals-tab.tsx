@@ -1,14 +1,17 @@
 'use client';
 
-import {useEffect} from 'react';
+import {useEffect, useId} from 'react';
 import NextLink from 'next/link';
 import {Box, Button, chakra, Flex, Table} from '@chakra-ui/react';
 import {LuPlus} from 'react-icons/lu';
 import {HgCard, hgVariant, Notice, Shimmer} from '@bze/bze-ui-kit';
 import {Pagination, PrevNext} from '@/components/ui/pagination';
 import {useProposalsUrl} from '@/hooks/useDaoTabUrl';
+import {useAsync} from '@/hooks/useAsync';
 import {useNow} from '@/hooks/useNow';
 import {usePagedList} from '@/hooks/usePagedList';
+import {useProposerStatus} from '@/hooks/useProposerStatus';
+import {loadRowCloseTimes, rowNeedsCloseTime} from '@/lib/close-times';
 import {boardAddress} from '@/lib/dao-shell';
 import {formatDay, formatRelative} from '@/lib/format';
 import {clampPage, cursorCount, rangeCount} from '@/lib/pagination';
@@ -17,8 +20,11 @@ import {
     type ProposalFilter, type ProposalPage,
 } from '@/lib/proposal-list';
 import type {ProposalDeps} from '@/lib/proposal-loader';
+import type {DaoView, DaoViewDeps} from '@/lib/dao-view-loader';
+import {proposeBlock} from '@/lib/propose/eligibility';
 import type {ProposalRow} from '@/lib/proposal-model';
 import {Pill} from './bits';
+import {useCoinFormat} from './use-coin-format';
 
 type NameOf = (address: string) => string | undefined;
 
@@ -88,9 +94,16 @@ interface RowsProps {
     grouped: boolean;
     nowMs: number;
     nameOf: NameOf;
+    /** The close times of the finished rows, by row id (`loadRowCloseTimes`); 'loading' while they are read. */
+    closed: Record<string, string> | 'loading';
 }
 
-const whenOf = (row: ProposalRow, nowMs: number) => whenLine(row, nowMs, formatRelative(row.votingEnd, nowMs), formatDay(row.votingEnd));
+const whenOf = (row: ProposalRow, nowMs: number, closed: Record<string, string> | 'loading') => {
+    const at = closed === 'loading' ? null : closed[row.id];
+    const close: Parameters<typeof whenLine>[4] = closed === 'loading' ? (rowNeedsCloseTime(row) ? 'loading' : null) : at ? {time: at, day: formatDay(at)} : null;
+    return whenLine(row, nowMs, formatRelative(row.votingEnd, nowMs), formatDay(row.votingEnd), close);
+};
+const NO_TIMES: Record<string, string> = {};
 const byOf = (row: ProposalRow, nameOf: NameOf) => (row.proposer ? `by ${nameOf(row.proposer) ?? boardAddress(row.proposer)}` : '');
 
 const HEAD = {
@@ -123,7 +136,7 @@ const ACTIVE_TINT = 'color-mix(in srgb, var(--chakra-colors-hg-accent) 3.5%, tra
 const RULE = 'color-mix(in srgb, var(--chakra-colors-hg-accent) 35%, transparent)';
 
 /** The proposals as a table (md and up); it scrolls inside its card when narrow, never the page. */
-const ProposalTable = ({rows, loading, grouped, nowMs, nameOf}: RowsProps) => {
+const ProposalTable = ({rows, loading, grouped, nowMs, nameOf, closed}: RowsProps) => {
     const rule = grouped ? activeRuleAfter(rows) : null;
     return (
         <Box display={{base: 'none', md: 'block'}} overflowX="auto" mx={{md: '-24px'}} data-testid="proposal-table">
@@ -171,7 +184,7 @@ const ProposalTable = ({rows, loading, grouped, nowMs, nameOf}: RowsProps) => {
                                     </Table.Cell>
                                     <Table.Cell {...cell}><StatusCell row={row} nowMs={nowMs} /></Table.Cell>
                                     <Table.Cell {...cell} textAlign="end" color="hg.text.secondary" whiteSpace="nowrap" data-testid="row-result">{resultLine(row.tally)}</Table.Cell>
-                                    <Table.Cell {...cell} pe="24px" fontSize="13px" whiteSpace="nowrap" color={isActiveRow(row) ? 'fg' : 'hg.text.faint'} data-testid="row-ends">{whenOf(row, nowMs)}</Table.Cell>
+                                    <Table.Cell {...cell} pe="24px" fontSize="13px" whiteSpace="nowrap" color={isActiveRow(row) ? 'fg' : 'hg.text.faint'} data-testid="row-ends">{whenOf(row, nowMs, closed)}</Table.Cell>
                                 </Table.Row>
                             );
                         })}
@@ -182,7 +195,7 @@ const ProposalTable = ({rows, loading, grouped, nowMs, nameOf}: RowsProps) => {
 };
 
 /** The proposals as cards (below md): the whole card links to the proposal. */
-const ProposalCards = ({rows, loading, nowMs, nameOf}: Omit<RowsProps, 'grouped'>) => (
+const ProposalCards = ({rows, loading, nowMs, nameOf, closed}: Omit<RowsProps, 'grouped'>) => (
     <Flex direction="column" gap="10px" display={{base: 'flex', md: 'none'}} data-testid="proposal-cards">
         {loading
             ? Array.from({length: SKELETON_CARDS}, (_, i) => (
@@ -192,7 +205,7 @@ const ProposalCards = ({rows, loading, nowMs, nameOf}: Omit<RowsProps, 'grouped'
             ))
             : rows.map((row) => {
                 const active = isActiveRow(row);
-                const when = whenOf(row, nowMs);
+                const when = whenOf(row, nowMs, closed);
                 return (
                     <HgCard key={row.id} interactive asChild p="14px" borderRadius="14px" {...(active ? {borderColor: RULE} : {})}>
                         <NextLink href={`/proposal/${row.id}`} data-testid="proposal-card" data-active={active ? 'true' : undefined}>
@@ -214,14 +227,56 @@ const ProposalCards = ({rows, loading, nowMs, nameOf}: Omit<RowsProps, 'grouped'
     </Flex>
 );
 
+/** What the New proposal button checks: the composer's eligibility for this wallet. */
+export interface ProposerEligibility {
+    deps: DaoViewDeps;
+    view: Pick<DaoView, 'dao' | 'params' | 'openProposals' | 'sources'>;
+    wallet: string | null;
+}
+
+const NewProposalLink = ({daoId}: {daoId: string}) => (
+    <Button asChild variant={hgVariant('primary')} h="40px" px="18px" gap="8px" fontSize="14px" borderRadius="12px">
+        <NextLink href={`/dao/${daoId}/propose`} data-testid="new-proposal"><LuPlus size={16} aria-hidden />New proposal</NextLink>
+    </Button>
+);
+
+/** The button, disabled with the reason under it when the wallet certainly cannot propose; active otherwise ("maybe" included). */
+const CheckedNewProposal = ({daoId, eligibility}: {daoId: string; eligibility: ProposerEligibility}) => {
+    const coins = useCoinFormat();
+    const reasonId = useId();
+    const {sources} = eligibility.view;
+    // the no-stake text names the first source's token, as the composer does
+    const stakeTicker = sources.ok && sources.value[0] ? coins.ticker(sources.value[0].stakingDenom) : null;
+    const block = proposeBlock(useProposerStatus(eligibility.deps, eligibility.view, eligibility.wallet), stakeTicker);
+    if (!block) return <NewProposalLink daoId={daoId} />;
+    return (
+        <Flex direction="column" align={{base: 'stretch', md: 'flex-end'}} gap="6px" maxW={{md: '360px'}} flexBasis={{base: '100%', md: 'auto'}}>
+            <Button variant={hgVariant('primary')} h="40px" px="18px" gap="8px" fontSize="14px" borderRadius="12px" disabled aria-describedby={reasonId} data-testid="new-proposal">
+                <LuPlus size={16} aria-hidden />New proposal
+            </Button>
+            <chakra.p id={reasonId} m="0" fontSize="13px" lineHeight="1.5" color="fg.muted" textAlign={{base: 'start', md: 'end'}} data-testid="new-proposal-blocked" data-cause={block.cause}>
+                {/* one string, so the visible reason and the button's accessible description read the same */}
+                {`${block.title}. ${block.message}`}
+            </chakra.p>
+        </Flex>
+    );
+};
+
 /**
  * A DAO's proposals in one table (cards on a phone) with a status filter: All · Active · Passed · Rejected ·
  * Expired · Cancelled, each with its count from Scan's `status_counts`. Under All the active ones come first
  * (Scan's order with `page`), tinted, with a rule after the last. Numbered pages while Scan answers totals,
  * Prev / Next otherwise; the status and the page live in the URL next to `tab=proposals`. With Scan down only
- * Active lists (the chain's live proposals). `newProposal` shows the link to the composer (`actionsFor(...).newProposal`).
+ * Active lists (the chain's live proposals). `newProposal` shows the link to the composer (`actionsFor(...).newProposal`);
+ * with `eligibility` that button is disabled, with the reason, for a wallet that certainly cannot propose.
  */
-export const ProposalsTab = ({deps, daoId, nameOf, newProposal = false}: {deps: ProposalDeps; daoId: string; nameOf: NameOf; newProposal?: boolean}) => {
+export const ProposalsTab = ({deps, daoId, nameOf, newProposal = false, eligibility}: {
+    deps: ProposalDeps;
+    daoId: string;
+    nameOf: NameOf;
+    newProposal?: boolean;
+    eligibility?: ProposerEligibility;
+}) => {
     const nowMs = useNow();
     const {query, pushPage, replacePage, setFilter} = useProposalsUrl(daoId);
     const {filter} = query;
@@ -238,6 +293,11 @@ export const ProposalsTab = ({deps, daoId, nameOf, newProposal = false}: {deps: 
     const loading = list.loading || list.pastEnd !== null;
     const failed = !!list.error;
     const rows = list.items;
+    // the real close dates of the finished rows on screen (cached, so a page seen before answers at once)
+    const reads = deps.closeTimes;
+    const needClose = rows.filter(rowNeedsCloseTime).map((r) => r.id).join(',');
+    const closeRead = useAsync(reads && needClose ? `${daoId}|${needClose}` : null, () => loadRowCloseTimes(reads!, rows));
+    const closedTimes = closeRead.loading ? 'loading' : closeRead.data ?? NO_TIMES;
     const empty = !loading && !failed && !needsScan && rows.length === 0;
     // Scan orders a numbered page active first; an older Scan (by cursor) lists newest first, so no rule there.
     const grouped = filter === 'all' && list.mode === 'pages';
@@ -279,11 +339,7 @@ export const ProposalsTab = ({deps, daoId, nameOf, newProposal = false}: {deps: 
                     <Box flexBasis={{base: '100%', md: 'auto'}}>
                         <StatusFilter value={filter} counts={counts} onChange={(value) => value !== filter && setFilter(value)} />
                     </Box>
-                    {newProposal && (
-                        <Button asChild variant={hgVariant('primary')} h="40px" px="18px" gap="8px" fontSize="14px" borderRadius="12px">
-                            <NextLink href={`/dao/${daoId}/propose`} data-testid="new-proposal"><LuPlus size={16} aria-hidden />New proposal</NextLink>
-                        </Button>
-                    )}
+                    {newProposal && (eligibility ? <CheckedNewProposal daoId={daoId} eligibility={eligibility} /> : <NewProposalLink daoId={daoId} />)}
                 </Flex>
 
                 {list.source === 'chain' && !needsScan && (
@@ -321,8 +377,8 @@ export const ProposalsTab = ({deps, daoId, nameOf, newProposal = false}: {deps: 
 
                 {!empty && !failed && !needsScan && (
                     <>
-                        <ProposalTable rows={rows} loading={loading} grouped={grouped} nowMs={nowMs} nameOf={nameOf} />
-                        <ProposalCards rows={rows} loading={loading} nowMs={nowMs} nameOf={nameOf} />
+                        <ProposalTable rows={rows} loading={loading} grouped={grouped} nowMs={nowMs} nameOf={nameOf} closed={closedTimes} />
+                        <ProposalCards rows={rows} loading={loading} nowMs={nowMs} nameOf={nameOf} closed={closedTimes} />
                     </>
                 )}
 

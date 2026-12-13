@@ -10,14 +10,15 @@ import {ClaimPickerModal} from "@/components/ui/staking/claim-picker-modal";
 import {RowDialog} from "@/components/ui/staking/row-dialog";
 import {ExploreTable, ExploreToolbar, PositionsCard} from "@/components/ui/staking/staking-table";
 import {
-    DEFAULT_STAKING_FILTERS, filterStakingRows, paginate, positionRows, type StakingFilters,
+    filtersFromSearchParam, filterStakingRows, paginate, positionRows, type StakingFilters,
 } from "@/lib/staking-list";
 
 //150 seconds
 const STAKING_DATA_RELOAD_INTERVAL = 150_000;
 
-// `?search=` prefills the search (the Factory links here with a token's ticker). Read from the URL
-// on the client only (the server snapshot is empty); once the user types, the typed value wins.
+// `?search=` prefills the search and turns "Verified only" off (the Factory links here with a
+// token's ticker). Read from the URL on the client only (the server snapshot is empty); once the
+// user changes a filter, their choice wins.
 const noSubscribe = () => () => {};
 const readSearchParam = () => new URLSearchParams(window.location.search).get('search') ?? '';
 const noSearchParam = () => '';
@@ -26,9 +27,8 @@ type OpenDialog = { type: 'manage' | 'stake'; rowId: string } | { type: 'claim' 
 
 const StakingPage = () => {
     const urlSearch = useSyncExternalStore(noSubscribe, readSearchParam, noSearchParam);
-    const [typedSearch, setTypedSearch] = useState<string | undefined>();
-    const [chosen, setChosen] = useState<StakingFilters>(DEFAULT_STAKING_FILTERS);
-    const filters = useMemo(() => ({...chosen, search: typedSearch ?? urlSearch}), [chosen, typedSearch, urlSearch]);
+    const [chosen, setChosen] = useState<StakingFilters | undefined>();
+    const filters = useMemo(() => chosen ?? filtersFromSearchParam(urlSearch), [chosen, urlSearch]);
     const [pageNumber, setPageNumber] = useState(1);
     const [dialog, setDialog] = useState<OpenDialog | undefined>();
 
@@ -40,7 +40,6 @@ const StakingPage = () => {
 
     const onFilters = useCallback((next: StakingFilters) => {
         setChosen(next);
-        setTypedSearch(next.search);
         setPageNumber(1);
     }, []);
 

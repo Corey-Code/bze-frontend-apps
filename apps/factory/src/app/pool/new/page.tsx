@@ -12,7 +12,6 @@ import {
     getChainName,
     getDexApp,
     prettyAmount,
-    uAmountToBigNumberAmount,
     useAsset,
     useAssetPrice,
     useBalance,
@@ -54,7 +53,6 @@ import {
     swapFeeSummary,
     validateSwapFee,
 } from '@/lib/pool-new'
-import { notEnoughText } from '@/lib/format'
 import { VOCABULARY } from '@/lib/vocabulary'
 
 const { createLiquidityPool } = bze.tradebin.MessageComposer.withTypeUrl
@@ -86,8 +84,7 @@ function PoolNewContent() {
     const quotePrice = useAssetPrice(quoteDenom)
 
     const fee = fees.createMarketFee
-    const { asset: feeAsset } = useAsset(fee?.denom ?? '')
-    const { balance: feeBalance, isLoading: isFeeBalanceLoading } = useBalance(fee?.denom ?? '')
+    const { isLoading: isFeeBalanceLoading } = useBalance(fee?.denom ?? '')
 
     const connected = Boolean(address)
     const baseTicker = baseAsset?.ticker ?? ''
@@ -179,8 +176,6 @@ function PoolNewContent() {
         : ''
     const pricePer = price ? `${priceText} ${quoteTicker} per ${baseTicker}` : ''
 
-    const feeTicker = feeAsset?.ticker ?? fee?.denom ?? ''
-    const feeBalanceText = prettyAmount(uAmountToBigNumberAmount(feeBalance.amount, feeAsset?.decimals ?? 6))
     // The same rows in the pay panel and in Review: the fee, then the starting amounts.
     const payRows = [
         { label: 'Creation fee', coin: fee },
@@ -336,7 +331,7 @@ function PoolNewContent() {
                     {!address ? (
                         <SubmitNote>Connect your wallet.</SubmitNote>
                     ) : isComplete && !isFeeBalanceLoading && !feePayment.isLoading && !canPayFee && (
-                        <SubmitNote tone="error">{feePayment.shortMessage ?? notEnoughText(feeTicker, feeBalanceText)}</SubmitNote>
+                        <SubmitNote tone="error">{feePayment.shortMessage}</SubmitNote>
                     )}
                 </ReviewStep>
             )}

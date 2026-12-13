@@ -175,6 +175,9 @@ export const LightweightChart = (props: ChartProps) => {
                     horzLines: {
                         color: gridColor,
                     },
+                    vertLines: {
+                        color: gridColor,
+                    },
                 },
                 timeScale: {
                     barSpacing: getBarSpacing(),

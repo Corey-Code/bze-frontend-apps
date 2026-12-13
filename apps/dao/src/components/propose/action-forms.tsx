@@ -49,7 +49,7 @@ const PayForm = ({fields, onChange, ctx, error}: ActionFormProps) => {
     return (
         <Flex direction="column" gap="16px">
             {ctx.treasury === null && <chakra.p m="0" fontSize="13px" color="hg.text.secondary">The treasury could not be read right now, so its tokens cannot be listed.</chakra.p>}
-            <chakra.div display="grid" gridTemplateColumns={{base: '1fr', md: 'repeat(2, minmax(0, 1fr))'}} gap="16px">
+            <chakra.div display="grid" gridTemplateColumns={{base: 'minmax(0, 1fr)', md: 'repeat(2, minmax(0, 1fr))'}} gap="16px" data-testid="pay-grid">
                 <Field.Root>
                     <Field.Label {...label}>Amount</Field.Label>
                     <chakra.span {...fieldBox} w="100%">

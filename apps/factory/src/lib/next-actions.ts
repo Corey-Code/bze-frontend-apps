@@ -1,4 +1,4 @@
-import { createMarketId, getBurnerApp, getDexApp, type AppKey } from '@bze/bze-ui-kit'
+import { createMarketId, daoPageHref, getBurnerApp, getDaoApp, getDexApp, type AppKey } from '@bze/bze-ui-kit'
 import { airdropHref } from '@/lib/airdrop'
 import { chooseRewardsHref } from '@/lib/create-routes'
 import { scheduleFormHref } from '@/lib/denom-reward'
@@ -23,11 +23,13 @@ export type NextActionKind =
     | 'multisendFinished'
     | 'raffleStarted'
     | 'listed'
+    | 'daoCreated'
 
 /** Icon names; DoneScreen maps them to icons. */
 export type NextIcon =
     | 'pool' | 'stake' | 'registry' | 'brand' | 'market' | 'liquidity' | 'reward' | 'share'
     | 'prize' | 'airdrop' | 'partner' | 'reach' | 'extend' | 'download' | 'send' | 'contest' | 'raffle'
+    | 'dao' | 'treasury' | 'proposal'
 
 export type NextTarget =
     /** A Factory route. */
@@ -65,10 +67,16 @@ export interface NextActionContext {
     /** The staked token of a reward. */
     stakedDenom?: string;
     stakedTicker?: string;
+    /** simpleRewardCreated: the new reward's id, once read back from the tx. */
+    rewardId?: string;
     /** prizeAdded: it went to a simple reward (extended, or airdropped through it). */
     viaSimpleReward?: boolean;
     /** multisendFinished, when the run was batched: downloads the report. */
     downloadReport?: () => void;
+    /** daoCreated: the new DAO's id. */
+    daoId?: string;
+    /** daoCreated: set when the wallet is the token's admin; opens the hand-over (the DAO's address filled in). */
+    handToDao?: () => void;
 }
 
 /** Chain facts about the subject token (see factsFromTokenSetup); anything missing is treated as not done. */
@@ -112,7 +120,12 @@ const ROUTES = {
     dexPool: (poolId: string) => `${getDexApp().href}/pools/details?id=${q(poolId)}`,
     dexMarket: (base: string, quote: string) => `${getDexApp().href}/exchange/market?id=${q(createMarketId(base, quote))}`,
     dexStaking: (ticker: string) => `${getDexApp().href}/staking?search=${q(ticker)}`,
+    // The DEX page of one simple reward; its id there is the staking list's row id.
+    dexSimpleReward: (rewardId: string) => `${getDexApp().href}/staking/details?id=${q(`simple:${rewardId}`)}`,
     burnerCoin: (denom: string) => burnerCoinHref(getBurnerApp().href, denom),
+    daoPage: (daoId: string) => daoPageHref(getDaoApp().href, daoId),
+    // The DAO app's proposal composer lives under the DAO's page.
+    daoPropose: (daoId: string) => `${daoPageHref(getDaoApp().href, daoId)}/propose`,
 }
 
 const name = (ticker: string | undefined, fallback = 'the token') => ticker || fallback
@@ -122,8 +135,9 @@ interface Candidate extends NextAction {
     done?: boolean;
 }
 
-function stakeOnDex(ticker: string | undefined): Candidate {
-    const stakingUrl = ROUTES.dexStaking(name(ticker))
+/** Straight to the reward when its id is known, else the DEX staking list searched for the token. */
+function stakeOnDex(ticker: string | undefined, rewardId?: string): Candidate {
+    const stakingUrl = rewardId ? ROUTES.dexSimpleReward(rewardId) : ROUTES.dexStaking(name(ticker))
     return {
         key: 'stakeOnDex',
         icon: 'stake',
@@ -143,6 +157,36 @@ function moreRewards(stakedDenom: string, ticker: string | undefined): Candidate
         text: `Another daily prize for everyone staking ${name(ticker)}, in any coin.`,
         cta: 'Add daily prize',
         target: { href: ROUTES.dailyPrize(stakedDenom) },
+    }
+}
+
+/** The DAO steps of daoCreated: open it, fund its treasury (on its page), make a proposal. */
+function daoSteps(daoId: string): Record<'open' | 'fund' | 'propose', Candidate> {
+    return {
+        open: {
+            key: 'openDao',
+            icon: 'dao',
+            title: 'Open the DAO',
+            text: 'See it in the DAO app: its voters, its treasury and its proposals.',
+            cta: 'Open the DAO',
+            target: { app: 'dao', href: ROUTES.daoPage(daoId) },
+        },
+        fund: {
+            key: 'fundTreasury',
+            icon: 'treasury',
+            title: 'Fund the treasury',
+            text: 'Send coins to the DAO, so the proposals its voters pass can pay for things.',
+            cta: 'Fund the treasury',
+            target: { app: 'dao', href: ROUTES.daoPage(daoId) },
+        },
+        propose: {
+            key: 'propose',
+            icon: 'proposal',
+            title: 'Make a proposal',
+            text: 'Put the first decision to its voters.',
+            cta: 'Make a proposal',
+            target: { app: 'dao', href: ROUTES.daoPropose(daoId) },
+        },
     }
 }
 
@@ -209,7 +253,7 @@ function candidatesFor(kind: NextActionKind, ctx: NextActionContext, facts?: Nex
         }]
 
     case 'simpleRewardCreated':
-        return [stakeOnDex(ctx.stakedTicker)]
+        return [stakeOnDex(ctx.stakedTicker, ctx.rewardId)]
 
     case 'compoundedCreated':
         return [stakeOnDex(ticker), moreRewards(denom, ticker)]
@@ -281,6 +325,26 @@ function candidatesFor(kind: NextActionKind, ctx: NextActionContext, facts?: Nex
                 done: facts?.hasCompoundedReward,
             },
         ]
+
+    // A new DAO (stake or member list). The token's admin is first offered to hand the token to it.
+    case 'daoCreated': {
+        const steps = daoSteps(ctx.daoId ?? '')
+        if (ctx.handToDao) {
+            return [
+                {
+                    key: 'handToDao',
+                    icon: 'partner',
+                    title: `Hand ${name(ticker)} to this DAO`,
+                    text: `Make the DAO the admin of ${name(ticker)}: from then on, changes to it need a proposal its voters pass.`,
+                    cta: `Hand ${name(ticker)} to this DAO`,
+                    target: { onClick: ctx.handToDao },
+                },
+                steps.open,
+                steps.propose,
+            ]
+        }
+        return [steps.open, steps.fund, steps.propose]
+    }
     }
 }
 

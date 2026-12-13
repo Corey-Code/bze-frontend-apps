@@ -5,7 +5,7 @@ import {Box, chakra, Flex, Skeleton} from "@chakra-ui/react";
 import {LuArrowLeft} from "react-icons/lu";
 import {type Asset, DEFAULT_DENOM_BRANDING, isFactoryDenom, isIbcDenom, useAsset, useLiquidityPools} from "@bze/bze-ui-kit";
 
-import {tokenPagePath, useNavigation} from "@/hooks/useNavigation";
+import {tokenPagePath} from "@/hooks/useNavigation";
 import {useEarnOpportunities} from "@/hooks/token-site/useEarnOpportunities";
 import {useTokenBrandKit} from "@/hooks/token-site/useTokenBrandKit";
 import {TokenFeeModeProvider} from "@/hooks/token-site/useTokenFeeMode";
@@ -14,31 +14,14 @@ import {ACTIVITY_SECTION_ID} from "@/lib/token-activity";
 import {siteSections} from "@/lib/token-site/sections";
 import {isTradable} from "@/lib/token-site/swap";
 
-import {TokenSiteTheme, TsButton, TsCard, TsLink, ts, tsContainer, tsEyebrow} from "../kit";
+import {TokenSiteTheme, TsLink, ts, tsContainer, tsEyebrow} from "../kit";
 import {SiteFooter} from "../site-footer";
 import {SiteHeader} from "../site-header";
+import {TokenNotFound} from "../token-not-found";
 import {WalletDrawer} from "../wallet";
 
 /** Tokens with an Activity page: Token Factory tokens and IBC tokens. */
 export const hasActivityPage = (denom: string) => isFactoryDenom(denom) || isIbcDenom(denom);
-
-function NotFound() {
-    const {navigate} = useNavigation();
-
-    return (
-        <Box {...tsContainer} py={{base: "72px", md: "120px"}}>
-            <TsCard p={{base: "28px", md: "40px"}} maxW="640px" mx="auto">
-                <Flex direction="column" align="center" gap="14px" textAlign="center">
-                    <chakra.h1 m="0" fontSize="26px" fontWeight={700}>Token not found</chakra.h1>
-                    <chakra.p m="0" color={ts.muted} lineHeight="1.55">
-                        We couldn&apos;t find this token. The link may be incorrect.
-                    </chakra.p>
-                    <TsButton variant="ghost" onClick={() => navigate("/")}>Browse all tokens</TsButton>
-                </Flex>
-            </TsCard>
-        </Box>
-    );
-}
 
 function Loading() {
     return (
@@ -103,7 +86,7 @@ export function InnerSite({denom, children}: { denom: string; children: (asset: 
     }
 
     if (!resolved || !kit) {
-        return <TokenSiteTheme kit={DEFAULT_DENOM_BRANDING}><NotFound/></TokenSiteTheme>;
+        return <TokenNotFound/>;
     }
 
     // The token page's links, leading back to it; "Activity" is where every inner page belongs.

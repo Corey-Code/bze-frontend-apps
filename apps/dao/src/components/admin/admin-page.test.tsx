@@ -112,3 +112,34 @@ describe("the admin console page", () => {
         expect(screen.queryByTestId("admin-console-link")).toBeNull();
     });
 });
+
+describe("an unknown DAO", () => {
+    const view = (d: DaoViewDeps) => render(
+        <ChakraProvider value={defaultSystem}>
+            <AdminPage id="9" deps={d} relationDeps={relationDeps} nominationChain={nominationChain} />
+        </ChakraProvider>,
+    );
+
+    it("shows the shared not found card with one All DAOs button, and no console", async () => {
+        nav.address = WALLET;
+        view(deps(pageDao()));
+        const card = await screen.findByTestId("not-found-card");
+        expect(card).toHaveTextContent("DAO not found");
+        expect(card).toHaveTextContent("We couldn't find one for this link. It may be on mainnet or testnet only.");
+        expect(screen.getByTestId("not-found-card-action")).toHaveTextContent("All DAOs");
+        expect(screen.getByTestId("not-found-card-action")).toHaveAttribute("href", "/");
+        expect(screen.queryByTestId("dao-shell")).toBeNull();
+    });
+
+    it("never shows the card while the DAO is still loading", async () => {
+        let release: (dao: null) => void = () => {};
+        const d = deps(pageDao());
+        d.chain.getDao = vi.fn(() => new Promise<null>((resolve) => { release = resolve; }));
+        view(d);
+        expect(screen.getByTestId("admin-loading")).toBeInTheDocument();
+        expect(screen.queryByTestId("not-found-card")).toBeNull();
+        release(null);
+        expect(await screen.findByTestId("not-found-card")).toBeInTheDocument();
+        expect(screen.queryByTestId("admin-loading")).toBeNull();
+    });
+});

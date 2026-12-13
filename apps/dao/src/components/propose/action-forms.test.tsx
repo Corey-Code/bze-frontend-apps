@@ -133,6 +133,14 @@ describe("the pay form's unreadable and empty treasury", () => {
         expect(screen.queryByTestId("pay-held")).toBeNull();
     });
 
+    it("on a phone Amount and To share one column that can shrink below a full address", () => {
+        renderPay({}, {denom: "ubze", amount: "250", to: OTHER});
+        const grid = screen.getByTestId("pay-grid");
+        expect(grid).toHaveStyle({display: "grid", gridTemplateColumns: "minmax(0, 1fr)"});
+        expect(grid).toContainElement(screen.getByTestId("pay-to"));
+        expect(grid).toContainElement(screen.getByTestId("pay-amount"));
+    });
+
     it("an empty treasury shows 'No tokens' and a disabled field", () => {
         renderPay({treasury: []}, {denom: "", amount: "", to: ""});
         expect(screen.getByTestId("pay-denom")).toBeDisabled();

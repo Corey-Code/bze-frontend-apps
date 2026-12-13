@@ -17,6 +17,7 @@ import {
     useCanAffordTx,
     useEpochs,
     useMaxSpendable,
+    RAFFLE_ENTRY_PRICE_LABEL,
 } from '@bze/bze-ui-kit'
 import { useChain } from '@interchain-kit/react'
 import { useNavigationWithParams } from '@/hooks/useNavigation'
@@ -347,7 +348,7 @@ function RaffleFormContent() {
                         )}
                     </VStack>
                     <TextField
-                        label={`Ticket price (${ticker})`}
+                        label={`${RAFFLE_ENTRY_PRICE_LABEL} (${ticker})`}
                         error={ticketError}
                         value={ticketInput}
                         onChange={setTicketInput}

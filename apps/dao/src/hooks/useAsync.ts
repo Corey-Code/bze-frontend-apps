@@ -11,8 +11,10 @@ export interface AsyncValue<T> {
  * Runs `loader` when `key` changes (a null key runs nothing) and keeps its answer. A newer key
  * discards a late answer of the older one, and the value of an older key is never shown for the
  * new one: `loading` is derived from the key, so no state is set inside the effect's own turn.
+ * A change of `reread` runs `loader` again for the same key in the background: what is shown stays
+ * (no loading state) until the new answer arrives, and a failed re-read keeps a value already shown.
  */
-export function useAsync<T>(key: string | null, loader: () => Promise<T>): AsyncValue<T> {
+export function useAsync<T>(key: string | null, loader: () => Promise<T>, reread = 0): AsyncValue<T> {
     const [result, setResult] = useState<{key: string; data?: T; error?: unknown} | null>(null);
     const loaderRef = useRef(loader);
     useEffect(() => {
@@ -24,12 +26,12 @@ export function useAsync<T>(key: string | null, loader: () => Promise<T>): Async
         let current = true;
         loaderRef.current().then(
             (data) => current && setResult({key, data}),
-            (error) => current && setResult({key, error}),
+            (error) => current && setResult((prev) => (prev !== null && prev.key === key && prev.error === undefined ? prev : {key, error})),
         );
         return () => {
             current = false;
         };
-    }, [key]);
+    }, [key, reread]);
 
     const answered = result !== null && result.key === key;
     return {

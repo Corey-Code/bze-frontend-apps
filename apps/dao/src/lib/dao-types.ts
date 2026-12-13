@@ -84,6 +84,14 @@ export interface ScanDaoEvent {
     attrs: unknown;
     tx_hash: string | null;
     time: string;
+    /**
+     * Only in an answer to `include=proposals` (every row has the key there, so a row without it means Scan
+     * ignored the parameter): the proto JSON body of the message at the row's (height, tx_index, msg_index),
+     * without its `@type`; null at block level or when none is stored.
+     */
+    message?: unknown;
+    /** Only with `include=proposals`: the proposal whose settle made this change (exactly one settle of the DAO's proposals at the row's message), else null. */
+    proposal_id?: number | null;
 }
 
 export interface ScanDaoEventList {

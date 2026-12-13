@@ -5,7 +5,9 @@ import {getExplorerBlockURL, getExplorerTxURL, type DaoCoin} from '@bze/bze-ui-k
 import {shortAddress} from '@/lib/format';
 import {moneyRows} from '@/lib/proposal-money';
 import {buildTimeline, type TimelineItem} from '@/lib/proposal-timeline';
-import {countdown, shortStampOf, stampOf} from '@/lib/proposal-view';
+import {countdown, dayOf, shortStampOf, stampOf} from '@/lib/proposal-view';
+import type {CloseTimes} from '@/lib/close-times';
+import {useCloseTime} from '@/hooks/useCloseTime';
 import type {ProposalPageData} from '@/lib/proposal-loader';
 import {Card, Rows} from './ui';
 
@@ -29,9 +31,10 @@ function lineOf(item: TimelineItem, ended: boolean, nowMs: number): string {
 }
 
 /** E2 Timeline: the life of the proposal, a dot per step (done, the next one, later ones) joined by a line. */
-export const TimelinePanel = ({data, nowMs, proposerName}: {data: ProposalPageData; nowMs: number; proposerName?: string}) => {
+export const TimelinePanel = ({data, nowMs, proposerName, closeTimes}: {data: ProposalPageData; nowMs: number; proposerName?: string; closeTimes?: CloseTimes}) => {
     const {model} = data;
-    const items = buildTimeline(model, data.params.ok ? data.params.value : null, nowMs);
+    const closedAt = useCloseTime(closeTimes, model);
+    const items = buildTimeline(model, data.params.ok ? data.params.value : null, nowMs, closedAt ? {time: closedAt, day: dayOf(closedAt)} : null);
     const firstUpcoming = items.findIndex((i) => i.upcoming);
     const proposer = proposerName ?? shortAddress(model.proposer);
 

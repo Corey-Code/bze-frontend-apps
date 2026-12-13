@@ -437,6 +437,7 @@ export function StakersAirdrop({ target, initialDenom = '', initialRewardId, ini
                     txKind={txKind}
                     isLoading={feeLoading}
                     feeUnknown={feeUnknown}
+                    getsLabel="They get"
                     gets={[{ label: 'Airdrop', value: giftText ? `${giftText} to ${people}` : people }]}
                     permanent={["This action can't be undone"]}
                     submitLabel="Airdrop"

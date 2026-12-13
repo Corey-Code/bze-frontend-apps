@@ -207,7 +207,10 @@ describe("Airdrop tokens to a list of wallets", { timeout: 20_000 }, () => {
         expect(question("Who")).toHaveAttribute("data-state", "done");
         expect(question("Who")).toHaveTextContent("A list of wallets");
         expect(screen.queryByText("bank · multi-send")).not.toBeInTheDocument();
-        expect(screen.getByText("List saved in this browser")).toBeInTheDocument();
+        // No list yet: nothing is saved and there is nothing to pay.
+        expect(screen.queryByText("List saved in this browser")).not.toBeInTheDocument();
+        expect(screen.queryByTestId("pay-panel")).not.toBeInTheDocument();
+        expect(screen.getByRole("region", { name: "You will pay" })).toHaveTextContent("Add wallets to see what you will pay.");
         expect(within(question(TOKEN)).getByText("What are you sending?")).toBeInTheDocument();
         // Only what the wallet holds, LP shares included, own tokens first.
         expect(screen.getByText("Token: ulp/abc")).toBeInTheDocument();
@@ -221,6 +224,7 @@ describe("Airdrop tokens to a list of wallets", { timeout: 20_000 }, () => {
 
         await userEvent.click(screen.getByRole("button", { name: "Amount per wallet" }));
         await pasteList(`${A}, 1.5\n${B}, 2\n${A}, 0.5`);
+        expect(screen.getByText("List saved in this browser")).toBeInTheDocument();
         await continueList();
         expect(question(LIST)).toHaveTextContent("2 wallets · 4 TOK in total");
 
@@ -233,7 +237,9 @@ describe("Airdrop tokens to a list of wallets", { timeout: 20_000 }, () => {
 
         const r = review();
         expect(within(r).getByRole("region", { name: "You pay" })).toHaveTextContent("Sent to 2 wallets");
-        expect(within(r).getByRole("region", { name: "You get" })).toHaveTextContent("2 wallets receive TOK");
+        expect(within(r).getByRole("region", { name: "They get" })).toHaveTextContent("2 wallets receive TOK");
+        expect(within(r).queryByRole("region", { name: "You get" })).not.toBeInTheDocument();
+        expect(screen.queryByText("Add wallets to see what you will pay.")).not.toBeInTheDocument();
         expect(within(r).getByRole("region", { name: "Permanent" })).toHaveTextContent("This action can't be undone");
         expect(screen.queryByTestId("batch-note")).not.toBeInTheDocument();
 
@@ -623,6 +629,7 @@ describe("Airdrop tokens to a list of wallets", { timeout: 20_000 }, () => {
         renderPage();
         expect(question(TOKEN)).toHaveAttribute("data-state", "done");
         expect(listInput()).toHaveValue(`${A}, 5`);
+        expect(screen.getByText("List saved in this browser")).toBeInTheDocument();
         expect(screen.getByRole("button", { name: "Amount per wallet" })).toHaveAttribute("aria-pressed", "true");
         await continueList();
         await userEvent.click(sendButton());
@@ -667,6 +674,9 @@ describe("Airdrop tokens to a list of wallets", { timeout: 20_000 }, () => {
         await pickToken();
         await userEvent.type(within(question(LIST)).getByLabelText(/Amount each/), "1");
         expect(within(question(LIST)).getByRole("button", { name: "Review" })).toBeDisabled();
+        expect(screen.queryByTestId("pay-panel")).not.toBeInTheDocument();
+        expect(screen.getByText("Add wallets to see what you will pay.")).toBeInTheDocument();
+        expect(screen.queryByText("List saved in this browser")).not.toBeInTheDocument();
         expect(screen.queryByRole("button", { name: /^Airdrop to/ })).not.toBeInTheDocument();
     });
 });

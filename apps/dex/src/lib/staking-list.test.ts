@@ -6,6 +6,7 @@ import {
     buildStakingRows,
     DEFAULT_STAKING_FILTERS,
     filterStakingRows,
+    filtersFromSearchParam,
     formatLockPeriod,
     pageButtons,
     paginate,
@@ -183,6 +184,17 @@ describe("filterStakingRows", () => {
 
     it("lists the viewer's positions apart", () => {
         expect(positionRows(rows)).toEqual([]);
+    });
+});
+
+describe("filtersFromSearchParam", () => {
+    it("turns Verified only off for a link with a search", () => {
+        expect(filtersFromSearchParam("HONEY")).toEqual({ ...DEFAULT_STAKING_FILTERS, search: "HONEY", verifiedOnly: false });
+    });
+
+    it("keeps the defaults without a search", () => {
+        expect(filtersFromSearchParam("")).toEqual(DEFAULT_STAKING_FILTERS);
+        expect(filtersFromSearchParam("  ").verifiedOnly).toBe(true);
     });
 });
 

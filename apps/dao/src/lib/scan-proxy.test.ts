@@ -48,8 +48,48 @@ describe("DAO scan proxy", () => {
         expect(fetcher).toHaveBeenCalledWith(`${BASE}/api/v1/daos/4/history?page=3&limit=20`, expect.anything());
     });
 
+    it("forwards include=proposals of a DAO's history, and no other include value", async () => {
+        fetcher.mockResolvedValue(ok({items: []}));
+        await call("daos/4/history", "?include=proposals&page=1&limit=20");
+        expect(fetcher).toHaveBeenLastCalledWith(`${BASE}/api/v1/daos/4/history?include=proposals&page=1&limit=20`, expect.anything());
+        await call("daos/4/history", "?include=votes&page=1");
+        expect(fetcher).toHaveBeenLastCalledWith(`${BASE}/api/v1/daos/4/history?page=1`, expect.anything());
+    });
+
+    it("forwards an account's activity with its filters and paging (a DAO's treasury), incoming only as true", async () => {
+        fetcher.mockResolvedValue(ok({items: []}));
+        const account = "bze1qpnpkg3fxqmnu32v2ddxz6r0we7cfzuju9qjws";
+        await call(`accounts/${account}/activity`, "?category=sent&denom=ubze&incoming=true&page=2&limit=20&order=asc");
+        expect(fetcher).toHaveBeenLastCalledWith(`${BASE}/api/v1/accounts/${account}/activity?category=sent&denom=ubze&incoming=true&page=2&limit=20`, expect.anything());
+        await call(`accounts/${account}/activity`, "?incoming=1&cursor=c2");
+        expect(fetcher).toHaveBeenLastCalledWith(`${BASE}/api/v1/accounts/${account}/activity?cursor=c2`, expect.anything());
+        fetcher.mockClear();
+        for (const path of [`accounts/${account}`, `accounts/${account}/balances`, "accounts/bze1x/activity", "accounts/cosmos1qpnpkg3fxqmnu32v2ddxz6r0we7cfzuju9qjws/activity"]) {
+            expect((await call(path)).status).toBe(404);
+        }
+        expect(fetcher).not.toHaveBeenCalled();
+    });
+
+    it("forwards one block by height (its time dates a settle or a cancel), without any query, and keeps it for good", async () => {
+        fetcher.mockResolvedValue(ok({height: 1500, time: "2026-11-28T09:00:00Z"}));
+        const res = await call("blocks/1500", "?limit=5");
+        expect(fetcher).toHaveBeenCalledWith(`${BASE}/api/v1/blocks/1500`, expect.anything());
+        expect(res.status).toBe(200);
+        expect(res.headers.get("Cache-Control")).toBe("public, max-age=31536000, immutable");
+        const again = await call("blocks/1500");
+        expect(await again.json()).toEqual({height: 1500, time: "2026-11-28T09:00:00Z"});
+        expect(fetcher).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not keep a block answer without a time", async () => {
+        fetcher.mockResolvedValue(ok({height: 1500}));
+        expect((await call("blocks/1500")).headers.get("Cache-Control")).toBe("no-store");
+        await call("blocks/1500");
+        expect(fetcher).toHaveBeenCalledTimes(2);
+    });
+
     it("answers 404 for a route that is not a DAO route, without calling Scan", async () => {
-        for (const path of ["proposals", "daos/abc", "accounts/bze1x", "dao-proposals/1/evil", "dao-proposals"]) {
+        for (const path of ["proposals", "daos/abc", "accounts/bze1x", "dao-proposals/1/evil", "dao-proposals", "blocks", "blocks/abc", "blocks/0", "blocks/01", "blocks/1/events"]) {
             expect((await call(path)).status).toBe(404);
         }
         expect(fetcher).not.toHaveBeenCalled();
