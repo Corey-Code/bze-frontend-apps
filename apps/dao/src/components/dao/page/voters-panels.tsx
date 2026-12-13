@@ -4,8 +4,7 @@ import {useState, type ReactNode} from 'react';
 import NextLink from 'next/link';
 import {Button, chakra, Flex} from '@chakra-ui/react';
 import type {Dao} from '@bze/bze-ui-kit';
-import {getDexApp, hgVariant, Notice, Shimmer} from '@bze/bze-ui-kit';
-import {boardAddress} from '@/lib/dao-shell';
+import {getDexApp, hgVariant, Notice, Shimmer, truncateAddress} from '@bze/bze-ui-kit';
 import {dexSourceHref, memberPreview, sourceDetail, sourceName, totalVotingPower, type StakeSource} from '@/lib/dao-voters';
 import type {Part} from '@/lib/dao-view-loader';
 import {Card, CardTitle, CopyAddress, Note, OutLink, Pill} from './bits';
@@ -72,7 +71,7 @@ export const VotersPanel = ({dao, sources, nameOf, wallet = null, joinHref = nul
                             return (
                                 <chakra.div key={member} display="grid" gridTemplateColumns="minmax(0, 1fr) auto" gap="12px" alignItems="center" py="12px" borderTopWidth="1px" borderColor="hg.divider" data-testid="member">
                                     <Flex align="center" gap="10px" minW="0" wrap="wrap">
-                                        <chakra.span fontFamily="mono" fontSize="13px" color="fg" title={member} data-testid="member-address">{boardAddress(member)}</chakra.span>
+                                        <chakra.span fontFamily="mono" fontSize="13px" color="fg" title={member} data-testid="member-address">{truncateAddress(member)}</chakra.span>
                                         {same(member, wallet) && <Pill tone="indigo" testId="member-you">You</Pill>}
                                         {label && <chakra.span fontSize="13px" lineHeight="1.5" color="fg.muted" overflowWrap="anywhere">{label}</chakra.span>}
                                     </Flex>

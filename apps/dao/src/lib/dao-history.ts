@@ -1,6 +1,5 @@
-import {dateTimeText} from '@bze/bze-ui-kit';
+import {dateTimeText, truncateAddress} from '@bze/bze-ui-kit';
 import type {ScanDaoEvent} from './dao-types';
-import {boardAddress} from './dao-shell';
 
 /** The icon of a history row (the board's 36 px tile). */
 export type EventIcon = 'execute' | 'rules' | 'voters' | 'admin' | 'nominate' | 'withdraw' | 'metadata' | 'created' | 'members' | 'other';
@@ -108,7 +107,7 @@ function metaLine(event: Pick<ScanDaoEvent, 'type' | 'attrs'>): string {
 
 function describe(event: Pick<ScanDaoEvent, 'type' | 'attrs'>, context: HistoryContext): Omit<DescribedEvent, 'meta'> {
     const a = attrsOf(event.attrs);
-    const name = (address: string): string => context.nameOf?.(address) ?? boardAddress(address);
+    const name = (address: string): string => context.nameOf?.(address) ?? truncateAddress(address);
     const who = (address: string): string => (address === context.daoAddress ? "the DAO's own voters" : name(address));
     const details: string[] = [];
 

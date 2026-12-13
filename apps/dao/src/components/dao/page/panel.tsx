@@ -3,8 +3,7 @@
 import {useState, type ReactNode} from 'react';
 import {chakra, Flex} from '@chakra-ui/react';
 import {LuCheck, LuCopy, LuExternalLink} from 'react-icons/lu';
-import {getExplorerAccountURL, HgCard, useToast} from '@bze/bze-ui-kit';
-import {shortAddress} from '@/lib/format';
+import {getExplorerAccountURL, HgCard, useToast, truncateAddress} from '@bze/bze-ui-kit';
 
 /** A titled card of the DAO page. */
 export const Panel = ({id, title, testId, children, aside}: {id: string; title: string; testId: string; children: ReactNode; aside?: ReactNode}) => (
@@ -74,7 +73,7 @@ export const AddressLine = ({address, name, full, testId}: {address: string; nam
         <Flex as="span" align="center" gap="4px" display="inline-flex" maxW="100%" data-testid={testId}>
             {name && <chakra.span fontWeight="600">{name}</chakra.span>}
             <chakra.span fontFamily="mono" fontSize="13px" color={name ? 'fg.muted' : undefined} title={address} overflowWrap="anywhere">
-                {full ? address : shortAddress(address)}
+                {full ? address : truncateAddress(address)}
             </chakra.span>
             <chakra.button type="button" {...iconButton} onClick={copy} aria-label={`Copy address ${address}`}>
                 {copied ? <LuCheck size={14} aria-hidden /> : <LuCopy size={14} aria-hidden />}

@@ -12,11 +12,11 @@ import {electorateEntry} from '@/lib/actions/electorate';
 import {membersEntry} from '@/lib/actions/members';
 import {metadataEntry} from '@/lib/actions/metadata';
 import {daoTabHref} from '@/lib/dao-tabs';
-import {shortAddress} from '@/lib/format';
 import type {StaleAccept} from '@/lib/proposal-accept';
 import {subDaoSummary, type MsgAction} from '@/lib/proposal-describe';
 import {acceptLine, TOKEN_RENOUNCE_NOTE, tokenTitle, type TokenAction} from '@/lib/propose/composer-text';
 import {Caption, Card, Pill} from './ui';
+import {truncateAddress} from '@bze/bze-ui-kit';
 
 /** What is known of a DAO a message names by its number. */
 export interface DaoRef {
@@ -49,7 +49,7 @@ export interface SubDaoOutcome {
 const daoLabel = (daoId: string, {daoOf, nameOf}: Ctx): string => {
     const ref = daoOf(daoId);
     if (ref?.name) return ref.name;
-    if (ref?.address) return nameOf(ref.address) ?? shortAddress(ref.address);
+    if (ref?.address) return nameOf(ref.address) ?? truncateAddress(ref.address);
     return `DAO ${daoId}`;
 };
 
@@ -89,21 +89,21 @@ function titleOf(action: MsgAction, ctx: Ctx): string {
         case 'nominate_admin': {
             const of = action.daoId ? ` of ${daoLabel(action.daoId, ctx)}` : '';
             if (action.toVoters) return `${nominateEntry.label}${of} to its own voters`;
-            return action.nominee ? `${nominateEntry.label}${of} to ${ctx.nameOf(action.nominee) ?? shortAddress(action.nominee)}` : `${nominateEntry.label}${of}`;
+            return action.nominee ? `${nominateEntry.label}${of} to ${ctx.nameOf(action.nominee) ?? truncateAddress(action.nominee)}` : `${nominateEntry.label}${of}`;
         }
         case 'withdraw_nomination': return `${withdrawEntry.label}${action.daoId ? ` of ${daoLabel(action.daoId, ctx)}` : ''}`;
         case 'accept_admin': return `Become the admin of ${daoLabel(action.daoId, ctx)}`;
         case 'admin_execute': return `Run ${action.actions.length === 1 ? 'an action' : `${action.actions.length} actions`} as the SubDAO ${daoLabel(action.daoId, ctx)}`;
         case 'create_sub_dao': return `Creates SubDAO ${action.name}`;
         case 'token_change_admin': case 'token_mint': case 'token_burn': case 'token_set_metadata':
-            return tokenTitle(action, ctx.formatCoin, (a) => ctx.nameOf(a) ?? shortAddress(a));
+            return tokenTitle(action, ctx.formatCoin, (a) => ctx.nameOf(a) ?? truncateAddress(a));
         case 'other': return action.title;
     }
 }
 
 /** What an action does, in a few words for a sentence ("bze1r9…n4ex becomes a member", "2,000 BZE goes to bze1mm…d3sk"); its title otherwise. */
 function effectOf(action: MsgAction, ctx: Ctx): string {
-    const who = (a: string) => ctx.nameOf(a) ?? shortAddress(a);
+    const who = (a: string) => ctx.nameOf(a) ?? truncateAddress(a);
     if (action.type === 'send' && action.amount.length > 0) return `${action.amount.map(ctx.formatCoin).join(', ')} goes to ${who(action.to)}`;
     if (action.type === 'update_members' && action.add.length === 1 && action.remove.length === 0) return `${who(action.add[0])} becomes a member`;
     if (action.type === 'update_members' && action.remove.length === 1 && action.add.length === 0) return `${who(action.remove[0])} stops being a member`;
@@ -211,7 +211,7 @@ function Body({action, ctx, after = null, outcome, created}: {
         case 'withdraw_nomination':
             return <span>The nominee can no longer accept.</span>;
         case 'accept_admin':
-            return <span>{acceptLine(ctx.nameOf(action.nominee) ?? shortAddress(action.nominee), daoLabel(action.daoId, ctx))}</span>;
+            return <span>{acceptLine(ctx.nameOf(action.nominee) ?? truncateAddress(action.nominee), daoLabel(action.daoId, ctx))}</span>;
         case 'admin_execute':
             return (
                 <Flex direction="column" gap="10px" ps="12px" borderStartWidth="2px" borderColor="hg.lineStrong">
@@ -224,7 +224,7 @@ function Body({action, ctx, after = null, outcome, created}: {
                 </Flex>
             );
         case 'create_sub_dao': {
-            const parent = ctx.nameOf(action.parent) ?? shortAddress(action.parent);
+            const parent = ctx.nameOf(action.parent) ?? truncateAddress(action.parent);
             if (outcome?.state === 'executed') {
                 return (
                     <span data-testid="sub-dao-created">{created ? `Now listed under SubDAOs on ${parent}'s Overview.` : `Find it under SubDAOs on ${parent}'s Overview.`}</span>
@@ -271,7 +271,7 @@ function Body({action, ctx, after = null, outcome, created}: {
  */
 const AcceptCard = ({action, ctx, executed, stale}: {action: Extract<MsgAction, {type: 'accept_admin'}>; ctx: Ctx; executed: boolean; stale: StaleAccept | undefined}) => {
     const nominating = daoLabel(action.daoId, ctx);
-    const nominee = ctx.nameOf(action.nominee) ?? shortAddress(action.nominee);
+    const nominee = ctx.nameOf(action.nominee) ?? truncateAddress(action.nominee);
     if (executed) {
         return (
             <>

@@ -4,7 +4,7 @@ import {useEffect, useId} from 'react';
 import NextLink from 'next/link';
 import {Box, Button, chakra, Flex, Table} from '@chakra-ui/react';
 import {LuPlus} from 'react-icons/lu';
-import {HgCard, hgVariant, Notice, Shimmer} from '@bze/bze-ui-kit';
+import {HgCard, hgVariant, Notice, Shimmer, truncateAddress} from '@bze/bze-ui-kit';
 import {Pagination, PrevNext} from '@/components/ui/pagination';
 import {useProposalsUrl} from '@/hooks/useDaoTabUrl';
 import {useAsync} from '@/hooks/useAsync';
@@ -12,7 +12,6 @@ import {useNow} from '@/hooks/useNow';
 import {usePagedList} from '@/hooks/usePagedList';
 import {useProposerStatus} from '@/hooks/useProposerStatus';
 import {loadRowCloseTimes, rowNeedsCloseTime} from '@/lib/close-times';
-import {boardAddress} from '@/lib/dao-shell';
 import {formatDay, formatRelative} from '@/lib/format';
 import {clampPage, cursorCount, rangeCount} from '@/lib/pagination';
 import {
@@ -104,7 +103,7 @@ const whenOf = (row: ProposalRow, nowMs: number, closed: Record<string, string> 
     return whenLine(row, nowMs, formatRelative(row.votingEnd, nowMs), formatDay(row.votingEnd), close);
 };
 const NO_TIMES: Record<string, string> = {};
-const byOf = (row: ProposalRow, nameOf: NameOf) => (row.proposer ? `by ${nameOf(row.proposer) ?? boardAddress(row.proposer)}` : '');
+const byOf = (row: ProposalRow, nameOf: NameOf) => (row.proposer ? `by ${nameOf(row.proposer) ?? truncateAddress(row.proposer)}` : '');
 
 const HEAD = {
     fontSize: '12px',

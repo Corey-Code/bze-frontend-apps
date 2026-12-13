@@ -5,6 +5,7 @@ import NextLink from 'next/link';
 import {Button, chakra, Flex, Input} from '@chakra-ui/react';
 import {LuCheck, LuKeyRound} from 'react-icons/lu';
 import {
+    truncateAddress,
     buildAcceptAdminNominationMsg, buildAdminExecuteMsg, buildNominateAdminMsg, buildWithdrawAdminNominationMsg,
     hgVariant, Notice, Shimmer,
 } from '@bze/bze-ui-kit';
@@ -20,7 +21,7 @@ import {isNominationStale, type NominationChain} from '@/lib/admin/nomination';
 import {waitingForDaoText} from '@/lib/dao-nominations';
 import {NomineeField} from '@/components/propose/nominee-field';
 import {handOverBlocked, handOverConfirmed, nominateBlocked, withdrawBlocked} from '@/lib/admin/operations';
-import {consoleAddress, handOverLine, heroLine, reviewLine, runLabel, type Segment} from '@/lib/admin/review';
+import {handOverLine, heroLine, reviewLine, runLabel, type Segment} from '@/lib/admin/review';
 import type {DaoView} from '@/lib/dao-view-loader';
 import {daoTabHref} from '@/lib/dao-tabs';
 import {describeAll} from '@/lib/propose/describe';
@@ -258,7 +259,7 @@ export const HandOverCard = ({view, wallet, locked, onSend}: OpProps) => {
                                 </span>
                             ) : (
                                 <span data-testid="withdraw-nominee">
-                                    <chakra.strong color="fg" title={dao.pending_admin}>{consoleAddress(dao.pending_admin)}</chakra.strong>
+                                    <chakra.strong color="fg" title={dao.pending_admin}>{truncateAddress(dao.pending_admin)}</chakra.strong>
                                     {" was nominated. They haven't accepted yet."}
                                 </span>
                             )}

@@ -1,6 +1,5 @@
-import {plural as pluralWord, type Dao, type DaoCoin} from '@bze/bze-ui-kit';
+import {plural as pluralWord, type Dao, type DaoCoin, truncateAddress} from '@bze/bze-ui-kit';
 import {subDaoSummary, type MsgAction} from '../proposal-describe';
-import {shortAddress} from '../format';
 
 const n = (value: number): string => value.toLocaleString('en-US');
 
@@ -74,7 +73,7 @@ const plural = (count: number, one: string) => `${count} ${one}${count === 1 ? '
 /** An address in a card: its label, else the short address, with "(you)" for the wallet. */
 function who(address: string, ctx: CardTextContext): Segment[] {
     const you = !!ctx.wallet && ctx.wallet.toLowerCase() === address.toLowerCase();
-    return [{text: ctx.nameOf(address) ?? shortAddress(address), strong: true}, ...(you ? [{text: ' (you)'}] : [])];
+    return [{text: ctx.nameOf(address) ?? truncateAddress(address), strong: true}, ...(you ? [{text: ' (you)'}] : [])];
 }
 
 function people(verb: string, list: string[], ctx: CardTextContext): Segment[] {
@@ -113,7 +112,7 @@ export function cardDetail(action: MsgAction, ctx: CardTextContext): Segment[] {
         case 'withdraw_nomination':
             return [{text: 'Cancel the pending nomination'}];
         case 'accept_admin':
-            return [{text: acceptLine(ctx.nameOf(action.nominee) ?? shortAddress(action.nominee), ctx.daoName(action.daoId))}];
+            return [{text: acceptLine(ctx.nameOf(action.nominee) ?? truncateAddress(action.nominee), ctx.daoName(action.daoId))}];
         case 'admin_execute':
             return [{text: plural(action.actions.length, 'action'), strong: true}, {text: ` as ${ctx.daoName(action.daoId)}`}];
         case 'create_sub_dao':

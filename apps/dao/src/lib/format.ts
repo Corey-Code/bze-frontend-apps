@@ -64,11 +64,6 @@ export function formatRatio(ratio: string): string {
     return `${percent.toFormat()}%`;
 }
 
-/** "bze1abcd…wxyz": an address short enough for a sentence. */
-export function shortAddress(address: string): string {
-    return address.length > 20 ? `${address.slice(0, 10)}…${address.slice(-6)}` : address;
-}
-
 /**
  * A time relative to `nowMs`: "in 2 days", "3 hours ago", "just now". The clock is a parameter so
  * the text is testable; empty when the time is missing or unreadable.

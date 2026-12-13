@@ -116,6 +116,8 @@ describe('WalletSidebarContent states', () => {
         render(<WalletSidebarContent />, { wrapper });
         const card = screen.getByTestId('wallet-address-card');
         expect(within(card).getByText('Keplr')).toBeTruthy();
+        expect(within(card).getByText('bze1qq…qqqqq')).toBeTruthy();
+        expect(within(card).getByRole('button', { name: 'Copy address' })).toBeTruthy();
         expect(within(card).getByRole('link', { name: /Explorer/ }).getAttribute('data-app')).toBe('explorer');
         expect(screen.getByRole('button', { name: /^Send/ })).toBeTruthy();
         expect(screen.getByRole('button', { name: /Buy BZE/ })).toBeTruthy();

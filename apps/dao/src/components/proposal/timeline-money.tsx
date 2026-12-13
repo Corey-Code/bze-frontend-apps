@@ -1,8 +1,7 @@
 'use client';
 
 import {chakra, Flex} from '@chakra-ui/react';
-import {getExplorerBlockURL, getExplorerTxURL, type DaoCoin} from '@bze/bze-ui-kit';
-import {shortAddress} from '@/lib/format';
+import {getExplorerBlockURL, getExplorerTxURL, type DaoCoin, truncateAddress} from '@bze/bze-ui-kit';
 import {moneyRows} from '@/lib/proposal-money';
 import {buildTimeline, type TimelineItem} from '@/lib/proposal-timeline';
 import {countdown, dayOf, shortStampOf, stampOf} from '@/lib/proposal-view';
@@ -36,7 +35,7 @@ export const TimelinePanel = ({data, nowMs, proposerName, closeTimes}: {data: Pr
     const closedAt = useCloseTime(closeTimes, model);
     const items = buildTimeline(model, data.params.ok ? data.params.value : null, nowMs, closedAt ? {time: closedAt, day: dayOf(closedAt)} : null);
     const firstUpcoming = items.findIndex((i) => i.upcoming);
-    const proposer = proposerName ?? shortAddress(model.proposer);
+    const proposer = proposerName ?? truncateAddress(model.proposer);
 
     return (
         <Card id="timeline" title="Timeline" testId="timeline-panel">

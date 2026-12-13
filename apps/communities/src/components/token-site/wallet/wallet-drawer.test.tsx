@@ -211,7 +211,7 @@ describe("WalletDrawer", () => {
             expect(within(drawer).getByTestId("wallet-unlocking")).toHaveTextContent("1,000 PAGE");
             expect(within(drawer).queryByText("Programs")).not.toBeInTheDocument();
             expect(within(drawer).queryByText("Holders pool")).not.toBeInTheDocument();
-            expect(within(drawer).getByRole("button", {name: "Copy address"})).toHaveTextContent("bze1z3m…wg3l · Copy");
+            expect(within(drawer).getByRole("button", {name: "Copy address"})).toHaveTextContent("bze1z3…qwg3l · Copy");
         });
 
         it("hides the USD value without a price", async () => {

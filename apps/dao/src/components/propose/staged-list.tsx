@@ -5,7 +5,7 @@ import {Button, chakra, CloseButton, Dialog, Flex, Portal} from '@chakra-ui/reac
 import {
     LuArrowUp, LuCode, LuGitBranchPlus, LuNetwork, LuPencil, LuPlus, LuSend, LuSlidersHorizontal, LuTrash2, LuUndo2, LuUserCheck, LuUserPlus, LuUsers, LuVote,
 } from 'react-icons/lu';
-import {hgVariant, Notice} from '@bze/bze-ui-kit';
+import {hgVariant, Notice, truncateAddress} from '@bze/bze-ui-kit';
 import type {DaoCoin} from '@bze/bze-ui-kit';
 import {composeAction, type ComposedAction} from '@/lib/actions/compose-action';
 import {availableActions, findAction} from '@/lib/actions/registry';
@@ -21,7 +21,6 @@ import {innerKey, SUB_ADMIN_ID, SUB_EXECUTE_ID, type SubAdminMode} from '@/lib/a
 import type {ActionContext, ActionDraft, ActionEntry, ActionFields} from '@/lib/actions/types';
 import type {MsgAction} from '@/lib/proposal-describe';
 import {cardDetail, isTokenAction, pickerSubtitle, tokenTitle, type CardTextContext, type Segment} from '@/lib/propose/composer-text';
-import {shortAddress} from '@/lib/format';
 import {tryDescribe} from '@/lib/propose/describe';
 import {staleNominationText, type StaleNomination} from '@/lib/propose/relations';
 import {Described} from '@/components/proposal/actions-panel';
@@ -137,7 +136,7 @@ const ActionCard = ({index, draft, composed, ctx, nested, formatCoin, text, lock
     const action: MsgAction | null = read?.ok ? read.action : null;
     // a custom message the describers read as a token action: the proposal page's title and icon
     const token = draft.type === CUSTOM_ID && action && isTokenAction(action) ? action : null;
-    const tokenText = token && tokenTitle(token, formatCoin, (a) => text.nameOf(a) ?? shortAddress(a));
+    const tokenText = token && tokenTitle(token, formatCoin, (a) => text.nameOf(a) ?? truncateAddress(a));
     const error = composed?.error;
     const number = index + 1;
 

@@ -8,9 +8,9 @@ import {nominateEntry, withdrawEntry} from '@/lib/actions/admin';
 import {electorateEntry} from '@/lib/actions/electorate';
 import {membersEntry} from '@/lib/actions/members';
 import {metadataEntry} from '@/lib/actions/metadata';
-import {shortAddress} from '@/lib/format';
 import {subDaoSummary, type ConfigChange, type MsgAction} from '@/lib/proposal-describe';
 import {TOKEN_RENOUNCE_NOTE, tokenTitle} from '@/lib/propose/composer-text';
+import {truncateAddress} from '@bze/bze-ui-kit';
 
 interface Props {
     actions: MsgAction[];
@@ -77,7 +77,7 @@ const daoLabel = (daoId: string, {daoOf, signerOf, nameOf}: Pick<Props, 'daoOf' 
     const ref = daoOf?.(daoId);
     if (ref?.name) return ref.name;
     const address = ref?.address ?? signerOf?.(daoId);
-    if (address) return nameOf(address) ?? shortAddress(address);
+    if (address) return nameOf(address) ?? truncateAddress(address);
     return `DAO ${daoId}`;
 };
 
@@ -165,7 +165,7 @@ export const Described = ({action, formatCoin, nameOf, signerOf, daoOf}: {action
                 </Flex>
             );
         case 'token_change_admin': case 'token_mint': case 'token_burn': case 'token_set_metadata': {
-            const title = tokenTitle(action, formatCoin, (a) => nameOf(a) ?? shortAddress(a));
+            const title = tokenTitle(action, formatCoin, (a) => nameOf(a) ?? truncateAddress(a));
             return (
                 <Flex direction="column" gap="4px">
                     <Fact testId="action-title">{title}</Fact>

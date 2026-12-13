@@ -4,13 +4,13 @@ import React, {Suspense, useMemo} from "react";
 import {chakra, Flex} from "@chakra-ui/react";
 import {useSearchParams} from "next/navigation";
 import BigNumber from "bignumber.js";
-import {type Asset, DEFAULT_DENOM_BRANDING, useAssets} from "@bze/bze-ui-kit";
+import {type Asset, DEFAULT_DENOM_BRANDING, useAssets, truncateAddress} from "@bze/bze-ui-kit";
 
 import {useScanAccount, useScanToken, useScanTokenHolders} from "@/hooks/token-activity";
 import {useHolderActivity} from "@/hooks/token-site/useHolderActivity";
 import {useHolderStakes} from "@/hooks/token-site/useHolderStakes";
 import {useDenomParam} from "@/hooks/useNavigation";
-import {formatUnits, shortAddress, tokenActivityPath} from "@/lib/token-activity";
+import {formatUnits, tokenActivityPath} from "@/lib/token-activity";
 import {type StakePosition, totalStaked} from "@/lib/token-activity/holder-stakes";
 import {formatShare} from "@/lib/token-activity/supply-split";
 
@@ -148,7 +148,7 @@ function HolderContent({asset, address}: { asset: Asset; address: string }) {
                 title={
                     <Flex align="center" gap="12px" wrap="wrap">
                         <chakra.h1 id="holder-title" m="0" fontFamily={name ? undefined : "'JetBrains Mono', monospace"} fontSize={{base: "26px", md: "36px"}} lineHeight="1.1" fontWeight={name ? 800 : 500} letterSpacing="-0.02em">
-                            {name ?? shortAddress(address)}
+                            {name ?? truncateAddress(address)}
                         </chakra.h1>
                         {tag && <TagPill creator={tag.creator}>{tag.text}</TagPill>}
                     </Flex>

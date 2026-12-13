@@ -1,5 +1,5 @@
 import {describe, expect, it} from "vitest";
-import {actionPhrase, consoleAddress, handOverLine, heroLine, reviewLine, runLabel, votersPhrase, type ReviewContext} from "./review";
+import {actionPhrase, handOverLine, heroLine, reviewLine, runLabel, votersPhrase, type ReviewContext} from "./review";
 import type {MsgAction} from "../proposal-describe";
 
 const ADDRESS = "bze1gr0000000000000000000000000000000a77k";
@@ -16,12 +16,12 @@ const text = (segments: {text: string}[]) => segments.map((s) => s.text).join(""
 describe("reviewLine", () => {
     it("reads the board's sentence: the DAO, the numbered actions, all or nothing", () => {
         const line = reviewLine([pay, describe2], ctx);
-        expect(text(line)).toBe("Builders Grant Fund will: 1. pay 8000 BZE to bze1gr0…a77k, 2. change its description. If one fails, nothing happens.");
+        expect(text(line)).toBe("Builders Grant Fund will: 1. pay 8000 BZE to bze1gr…0a77k, 2. change its description. If one fails, nothing happens.");
         expect(line.filter((s) => s.strong).map((s) => s.text)).toEqual(["1.", "2."]);
     });
 
     it("one action: it, not one", () => {
-        expect(text(reviewLine([pay], ctx))).toMatch(/1\. pay 8000 BZE to bze1gr0…a77k\. If it fails, nothing happens\.$/);
+        expect(text(reviewLine([pay], ctx))).toMatch(/1\. pay 8000 BZE to bze1gr…0a77k\. If it fails, nothing happens\.$/);
     });
 
     it("nothing for no actions", () => {
@@ -36,7 +36,7 @@ describe("actionPhrase", () => {
     });
 
     it("names other DAOs, never by number", () => {
-        expect(actionPhrase({type: "nominate_admin", daoId: "9", nominee: ADDRESS, toVoters: false}, ctx)).toBe("nominate bze1gr0…a77k to run Art Guild");
+        expect(actionPhrase({type: "nominate_admin", daoId: "9", nominee: ADDRESS, toVoters: false}, ctx)).toBe("nominate bze1gr…0a77k to run Art Guild");
         expect(actionPhrase({type: "nominate_admin", daoId: "9", nominee: "", toVoters: true}, ctx)).toBe("hand Art Guild to its voters");
         expect(actionPhrase({type: "admin_execute", daoId: "9", actions: [pay, pay]}, ctx)).toBe("run 2 actions as Art Guild");
         expect(actionPhrase({type: "accept_admin", daoId: "12", nominee: "bze1dao"}, ctx)).toBe("become the admin of another DAO");
@@ -44,7 +44,7 @@ describe("actionPhrase", () => {
     });
 
     it("members, rules, voters and raw messages", () => {
-        expect(actionPhrase({type: "update_members", add: [ADDRESS], remove: ["bze1a", "bze1b"]}, ctx)).toBe("add bze1gr0…a77k and remove 2 members");
+        expect(actionPhrase({type: "update_members", add: [ADDRESS], remove: ["bze1a", "bze1b"]}, ctx)).toBe("add bze1gr…0a77k and remove 2 members");
         expect(actionPhrase({type: "update_config", changes: [{field: "a", label: "A", before: "1", after: "2"}], unchanged: false} as MsgAction, ctx)).toBe("change 1 voting rule");
         expect(actionPhrase({type: "update_electorate", srIds: ["1"], drDenom: ""}, ctx)).toBe("change its voters");
         expect(actionPhrase({type: "other", typeUrl: "/x.MsgY", title: "MsgY", json: "{}"}, ctx)).toBe('send "MsgY"');
@@ -73,17 +73,12 @@ describe("the console's small words", () => {
         expect(handOverLine(list(7))).toBe("You stop being admin at once. From then on only proposals its 7 members vote on can change the DAO. There's no accept step.");
         expect(handOverLine(list(1))).toContain("only proposals its 1 member votes on can change");
     });
-
-    it("consoleAddress: 7 … 4 as on the boards", () => {
-        expect(consoleAddress(ADDRESS)).toBe("bze1gr0…a77k");
-        expect(consoleAddress("bze1short")).toBe("bze1short");
-    });
 });
 
 describe("actionPhrase: the token messages", () => {
     const HONEY = "factory/bze1dao/honey";
     it("names the account, the amount and the token", () => {
-        expect(actionPhrase({type: "token_change_admin", denom: HONEY, token: "HONEY", newAdmin: ADDRESS}, ctx)).toBe("make bze1gr0…a77k the admin of HONEY");
+        expect(actionPhrase({type: "token_change_admin", denom: HONEY, token: "HONEY", newAdmin: ADDRESS}, ctx)).toBe("make bze1gr…0a77k the admin of HONEY");
         expect(actionPhrase({type: "token_change_admin", denom: HONEY, token: "HONEY", newAdmin: ""}, ctx)).toBe("give up the admin of HONEY");
         expect(actionPhrase({type: "token_mint", coin: {denom: HONEY, amount: "5000000"}, to: "bze1dao"}, ctx)).toBe("mint 5 BZE to Builders Grant Fund");
         expect(actionPhrase({type: "token_burn", coin: {denom: HONEY, amount: "2000000"}, from: "bze1dao"}, ctx)).toBe("burn 2 BZE");

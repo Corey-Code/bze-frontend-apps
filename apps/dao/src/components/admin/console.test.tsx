@@ -207,7 +207,7 @@ describe("run actions as the DAO", () => {
 
         expect(await screen.findByTestId("action-card-title")).toHaveTextContent("Pay from the treasury");
         // the review is read back from the message that would be signed
-        expect(screen.getByTestId("execute-review")).toHaveTextContent(/^Founders will: 1\. pay 12\.5 TBZE to bze1.{3}….{4}\. If it fails, nothing happens\.$/);
+        expect(screen.getByTestId("execute-review")).toHaveTextContent(/^Founders will: 1\. pay 12\.5 TBZE to bze1.{2}….{5}\. If it fails, nothing happens\.$/);
         // a small batch shows no size line (the same SizeMeter as the composer)
         expect(screen.queryByTestId("size-meter")).toBeNull();
         expect(screen.getByTestId("execute-panel")).toHaveTextContent("MsgAdminExecute · all or nothing");
@@ -357,7 +357,7 @@ describe("nominate, withdraw, hand over", () => {
         renderConsole(full({admin: WALLET, pending_admin: OTHER, pending_admin_seq: "2"}));
         expect(screen.getByTestId("nominate-pending")).toHaveTextContent("already pending");
         expect(screen.getByTestId("withdraw-panel")).toHaveTextContent("Pending");
-        expect(screen.getByTestId("withdraw-nominee")).toHaveTextContent(`${OTHER.slice(0, 7)}…${OTHER.slice(-4)} was nominated. They haven't accepted yet.`);
+        expect(screen.getByTestId("withdraw-nominee")).toHaveTextContent(`${OTHER.slice(0, 6)}…${OTHER.slice(-5)} was nominated. They haven't accepted yet.`);
         expect(screen.getByTestId("withdraw-submit")).toHaveTextContent(/^Withdraw the pending admin nomination$/);
         expect(screen.getByTestId("withdraw-submit")).toHaveTextContent(withdrawEntry.label);
         expect(screen.queryByTestId("nominee")).toBeNull();

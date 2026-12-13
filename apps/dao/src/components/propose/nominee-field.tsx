@@ -4,8 +4,8 @@ import {createContext, useContext, useEffect, useRef, useState, type ReactNode} 
 import {chakra, CloseButton, Flex, Input, type InputProps} from '@chakra-ui/react';
 import {LuSearch} from 'react-icons/lu';
 import {useAsync} from '@/hooks/useAsync';
-import {boardAddress} from '@/lib/dao-shell';
 import {looksLikeAddress, MIN_SEARCH, nomineeDaoLine, type DaoSearchClient} from '@/lib/dao-search';
+import {truncateAddress} from '@bze/bze-ui-kit';
 
 /** The DAO search of the nominee fields; null (the default) leaves them paste only. Pages provide the live one. */
 const DaoSearchContext = createContext<DaoSearchClient | null>(null);
@@ -82,7 +82,7 @@ export const NomineeField = ({value, onChange, inputStyle, placeholder = 'Search
                 <Flex align="center" gap="12px" px="14px" py="10px" borderRadius="12px" borderWidth="1px" borderColor="app.border" bg="hg.inset" minW="0">
                     <Flex direction="column" gap="2px" minW="0" flex="1">
                         <chakra.strong fontSize="15px" overflowWrap="anywhere" data-testid="nominee-picked-name">{dao.name}</chakra.strong>
-                        <chakra.span fontFamily="mono" fontSize="13px" color="hg.text.secondary" title={dao.address}>{boardAddress(dao.address)}</chakra.span>
+                        <chakra.span fontFamily="mono" fontSize="13px" color="hg.text.secondary" title={dao.address}>{truncateAddress(dao.address)}</chakra.span>
                     </Flex>
                     <CloseButton size="sm" aria-label="Clear the nominee" onClick={clear} data-testid="nominee-clear" />
                 </Flex>
@@ -119,7 +119,7 @@ export const NomineeField = ({value, onChange, inputStyle, placeholder = 'Search
                                     <chakra.strong fontSize="14px" overflowWrap="anywhere">{d.name}</chakra.strong>
                                     <chakra.span fontSize="12px" color="hg.text.faint">{d.governed}</chakra.span>
                                 </Flex>
-                                <chakra.span fontFamily="mono" fontSize="12px" color="hg.text.secondary" flex="none" title={d.address}>{boardAddress(d.address)}</chakra.span>
+                                <chakra.span fontFamily="mono" fontSize="12px" color="hg.text.secondary" flex="none" title={d.address}>{truncateAddress(d.address)}</chakra.span>
                             </chakra.button>
                         </li>
                     ))}

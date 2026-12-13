@@ -8,13 +8,13 @@ import {
     formatCoins,
     formatUnits,
     formatWhen,
-    shortAddress,
     shortHash,
     tokenHolderPath,
     tokenTxPath,
 } from "@/lib/token-activity";
 
 import {TsLink, TsTag, ts, tsMix} from "../kit";
+import {truncateAddress} from "@bze/bze-ui-kit";
 
 // One Token Activity row (the token page's snippet and the Activity tab): tag, title, who did it,
 // the token moved with the fee it paid, when, and the transaction. Desktop is one line; on a
@@ -49,7 +49,7 @@ function AddressChip({denom, address, name}: { denom: string; address: string; n
             color={ts.fg}
             _hover={{bg: ts.hover}}
         >
-            {name ?? shortAddress(address)}
+            {name ?? truncateAddress(address)}
         </TsLink>
     );
 }

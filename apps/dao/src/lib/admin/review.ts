@@ -1,4 +1,4 @@
-import type {Dao, DaoCoin} from '@bze/bze-ui-kit';
+import {truncateAddress, type Dao, type DaoCoin} from '@bze/bze-ui-kit';
 import type {MsgAction} from '../proposal-describe';
 
 /** A piece of a sentence; `strong` pieces are bold. */
@@ -6,10 +6,6 @@ export interface Segment {
     text: string;
     strong?: boolean;
 }
-
-/** An address the way the boards shorten it in running text: "bze1bgf…k2rn". */
-export const consoleAddress = (address: string): string =>
-    (address.length > 14 ? `${address.slice(0, 7)}…${address.slice(-4)}` : address);
 
 export interface ReviewContext {
     /** The DAO the actions run as: its name leads the sentence, its name and description tell a rename from an edit. */
@@ -24,7 +20,7 @@ export interface ReviewContext {
 const plural = (count: number, one: string) => `${count} ${one}${count === 1 ? '' : 's'}`;
 
 function who(address: string, ctx: ReviewContext): string {
-    return ctx.nameOf(address) ?? consoleAddress(address);
+    return ctx.nameOf(address) ?? truncateAddress(address);
 }
 
 /** "it" for the DAO itself, else the other DAO's name ("another DAO" when it cannot be named). */

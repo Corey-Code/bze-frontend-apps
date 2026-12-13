@@ -21,7 +21,6 @@ import {useCallback, useEffect, useMemo, useState} from 'react'
 import {getChainName, getExplorerAccountURL} from "../../constants/chain";
 import {AppLink} from "../app-identity/app-button";
 import {WalletState} from "@interchain-kit/core";
-import {stringTruncateFromCenter} from "../../utils/strings";
 import {useBalances} from "../../hooks/useBalances";
 import type {AssetBalance} from "../../hooks/useBalances";
 import {useAssetPrice} from "../../hooks/usePrices";
@@ -31,7 +30,7 @@ import {isIbcDenom, isLpDenom} from "../../utils/denom";
 import {amountToUAmount, prettyAmount, uAmountToBigNumberAmount} from "../../utils/amount";
 import {getChainNativeAssetDenom} from "../../constants/assets";
 import {sanitizeNumberInput} from "../../utils/number";
-import {validateBZEBech32Address} from "../../utils/address";
+import {truncateAddress, validateBZEBech32Address} from "../../utils/address";
 import BigNumber from "bignumber.js";
 import {useToast} from "../../hooks/useToast";
 import {useSDKTx} from "../../hooks/useTx";
@@ -557,7 +556,7 @@ export const WalletSidebarContent = ({ featuredDenom }: WalletSidebarContentProp
         return sortedBalances;
     }, [featuredBalance, sortedBalances])
 
-    const walletAddress = useMemo(() => stringTruncateFromCenter(address ?? "", 16), [address])
+    const walletAddress = useMemo(() => truncateAddress(address ?? ""), [address])
 
     // A finished Latest Buy leaves after a minute; if its details are open, go back to the balances.
     const selectedTxGone = viewState === 'txDetails' && !txTracker.transactions.some(t => t.id === selectedTxId)

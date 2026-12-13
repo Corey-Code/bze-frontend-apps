@@ -1,5 +1,5 @@
 import {describe, expect, it} from "vitest";
-import {formatCoin, formatDateTime, formatDay, formatDuration, formatRatio, formatRelative, isoFromUnix, shortAddress} from "./format";
+import {formatCoin, formatDateTime, formatDay, formatDuration, formatRatio, formatRelative, isoFromUnix} from "./format";
 
 describe("formatCoin", () => {
     it("keeps every digit of an amount (money the user signs is never rounded)", () => {
@@ -56,11 +56,6 @@ describe("DAO page formats", () => {
         expect(formatDateTime("2025-11-01T10:05:00Z", now)).toBe("1 Nov 2025, 10:05 UTC");
         expect(formatDateTime(null, now)).toBe("");
         expect(formatDateTime("soon", now)).toBe("");
-    });
-
-    it("shortAddress", () => {
-        expect(shortAddress("bze1short")).toBe("bze1short");
-        expect(shortAddress("bze1qqqpkg3fxqmnu32v2ddxz6r0we7cfzuju395lw")).toBe("bze1qqqpkg…u395lw");
     });
 });
 

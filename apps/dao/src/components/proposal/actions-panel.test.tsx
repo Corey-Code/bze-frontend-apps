@@ -3,7 +3,7 @@ import {fireEvent, render, screen, within} from "@testing-library/react";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
 import type {DaoProposalMessage} from "@bze/bze-ui-kit";
 import {describeMessages, type MsgAction} from "@/lib/proposal-describe";
-import {shortAddress} from "@/lib/format";
+import {truncateAddress} from "@bze/bze-ui-kit";
 import {ActionsPanel} from "./actions-panel";
 
 const DAO = "bze1h0neydaoaccountxxxxxxxxxxxxxxxxxey7q";
@@ -75,7 +75,7 @@ describe("ActionsPanel", () => {
         });
         const titles = screen.getAllByTestId("action-title").map((t) => t.textContent);
         expect(titles).toEqual([
-            "Withdraw the pending admin nomination of bze1garden…xxx9gc",
+            "Withdraw the pending admin nomination of bze1ga…xx9gc",
             "Withdraw the pending admin nomination of The desk",
             "Accept the admin nomination of DAO 13: the nominee becomes its admin",
         ]);
@@ -97,7 +97,7 @@ describe("ActionsPanel: token messages", () => {
         renderPanel(actions, {raw: TOKEN_MSGS, nameOf: (a) => (a === DAO ? "Honey DAO" : undefined), expanded: true});
         const cards = screen.getAllByTestId("action");
         expect(cards.map((c) => within(c).getByTestId("action-title").textContent)).toEqual([
-            `Make ${shortAddress(DESK)} the admin of HONEY`,
+            `Make ${truncateAddress(DESK)} the admin of HONEY`,
             `Mint 500 ${HONEY} to Honey DAO`,
             `Burn 20 ${HONEY}`,
             "Change HONEY's name / logo / description",

@@ -6,7 +6,7 @@ import type {DaoParams} from "@bze/bze-ui-kit";
 import {modelFromChain, type ScanOutcome} from "@/lib/proposal-model";
 import type {ProposalPageData} from "@/lib/proposal-loader";
 import {describeMessages, type MsgAction} from "@/lib/proposal-describe";
-import {shortAddress} from "@/lib/format";
+import {truncateAddress} from "@bze/bze-ui-kit";
 import {CONFIG, PROPOSAL, RESPONSE} from "@/test/proposal-fixtures";
 import {TallyPanel} from "./tally-panel";
 import {MoneyPanel, TimelinePanel} from "./timeline-money";
@@ -120,7 +120,7 @@ describe("WhatItDoes", () => {
             {type: "update_members", add: ["bze1newmember"], remove: []},
             {type: "update_metadata", name: "Hive", description: ""},
         ], ctx);
-        expect(effects).toEqual(["2,000 BZE goes to bze1desk", "bze1newmember becomes a member", "Edit DAO"]);
+        expect(effects).toEqual(["2,000 BZE goes to bze1desk", "bze1ne…ember becomes a member", "Edit DAO"]);
     });
 
     it("titles each action with its one name, the composer's, adding who a handover is about", () => {
@@ -307,7 +307,7 @@ describe("WhatItDoes: token messages", () => {
         wrap(<WhatItDoes actions={actions} raw={raw} memberCount={null} voting status="VOTING" formatCoin={formatCoin} nameOf={(a) => (a === DAO ? "Honey DAO" : undefined)} daoOf={() => undefined} />);
         const cards = screen.getAllByTestId("action");
         expect(cards.map((c) => within(c).getByTestId("action-title").textContent)).toEqual([
-            `Make ${shortAddress(BOB)} the admin of HONEY`,
+            `Make ${truncateAddress(BOB)} the admin of HONEY`,
             "Mint 500 HONEY to Honey DAO",
             "Burn 20 HONEY",
             "Change HONEY's name / logo / description",

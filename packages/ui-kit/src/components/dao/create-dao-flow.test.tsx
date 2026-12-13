@@ -562,6 +562,20 @@ describe('the wizard steps (Factory flow)', () => {
         expect(screen.getByTestId('member-count').textContent).toContain('2 valid · 1 to fix')
     })
 
+    it('a member error shortens a valid address and shows any other typed text whole', async () => {
+        renderFlow({preset: {name: 'Hive Council', members: [CREATOR]}, locked: {type: true}})
+        await screen.findByTestId('create-dao-flow')
+        next()
+        fireEvent.change(screen.getByRole('textbox', {name: 'Members'}), {target: {value: `${CREATOR}
+not-an-address-at-all
+${addr(7)}
+${addr(7)}`}})
+        expect(screen.getAllByTestId('member-error').map(e => e.textContent)).toEqual([
+            'Line 2: not-an-address-at-all: Not a BZE address',
+            "Line 4: bze1qu…ht3jk: Already in the list (line 3)",
+        ])
+    })
+
     it('the Admin step searches DAOs by name, and shows only the name once one is picked', async () => {
         const search = {
             search: vi.fn(async () => ({state: 'ok' as const, items: [{id: '4', name: 'Hive Council', address: addr(9), governed: 'Governed by stakers'}]})),

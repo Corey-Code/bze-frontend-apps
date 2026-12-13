@@ -74,7 +74,7 @@ describe("describeActivity", () => {
     const ctx = {formatCoin: (c: {denom: string; amount: string}) => `${Number(c.amount) / 1e6} ${c.denom === "ubze" ? "BZE" : c.denom}`, nameOf: (a: string) => (a === "bze1known" ? "Hive Council" : undefined)};
 
     it("money in and out with the counterparty in words, signed amounts, never a raw message name", () => {
-        expect(describeActivity(activity(), ctx)).toEqual({title: "Received from bze1pay…0xyz", amounts: [{text: "+3 BZE", direction: "in"}], failed: false});
+        expect(describeActivity(activity(), ctx)).toEqual({title: "Received from bze1pa…00xyz", amounts: [{text: "+3 BZE", direction: "in"}], failed: false});
         const sent = describeActivity(activity({category: "sent", counterparty: {address: "bze1known", label: null, moniker: null}, deltas: [{denom: "ubze", amount: "-1500000"}]}), ctx);
         expect(sent).toMatchObject({title: "Sent to Hive Council", amounts: [{text: "−1.5 BZE", direction: "out"}]});
         const labelled = describeActivity(activity({category: "dex", counterparty: {address: "bze1m", label: {name: "DEX module", kind: "module"}, moniker: null}}), ctx);

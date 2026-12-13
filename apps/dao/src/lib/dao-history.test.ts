@@ -9,9 +9,9 @@ describe("describeDaoEvent", () => {
     it("EventDaoCreated: who governs it and who runs it, in the decided words", () => {
         expect(describe1("EventDaoCreated", {id: "1", address: DAO, admin: DAO, type: "DAO_TYPE_STAKE"})).toEqual({title: "DAO created", details: ["Stakers · no admin"], icon: "created", meta: ""});
         expect(describe1("EventDaoCreated", {admin: "bze1named", type: "DAO_TYPE_STATIC_LIST", members: ["bze1a", "bze1b"]}).details).toEqual(["Member list · admin Alice · 2 members"]);
-        expect(describe1("EventDaoCreated", {admin: "bze1unnamed000000000000000"}).details).toEqual(["Admin bze1unn…0000"]);
+        expect(describe1("EventDaoCreated", {admin: "bze1unnamed000000000000000"}).details).toEqual(["Admin bze1un…00000"]);
         // a line that starts with an address keeps it as it is (never "Bze1…")
-        expect(describe1("EventAdminNominated", {admin: "bze1unnamed000000000000000", nominee: "bze1named"}).title).toBe("bze1unn…0000 nominated Alice as admin");
+        expect(describe1("EventAdminNominated", {admin: "bze1unnamed000000000000000", nominee: "bze1named"}).title).toBe("bze1un…00000 nominated Alice as admin");
     });
 
     it("EventDaoCreated in D4's words: the admin marked as the creator, and the voting sources", () => {
@@ -19,8 +19,8 @@ describe("describeDaoEvent", () => {
             {type: "EventDaoCreated", attrs: {admin: "bze1creator00000000000k9f2", type: "DAO_TYPE_STAKE", sr_ids: ["000000000012"], dr_denom: "uhoney"}},
             {...ctx, creator: "bze1creator00000000000k9f2"},
         );
-        expect(e.title).toBe("DAO created by bze1cre…k9f2");
-        expect(e.details).toEqual(["Stakers · admin bze1cre…k9f2 (the creator) · Compounded reward + Simple reward #12"]);
+        expect(e.title).toBe("DAO created by bze1cr…0k9f2");
+        expect(e.details).toEqual(["Stakers · admin bze1cr…0k9f2 (the creator) · Compounded reward + Simple reward #12"]);
     });
 
     it("EventDaoCreated names its creator when Scan knows it", () => {
@@ -37,7 +37,7 @@ describe("describeDaoEvent", () => {
     });
 
     it("EventAdminNominated", () => {
-        expect(describe1("EventAdminNominated", {admin: "bze1named", nominee: "bze1nominee0000000000000"}).title).toBe("Alice nominated bze1nom…0000 as admin");
+        expect(describe1("EventAdminNominated", {admin: "bze1named", nominee: "bze1nominee0000000000000"}).title).toBe("Alice nominated bze1no…00000 as admin");
     });
 
     it("EventAdminChanged: \"New admin: <name>\", and the handover to the DAO's own voters", () => {
@@ -53,7 +53,7 @@ describe("describeDaoEvent", () => {
 
     it("EventAdminNominationWithdrawn", () => {
         expect(describe1("EventAdminNominationWithdrawn", {nominee: "bze1named"})).toMatchObject({title: "The nomination of Alice as admin was withdrawn", details: [], icon: "withdraw"});
-        expect(describe1("EventAdminNominationWithdrawn", {admin: "bze1named", nominee: "bze1nominee0000000000000"}).title).toBe("Alice withdrew the nomination of bze1nom…0000");
+        expect(describe1("EventAdminNominationWithdrawn", {admin: "bze1named", nominee: "bze1nominee0000000000000"}).title).toBe("Alice withdrew the nomination of bze1no…00000");
     });
 
     it("EventDaoConfigUpdated lists the changed fields in words", () => {

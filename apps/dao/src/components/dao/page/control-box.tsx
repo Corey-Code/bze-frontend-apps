@@ -11,10 +11,9 @@ import {loadSubDaoCounts, loadSubDaos, SUBDAO_PREVIEW, subDaoOpenText, type SubD
 import {daoTabHref} from '@/lib/dao-tabs';
 import type {ScanDaoDetail} from '@/lib/dao-types';
 import type {DaoView} from '@/lib/dao-view-loader';
-import {boardAddress} from '@/lib/dao-shell';
 import {Card, CopyAddress, Eyebrow, OutLink, Pill} from './bits';
 import {AddressLine} from './panel';
-import {getExplorerAccountURL} from '@bze/bze-ui-kit';
+import {getExplorerAccountURL, truncateAddress} from '@bze/bze-ui-kit';
 import {RulesRows} from './panels';
 import {governancePill} from './header';
 import {useCoinFormat} from './use-coin-format';
@@ -72,7 +71,7 @@ const AdminAccount = ({address, name}: {address: string; name: string | undefine
             overflowWrap="anywhere"
             data-testid="control-headline"
         >
-            {name ?? boardAddress(address)}
+            {name ?? truncateAddress(address)}
         </chakra.strong>
         <Flex align="center" gap="2px">
             <CopyAddress address={address} label={`Copy address ${address}`} />
@@ -106,7 +105,7 @@ const AdminCell = ({view, wallet, detail, nameOf}: {view: DaoView; wallet: strin
                 <>
                     <chakra.strong fontSize="16px" color="hg.warning.text" data-testid="control-headline">
                         {'You '}
-                        <chakra.span fontFamily="mono" fontWeight="500" fontSize="14px" title={dao.admin}>{boardAddress(dao.admin)}</chakra.span>
+                        <chakra.span fontFamily="mono" fontWeight="500" fontSize="14px" title={dao.admin}>{truncateAddress(dao.admin)}</chakra.span>
                     </chakra.strong>
                     <Line>You can run any action as the DAO and change its rules <NoVote />, from the Admin console tab.</Line>
                 </>

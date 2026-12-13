@@ -1,7 +1,7 @@
 import {describe, expect, it} from "vitest";
 import {DAO, DAO_ADDRESS, OTHER, STAKE_DAO, WALLET} from "@/test/composer-fixtures";
 import type {MsgAction} from "@/lib/proposal-describe";
-import {shortAddress} from "@/lib/format";
+import {truncateAddress} from "@bze/bze-ui-kit";
 import {cardDetail, pickerSubtitle, sizeLine, slotsLine, tokenTitle, type CardTextContext, type Segment, type TokenAction} from "./composer-text";
 
 const ctx: CardTextContext = {
@@ -47,10 +47,10 @@ describe("pickerSubtitle", () => {
 describe("cardDetail", () => {
     it("a payment: the amount in bold, then who gets it", () => {
         const send: MsgAction = {type: "send", from: DAO_ADDRESS, to: OTHER, amount: [{denom: "ubze", amount: "5"}], fromDao: true, subDao: null};
-        expect(plain(cardDetail(send, ctx))).toBe(`*5 ubze* to *${shortAddress(OTHER)}*`);
+        expect(plain(cardDetail(send, ctx))).toBe(`*5 ubze* to *${truncateAddress(OTHER)}*`);
     });
     it("a members change that adds the wallet says (you)", () => {
-        expect(plain(cardDetail({type: "update_members", add: [WALLET], remove: []}, ctx))).toBe(`Add *${shortAddress(WALLET)}* (you)`);
+        expect(plain(cardDetail({type: "update_members", add: [WALLET], remove: []}, ctx))).toBe(`Add *${truncateAddress(WALLET)}* (you)`);
         expect(plain(cardDetail({type: "update_members", add: [WALLET, OTHER], remove: [DAO_ADDRESS]}, ctx))).toBe("Add *2 addresses*, remove *Founders*");
     });
     it("names DAOs, never numbers them", () => {
@@ -63,7 +63,7 @@ describe("cardDetail", () => {
     });
     it("a handover to the voters and a nomination", () => {
         expect(plain(cardDetail({type: "nominate_admin", daoId: "4", nominee: "", toVoters: true}, ctx))).toBe("Hand it to its own voters");
-        expect(plain(cardDetail({type: "nominate_admin", daoId: "4", nominee: OTHER, toVoters: false}, ctx))).toBe(`Nominate *${shortAddress(OTHER)}*`);
+        expect(plain(cardDetail({type: "nominate_admin", daoId: "4", nominee: OTHER, toVoters: false}, ctx))).toBe(`Nominate *${truncateAddress(OTHER)}*`);
     });
 });
 
@@ -76,7 +76,7 @@ describe("the token messages, read back in words (not as raw JSON)", () => {
     const metadata: TokenAction = {type: "token_set_metadata", denom: HONEY, token: "HONEY", name: "Honey", symbol: "HONEY", description: "", uri: ""};
 
     it("cardDetail names the account, the amount and the token", () => {
-        expect(plain(cardDetail(admin, ctx))).toBe(`Make *${shortAddress(OTHER)}* the admin of *HONEY*`);
+        expect(plain(cardDetail(admin, ctx))).toBe(`Make *${truncateAddress(OTHER)}* the admin of *HONEY*`);
         expect(plain(cardDetail(renounce, ctx))).toBe("Give up the admin of *HONEY*");
         expect(plain(cardDetail(mint, ctx))).toBe(`Mint *5000 ${HONEY}* to *Founders*`);
         expect(plain(cardDetail(burn, ctx))).toBe(`Burn *20 ${HONEY}*`);

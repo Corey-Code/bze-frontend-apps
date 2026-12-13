@@ -28,7 +28,7 @@ vi.mock("@/lib/dao-chain", () => ({liveDaoViewDeps: {}, liveRelationDeps: {}, li
 import {DAO_ADDRESS, FOURTH, OTHER, PARAMS, SUB_ADDRESS, WALLET} from "@/test/composer-fixtures";
 import {pageDao} from "@/test/dao-page-fixtures";
 import type {NominationChain} from "@/lib/admin/nomination";
-import {shortAddress} from "@/lib/format";
+import {truncateAddress} from "@bze/bze-ui-kit";
 import type {DaoViewDeps} from "@/lib/dao-view-loader";
 import type {RelationDeps} from "@/lib/propose/relations";
 import {ProposePage} from "./propose-page";
@@ -183,7 +183,7 @@ describe("the join / leave shortcuts", () => {
     it("Leave: offered to a member who is not the last one, and fills in the wallet's removal", async () => {
         renderPage(pageDao());
         fireEvent.click(await screen.findByTestId("shortcut-leave"));
-        expect(screen.getByTestId("action-preview")).toHaveTextContent(`Remove ${shortAddress(WALLET)} (you)`);
+        expect(screen.getByTestId("action-preview")).toHaveTextContent(`Remove ${truncateAddress(WALLET)} (you)`);
         expect((screen.getByTestId("proposal-title") as HTMLInputElement).value).toMatch(/^Remove bze1.* as a member$/);
         expect(screen.getByTestId("shortcut-applied")).toHaveTextContent("Leave Founders");
         expect(screen.getByTestId("shortcut-applied")).toHaveTextContent("Prefilled");
@@ -245,7 +245,7 @@ describe("the join / leave shortcuts", () => {
         nav.address = FOURTH;
         renderPage(pageDao({config: {...pageDao().config, open_submission: true}}));
         fireEvent.click(await screen.findByTestId("shortcut-join"));
-        expect(screen.getByTestId("action-preview")).toHaveTextContent(`Add ${shortAddress(FOURTH)} (you)`);
+        expect(screen.getByTestId("action-preview")).toHaveTextContent(`Add ${truncateAddress(FOURTH)} (you)`);
         expect(screen.getByTestId("shortcut-applied")).toHaveTextContent("Request to join Founders");
         expect(screen.queryByTestId("shortcut-leave")).toBeNull();
     });

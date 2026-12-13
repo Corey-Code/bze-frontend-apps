@@ -1,9 +1,9 @@
 import type {Dao} from '@bze/bze-ui-kit';
 import {ACCEPT_ID} from '../actions/admin';
 import {MEMBERS_ID} from '../actions/members';
-import {shortAddress} from '../format';
 import type {ActionDraft, IncomingNomination} from '../actions/types';
 import type {ProposerStatus} from './eligibility';
+import {truncateAddress} from '@bze/bze-ui-kit';
 
 /** The two shortcuts of the composer: "Request to join" and "Leave" fill the proposal with the one members action. */
 export type Shortcut = 'join' | 'leave';
@@ -58,7 +58,7 @@ export function shortcutDraft(
 ): Prefill | null {
     if (!wallet || !shortcutApplies(shortcut, dao, wallet, status)) return null;
     const me = wallet.toLowerCase();
-    const short = shortAddress(wallet);
+    const short = truncateAddress(wallet);
     return {
         title: shortcut === 'join' ? `Add ${short} as a member` : `Remove ${short} as a member`,
         summary: '',

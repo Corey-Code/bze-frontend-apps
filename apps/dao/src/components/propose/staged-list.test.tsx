@@ -6,7 +6,7 @@ import {ctxWith, DAO, OTHER, STAKE_DAO, SUB_DAO, THIRD, WALLET} from "@/test/com
 import type {ActionContext, ActionDraft} from "@/lib/actions/types";
 import {composeAction} from "@/lib/actions/compose-action";
 import {findAction} from "@/lib/actions/registry";
-import {shortAddress} from "@/lib/format";
+import {truncateAddress} from "@bze/bze-ui-kit";
 import type {StaleNomination} from "@/lib/propose/relations";
 import {TOKEN_ICONS} from "@/components/proposal/what-it-does";
 import {ActionsList, type ListWording} from "./actions-list";
@@ -74,7 +74,7 @@ describe("the staged list: a form card first, the list only on Add to proposal",
         const row = screen.getByTestId("action-row");
         expect(row).toHaveTextContent(/^1/);
         expect(within(row).getByTestId("action-card-title")).toHaveTextContent("Pay from the treasury");
-        expect(within(row).getByTestId("action-preview")).toHaveTextContent(`1500000 ubze to ${shortAddress(OTHER)}`);
+        expect(within(row).getByTestId("action-preview")).toHaveTextContent(`1500000 ubze to ${truncateAddress(OTHER)}`);
     });
 
     it("Cancel leaves the list as it was", async () => {
@@ -178,7 +178,7 @@ describe("the staged list: a form card first, the list only on Add to proposal",
     it("names the wallet (you) on a members card", () => {
         const start: ActionDraft[] = [{key: "a1", type: "update-members", fields: {add: "", remove: WALLET}}];
         render(<Harness ctx={ctxWith()} start={start} />);
-        expect(screen.getByTestId("action-preview")).toHaveTextContent(`Remove ${shortAddress(WALLET)} (you)`);
+        expect(screen.getByTestId("action-preview")).toHaveTextContent(`Remove ${truncateAddress(WALLET)} (you)`);
     });
 
     it("titles the list Actions, with no caption", () => {
@@ -407,7 +407,7 @@ describe("the picker dialog", () => {
         expect(drafts[0].type).toBe("sub-dao-execute");
         expect(JSON.parse(drafts[0].fields.inner)).toEqual([{type: "pay", fields: {denom: "ubze", amount: "1.5", to: OTHER}}]);
         expect(screen.getByTestId("action-preview")).toHaveTextContent("1 action as Garden club");
-        expect(screen.getByTestId("action-inner")).toHaveTextContent(`1500000 ubze to ${shortAddress(OTHER)}`);
+        expect(screen.getByTestId("action-inner")).toHaveTextContent(`1500000 ubze to ${truncateAddress(OTHER)}`);
     });
 });
 

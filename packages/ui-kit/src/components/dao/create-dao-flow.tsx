@@ -22,8 +22,9 @@ import {canAffordTx} from '../../utils/gas_fee';
 import {prettyAmount, uAmountToBigNumberAmount} from '../../utils/amount';
 import {DaoCreated, FetchTxEvents} from '../../utils/dao/created';
 import {plural} from '../../utils/plural';
+import {truncateAddress} from '../../utils/address';
 import {textCount} from '../../utils/text-count';
-import {DAO_MAX_DESCRIPTION_BYTES, DAO_MAX_NAME_BYTES} from '../../utils/dao/validate';
+import {canonicalAddress, DAO_MAX_DESCRIPTION_BYTES, DAO_MAX_NAME_BYTES} from '../../utils/dao/validate';
 import BigNumber from 'bignumber.js';
 import {buildCreateDaoMsg} from '../../utils/dao/msgs';
 import {
@@ -708,7 +709,7 @@ const Wizard = ({preset, locked, draft: savedDraft, onDraftChange, services, par
                                         {members.filter(r => !r.error).length} valid · {members.filter(r => r.error).length} to fix · up to {params.max_static_members} members
                                     </chakra.span>
                                     {members.filter(r => r.error).map((r, i) => (
-                                        <chakra.span key={`${r.line}-${i}`} fontSize="12px" color="hg.danger" data-testid="member-error">Line {r.line}: {r.address.length > 18 ? `${r.address.slice(0, 10)}…${r.address.slice(-4)}` : r.address}: {r.error}</chakra.span>
+                                        <chakra.span key={`${r.line}-${i}`} fontSize="12px" color="hg.danger" data-testid="member-error">Line {r.line}: {canonicalAddress(r.address) ? truncateAddress(r.address) : r.address}: {r.error}</chakra.span>
                                     ))}
                                 </>
                             )}
@@ -797,7 +798,6 @@ const Wizard = ({preset, locked, draft: savedDraft, onDraftChange, services, par
                 const config = 'config' in parsed ? parsed.config : undefined;
                 const money = config ? describeProposalMoney(config, {decimalsOf: denomDecimals, tickerOf: denomTicker}) : {cost: '', deposit: ''};
                 const freeWarning = config ? freeProposalsWarning(config, params.max_open_proposals) : null;
-                const shortMember = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
                 const rowsText: [string, ReactNode][] = [
                     ['Type', stake ? 'Stakers: voting power = stake' : 'Member list: one vote per member'],
                     ['Name', draft.name],
@@ -806,7 +806,7 @@ const Wizard = ({preset, locked, draft: savedDraft, onDraftChange, services, par
                         ? `None yet, ${parentName} runs it`
                         : stake
                             ? `${summary.count} reward${summary.count === 1 ? '' : 's'}${summary.stakingDenom ? ` staking ${denomTicker(summary.stakingDenom)}` : ''}${summary.count === 0 ? ': to be set up later' : ''}`
-                            : `${validMembers(draft.membersText).length}: ${validMembers(draft.membersText).map(a => !subDao && a.toLowerCase() === creator.toLowerCase() ? 'you' : shortMember(a)).join(', ')}`],
+                            : `${validMembers(draft.membersText).length}: ${validMembers(draft.membersText).map(a => !subDao && a.toLowerCase() === creator.toLowerCase() ? 'you' : truncateAddress(a)).join(', ')}`],
                     subDao
                         ? ['Run by', parentName]
                         : ['Admin', draft.adminChoice === 'voters' ? 'None: the DAO governs itself' : adminIsDao ? adminIsDao.name : adminOf(draft, creator) === creator ? 'You' : adminOf(draft, creator)],

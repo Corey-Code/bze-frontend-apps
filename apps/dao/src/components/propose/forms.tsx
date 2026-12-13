@@ -5,7 +5,7 @@ import {chakra, Field, Flex, Input, NativeSelect, Textarea} from '@chakra-ui/rea
 import {LuPlus, LuX} from 'react-icons/lu';
 import {
     canonicalAddress, DAO_MAX_NAME_BYTES, InfoTip, isRulesEdited, MemberCsvImport, Notice, presetRules, parseMemberTokens, textCount, DaoRulesForm, DaoSourcePicker, daoRulesPresets, daoSourceRows, rulesFromConfig,
-    summarizeDaoElectorate, toggleDaoSource,
+    summarizeDaoElectorate, toggleDaoSource, truncateAddress,
     type CoinPin, type DaoRulesDraft, type DaoRulesPreset, type DaoStakeSource,
 } from '@bze/bze-ui-kit';
 import {electorateOf, electorateToFields} from '@/lib/actions/electorate';
@@ -161,9 +161,6 @@ type KeyedRow = MemberRow & {id: number};
 let lastRowId = 0;
 const keyed = (row: MemberRow): KeyedRow => ({...row, id: ++lastRowId});
 
-/** A long address, shortened for a one-line problem. */
-const shortAddress = (address: string) => (address.length > 18 ? `${address.slice(0, 10)}…${address.slice(-4)}` : address);
-
 export const MembersForm = ({fields, onChange, ctx, error}: ActionFormProps) => {
     // The Remove rows are a view on the draft's newline-joined remove list: they are kept while they say the same
     // (an empty row has no place in the list), and read again from the fields when those change elsewhere.
@@ -214,7 +211,7 @@ export const MembersForm = ({fields, onChange, ctx, error}: ActionFormProps) => 
                 />
                 {addErrors.map((row, i) => (
                     <chakra.span key={`${row.line}-${i}`} fontSize="12px" fontWeight="500" color="hg.danger.text" role="alert" data-testid="members-add-error">
-                        {`Line ${row.line}: ${shortAddress(row.address)}: ${row.error}`}
+                        {`Line ${row.line}: ${canonicalAddress(row.address) ? truncateAddress(row.address) : row.address}: ${row.error}`}
                     </chakra.span>
                 ))}
             </Flex>

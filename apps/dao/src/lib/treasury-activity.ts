@@ -1,10 +1,10 @@
 import type {DaoCoin} from '@bze/bze-ui-kit';
 import {ScanUnavailableError, type ScanGetter} from './dao-scan';
-import {boardAddress} from './dao-shell';
 import {daoTabHref} from './dao-tabs';
 import {createPagingMemory, readScanPage, type PagedPage, type PagePosition, type ScanPageAt} from './paged-list';
 import {parsePageParam} from './pagination';
 import type {ScanLabel} from './dao-types';
+import {truncateAddress} from '@bze/bze-ui-kit';
 
 // The DAO page's Treasury tab: the money that moved in and out of the DAO's account, from BZE Scan's
 // `/accounts/{address}/activity` (one row per transaction or block that touched it), paged with `total`,
@@ -178,7 +178,7 @@ export interface ActivityContext {
 /** One activity row in words: what kind of move, with whom, and what it did to the treasury's balances. */
 export function describeActivity(row: Pick<ScanActivity, 'category' | 'counterparty' | 'deltas' | 'success'>, ctx: ActivityContext): DescribedActivity {
     const cp = row.counterparty;
-    const who = cp ? cp.label?.name || cp.moniker || ctx.nameOf?.(cp.address) || boardAddress(cp.address) : null;
+    const who = cp ? cp.label?.name || cp.moniker || ctx.nameOf?.(cp.address) || truncateAddress(cp.address) : null;
     const word = categoryWord(row.category);
     const title = who && row.category === 'received' ? `Received from ${who}`
         : who && row.category === 'sent' ? `Sent to ${who}`

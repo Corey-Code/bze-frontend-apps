@@ -43,7 +43,6 @@ const addressOf = (i: number) => (screen.getByTestId(`member-row-address-${i}`) 
 const addBox = () => screen.getByRole("textbox", {name: "Addresses to add"}) as HTMLTextAreaElement;
 const typeAdds = (value: string) => fireEvent.change(addBox(), {target: {value}});
 const addErrors = () => screen.queryAllByTestId("members-add-error").map((e) => e.textContent);
-const short = (a: string) => `${a.slice(0, 10)}…${a.slice(-4)}`;
 const importFile = (text: string) => fireEvent.change(screen.getByTestId("import-csv-file"), {target: {files: [{text: async () => text}]}});
 
 describe("the members form: a text box to add, one row per member to remove", () => {
@@ -66,9 +65,10 @@ describe("the members form: a text box to add, one row per member to remove", ()
 
     it.each([
         ["an invalid address", "cosmos1abc", "Line 2: cosmos1abc: Not a BZE address"],
-        ["someone who already is a member", WALLET, `Line 2: ${short(WALLET)}: Already a member`],
-        ["the DAO itself", DAO_ADDRESS, `Line 2: ${short(DAO_ADDRESS)}: The DAO cannot be a member of itself`],
-        ["an address listed twice", THIRD.toUpperCase(), `Line 2: ${short(THIRD.toUpperCase())}: Already in the list (line 1)`],
+        ["a long token that is not an address, shown whole", "bze1notanaddressatall", "Line 2: bze1notanaddressatall: Not a BZE address"],
+        ["someone who already is a member", WALLET, "Line 2: bze1qq…395lw: Already a member"],
+        ["the DAO itself", DAO_ADDRESS, "Line 2: bze1qq…zps7g: The DAO cannot be a member of itself"],
+        ["an address listed twice", THIRD.toUpperCase(), "Line 2: BZE1QQ…GTX3G: Already in the list (line 1)"],
     ])("names %s by its real line in the add box", (_, address, message) => {
         renderMembers();
         typeAdds(`${THIRD}\n${address}`);
@@ -206,7 +206,7 @@ describe("the members form: a text box to add, one row per member to remove", ()
 
     it("renders the Add-of-a-member and Remove-of-a-non-member errors where they belong", () => {
         renderMembers({add: WALLET, remove: THIRD});
-        expect(addErrors()).toEqual([`Line 1: ${short(WALLET)}: Already a member`]);
+        expect(addErrors()).toEqual(["Line 1: bze1qq…395lw: Already a member"]);
         expect(screen.getByTestId("member-row-error-0").textContent).toBe("Not a member.");
     });
 

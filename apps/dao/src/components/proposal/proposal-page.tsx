@@ -5,7 +5,7 @@ import NextLink from 'next/link';
 import {Box, chakra, Flex} from '@chakra-ui/react';
 import {LuArrowLeft, LuClock} from 'react-icons/lu';
 import {useChain} from '@interchain-kit/react';
-import {AppLink, daoFeeDestinationText, getChainName, getExplorerBaseURL, HeroGlow, NotFoundCard, PageContainer, PageState, Shimmer} from '@bze/bze-ui-kit';
+import {AppLink, daoFeeDestinationText, getChainName, getExplorerBaseURL, HeroGlow, NotFoundCard, PageContainer, PageState, Shimmer, truncateAddress} from '@bze/bze-ui-kit';
 import {PlainText} from '@/components/ui/plain-text';
 import {useCoinFormat} from '@/components/dao/page/use-coin-format';
 import {Unsupported} from '@/components/dao/unsupported';
@@ -15,7 +15,6 @@ import {useProposalPage} from '@/hooks/useProposalPage';
 import {liveProposalDeps} from '@/lib/dao-chain';
 import {DAO_FEATURES} from '@/lib/dao-actions';
 import {daoTabHref} from '@/lib/dao-tabs';
-import {shortAddress} from '@/lib/format';
 import {daoIdsOf, describeMessages} from '@/lib/proposal-describe';
 import {loadDaoRefs, loadMyVote, type ProposalDeps, type ProposalPageData} from '@/lib/proposal-loader';
 import {loadStaleAccepts, RETRY_OFF, staleRetryText, type StaleAccept} from '@/lib/proposal-accept';
@@ -80,7 +79,7 @@ const Header = ({data, nowMs}: {data: ProposalPageData; nowMs: number}) => {
     const proposerName = data.scanDetail?.proposer_label?.name;
     const proposer = proposerName
         ? <chakra.span fontWeight="600" color="hg.text.secondary" title={model.proposer}>{proposerName}</chakra.span>
-        : <chakra.span fontFamily="mono" fontSize="13px" color="hg.text.secondary" title={model.proposer}>{shortAddress(model.proposer)}</chakra.span>;
+        : <chakra.span fontFamily="mono" fontSize="13px" color="hg.text.secondary" title={model.proposer}>{truncateAddress(model.proposer)}</chakra.span>;
     return (
         <Flex as="section" direction="column" gap={{base: '12px', md: '16px'}} data-testid="proposal-header">
             {model.daoId && <BackLink daoId={model.daoId} daoName={model.daoName} />}

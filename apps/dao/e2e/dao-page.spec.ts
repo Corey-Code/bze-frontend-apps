@@ -19,7 +19,7 @@ test.describe("a static-list DAO", () => {
         await expect(page.getByTestId("dao-name")).toHaveText("Founders");
         await expect(page.getByTestId("dao-created")).toHaveText(/^Created on .*2026$/);
         await expect(page.getByTestId("dao-address")).toHaveAttribute("data-address", DAO_TWO);
-        await expect(page.getByTestId("dao-address")).toContainText(`${DAO_TWO.slice(0, 7)}…${DAO_TWO.slice(-4)}`);
+        await expect(page.getByTestId("dao-address")).toContainText(`${DAO_TWO.slice(0, 6)}…${DAO_TWO.slice(-5)}`);
         await expect(page.getByTestId("dao-explorer")).toHaveAttribute("href", new RegExp(`/accounts/${DAO_TWO}$`));
         await expect(page.getByTestId("dao-header")).not.toContainText("DAO #");
         await expect(page.getByTestId("dao-creator")).toHaveCount(0);

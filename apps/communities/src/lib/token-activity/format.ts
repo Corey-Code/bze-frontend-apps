@@ -20,10 +20,6 @@ export function formatCoin(coin: Pick<ScanBalance, "amount" | "denom" | "symbol"
 /** Coins joined with " + " (a fee paid in two denoms). */
 export const formatCoins = (coins: ScanBalance[]): string => coins.map(formatCoin).join(" + ");
 
-/** "bze1fk…y3y5k": the prefix and two characters, then the last five. */
-export const shortAddress = (address: string): string =>
-    address.length > 14 ? `${address.slice(0, 6)}…${address.slice(-5)}` : address;
-
 /** "8E56…F595". */
 export const shortHash = (hash: string): string =>
     hash.length > 10 ? `${hash.slice(0, 4).toUpperCase()}…${hash.slice(-4).toUpperCase()}` : hash.toUpperCase();
