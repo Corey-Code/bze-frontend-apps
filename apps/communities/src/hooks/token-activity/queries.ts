@@ -16,6 +16,11 @@ export const scanKeys = {
     tokenTransfers: (denom: string, limit: number) => ["scan", "token", denom, "transfers", limit] as const,
     /** `useTokenActivity`'s pages: Scan transfer pages read until `rows` complete transactions. */
     tokenActivity: (denom: string, limit: number, rows: number) => ["scan", "token", denom, "activity", limit, rows] as const,
+    /**
+     * The token's unstakes (`useTokenActivity`): the executed stake-exit transactions of Scan's
+     * `/txs?type=` list. Refetch it after a stake exit lands.
+     */
+    tokenStakeExits: (denom: string) => ["scan", "token", denom, "stake-exits"] as const,
     tokenEvents: (denom: string, limit: number) => ["scan", "token", denom, "events", limit] as const,
     tokenHolders: (denom: string, limit: number) => ["scan", "token", denom, "holders", limit] as const,
     account: (address: string) => ["scan", "account", address] as const,

@@ -7,14 +7,19 @@ import {LuArrowRight} from "react-icons/lu";
 import {type Asset, DEFAULT_DENOM_BRANDING, useAssets} from "@bze/bze-ui-kit";
 
 import {useScanTx} from "@/hooks/token-activity";
+import {usePoolExitUnlock, useProgramExitUnlock} from "@/hooks/token-site/useStakeExitUnlock";
 import {useTokenWallet} from "@/hooks/token-site/useTokenWallet";
 import {useDenomParam} from "@/hooks/useNavigation";
 import {
     activityRow,
+    type ExitUnlock,
+    exitsOfTx,
+    exitTitle,
     formatUnits,
     MSG,
     ScanError,
     type ScanTx,
+    type StakeExit,
     tagOf,
     tokenActivityPath,
     tokenHolderPath,
@@ -68,6 +73,40 @@ function txGroup(tx: ScanTx, denom: string): TxGroup {
     };
 }
 
+/** "Unlocking 0.7 CTR, back on Dec 20, 2026" / "Unlocked 0.7 CTR on Dec 20, 2026". */
+function UnlockText({asset, unlock}: { asset: Asset; unlock: ExitUnlock | undefined }) {
+    if (!unlock) return null;
+    const amount = unlock.amount ? ` ${formatUnits(unlock.amount, asset.decimals)} ${asset.ticker}` : "";
+    const day = utcDay(unlock.date.toISOString());
+
+    return (
+        <chakra.p m="0" fontSize="16px" fontWeight={600} lineHeight="1.55" data-testid="tx-unlock">
+            {unlock.state === "unlocking" ? `Unlocking${amount}, back on ${day}` : `Unlocked${amount} on ${day}`}
+        </chakra.p>
+    );
+}
+
+function PoolUnlock({asset, exit, time}: { asset: Asset; exit: Extract<StakeExit, { kind: "pool" }>; time: string }) {
+    return <UnlockText asset={asset} unlock={usePoolExitUnlock(exit, time)}/>;
+}
+
+function ProgramUnlock({asset, exit, time, signer}: { asset: Asset; exit: Extract<StakeExit, { kind: "program" }>; time: string; signer: string }) {
+    const {unlock, stakingDenom} = useProgramExitUnlock(exit, time, signer);
+    return stakingDenom === asset.denom ? <UnlockText asset={asset} unlock={unlock}/> : null;
+}
+
+/** The unlock line of the token's unstake in the transaction, from the chain's lock and pending unlocks. */
+function ExitUnlockLine({asset, tx}: { asset: Asset; tx: ScanTx }) {
+    if (!tx.success) return null;
+    const exits = exitsOfTx(tx);
+    const pool = exits.find((exit): exit is Extract<StakeExit, { kind: "pool" }> => exit.kind === "pool" && exit.denom === asset.denom);
+    if (pool) return <PoolUnlock asset={asset} exit={pool} time={tx.time}/>;
+    const program = exits.find((exit): exit is Extract<StakeExit, { kind: "program" }> => exit.kind === "program");
+    if (program && tx.signer) return <ProgramUnlock asset={asset} exit={program} time={tx.time} signer={tx.signer}/>;
+
+    return null;
+}
+
 interface DetailRow {
     key: string;
     value: React.ReactNode;
@@ -83,13 +122,15 @@ function TxContent({asset, tx}: { asset: Asset; tx: ScanTx }) {
     const typeUrl = summary.message?.type_url;
     const tag = row?.tag ?? tagOf(typeUrl);
     const isSwap = typeUrl === MSG.multiSwap;
+    // A locked unstake moves no coins: it has no row, its exit names it.
+    const exits = exitsOfTx(tx);
     const when = `${utcDay(tx.time)} at ${utcClock(tx.time)} UTC`;
 
     const paid = summary.paid.length > 0 ? coins(summary.paid) : "Nothing";
     const received = summary.received.length > 0 ? coins(summary.received) : "Nothing";
     const headline = isSwap && summary.paid.length > 0 && summary.received.length > 0
         ? `Swapped ${paid} for ${received}`
-        : row?.title ?? "Transaction";
+        : row?.title ?? (exits[0] ? exitTitle(exits.find((exit) => exit.kind === "pool" && exit.denom === asset.denom) ?? exits[0]) : "Transaction");
 
     const route = isSwap && summary.paid[0] ? routeDenoms(summary.paid[0].denom, summary.route) : [];
     const pools = summary.route.length;
@@ -143,6 +184,7 @@ function TxContent({asset, tx}: { asset: Asset; tx: ScanTx }) {
                         {sentence}
                     </chakra.p>
                 )}
+                <ExitUnlockLine asset={asset} tx={tx}/>
             </InnerHero>
 
             <TsFeaturedCard p={{base: "18px", md: "24px 28px"}} display="flex" alignItems="center" gap="16px 28px" flexWrap="wrap" data-testid="tx-summary">

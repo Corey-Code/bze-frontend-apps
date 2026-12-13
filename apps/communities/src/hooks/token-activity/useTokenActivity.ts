@@ -1,17 +1,29 @@
 'use client';
 
 import {useCallback, useMemo, useState} from "react";
-import {useInfiniteQuery, useQueries} from "@tanstack/react-query";
+import {useInfiniteQuery, useQueries, useQuery} from "@tanstack/react-query";
+import type {StakingRewardSDKType} from "@bze/bzejs/bze/rewards/store";
+import {getStakingRewards} from "@bze/bze-ui-kit";
 
 import {
     activityRow,
     type ActivityRow,
     type ActivityToken,
+    exitsOfPage,
+    exitsOfSummary,
+    exitsOfTx,
     groupTransfers,
+    mergeStakeExits,
+    MSG,
     type ScanClient,
     type ScanPage,
     type ScanTransfer,
     type ScanTx,
+    type ScanTxSummary,
+    STAKE_EXIT_TYPES,
+    stakeExitEntry,
+    type StakeExitEntry,
+    tokenExit,
 } from "@/lib/token-activity";
 
 import {scanKeys, scanRetry} from "./queries";
@@ -22,6 +34,8 @@ export interface TokenActivityOptions {
     rows?: number;
     /** Transfer rows read per Scan page (100 at most). */
     pageSize?: number;
+    /** Every reward program (any staking denom), to tell which program unstakes are the token's; defaults to the chain's. */
+    loadPrograms?: () => Promise<StakingRewardSDKType[]>;
 }
 
 export interface TokenActivity {
@@ -68,12 +82,47 @@ async function readRows(
     return {items, next_cursor: next};
 }
 
+// Stake-exit pages read per exit type. Exits are rare: this reaches far back. A Scan that ignores
+// `type` answers the whole transaction list, so its first page is the only one read.
+const MAX_EXIT_PAGES = 5;
+const EXIT_PAGE_SIZE = 100;
+
+const chainPrograms = async (): Promise<StakingRewardSDKType[]> => (await getStakingRewards()).list;
+
+/** The executed stake-exit transactions of every token, newest first, by Scan's `/txs?type=`. */
+async function readStakeExits(client: ScanClient, signal: AbortSignal): Promise<ScanTxSummary[]> {
+    const byType = await Promise.all(STAKE_EXIT_TYPES.map(async (type) => {
+        const found: ScanTxSummary[] = [];
+        let cursor: string | null = null;
+        for (let read = 0; read < MAX_EXIT_PAGES; read++) {
+            const page: ScanPage<ScanTxSummary> = await client.txs({type, status: "success", cursor, limit: EXIT_PAGE_SIZE}, signal);
+            const {matches, honoured} = exitsOfPage(page.items, type);
+            found.push(...matches);
+            cursor = page.next_cursor;
+            if (!honoured || !cursor) break;
+        }
+        return found;
+    }));
+
+    const seen = new Set<string>();
+    return byType.flat().filter((tx) => {
+        const hash = tx.hash.toUpperCase();
+        if (seen.has(hash)) return false;
+        seen.add(hash);
+        return true;
+    });
+}
+
 /**
  * The token's Activity: one row per transaction (see lib/token-activity/rows.ts), newest first.
  * Each row's transaction is read for its fee, signer and message count; the row shows at once
- * and fills in when it arrives.
+ * and fills in when it arrives. The token's unstakes (lib/token-activity/stake-exits.ts) are
+ * merged in by height; reading them failing leaves them out and nothing else.
  */
-export function useTokenActivity(token: ActivityToken | undefined, {rows: step = 25, pageSize = 100}: TokenActivityOptions = {}): TokenActivity {
+export function useTokenActivity(
+    token: ActivityToken | undefined,
+    {rows: step = 25, pageSize = 100, loadPrograms = chainPrograms}: TokenActivityOptions = {},
+): TokenActivity {
     const client = useScanClient();
     const denom = token?.denom ?? "";
     const [wanted, setWanted] = useState(step);
@@ -92,7 +141,58 @@ export function useTokenActivity(token: ActivityToken | undefined, {rows: step =
         () => groupTransfers(data?.pages.flatMap((page) => page.items) ?? [], hasNextPage),
         [data, hasNextPage],
     );
-    const shown = useMemo(() => groups.slice(0, wanted), [groups, wanted]);
+
+    const exitTxs = useQuery({
+        queryKey: scanKeys.tokenStakeExits(denom),
+        queryFn: ({signal}) => readStakeExits(client, signal),
+        enabled: Boolean(denom),
+        retry: scanRetry,
+    }).data;
+    const programs = useQuery({
+        queryKey: ["rewards", "staking-programs"],
+        queryFn: () => loadPrograms(),
+        enabled: Boolean(exitTxs?.some((tx) => tx.msg_types.includes(MSG.exitStaking))),
+    }).data;
+    const programDenoms = useMemo(
+        () => new Map((programs ?? []).map((program) => [program.reward_id, program.staking_denom])),
+        [programs],
+    );
+    // An exit transaction is read when its list item can't tell the exit (several messages) or
+    // when it is this token's holders pool exit (the amount is in its event).
+    const exitReads = useMemo(() => (exitTxs ?? []).filter((tx) => {
+        const exits = exitsOfSummary(tx);
+        return !exits || exits.some((exit) => exit.kind === "pool" && exit.denom === denom);
+    }), [exitTxs, denom]);
+    const exitDetailQueries = useQueries({
+        queries: exitReads.map((tx) => ({
+            queryKey: scanKeys.tx(tx.hash),
+            queryFn: ({signal}: { signal: AbortSignal }) => client.tx(tx.hash, signal),
+            staleTime: Infinity,
+            retry: scanRetry,
+        })),
+    });
+    const exitDetails = useMemo(() => {
+        const map = new Map<string, ScanTx>();
+        for (const query of exitDetailQueries) if (query.data) map.set(query.data.hash.toUpperCase(), query.data);
+        return map;
+    }, [exitDetailQueries]);
+    const exits = useMemo(() => {
+        const entries: StakeExitEntry[] = [];
+        for (const tx of exitTxs ?? []) {
+            const detail = exitDetails.get(tx.hash.toUpperCase());
+            const found = detail ? exitsOfTx(detail) : exitsOfSummary(tx);
+            const exit = found && tokenExit(found, denom, programDenoms);
+            if (exit) entries.push(stakeExitEntry(tx, exit));
+        }
+        return entries;
+    }, [exitTxs, exitDetails, denom, programDenoms]);
+
+    const entries = useMemo(() => mergeStakeExits(groups, exits, hasNextPage), [groups, exits, hasNextPage]);
+    const shownEntries = useMemo(() => entries.slice(0, wanted), [entries, wanted]);
+    const shown = useMemo(
+        () => shownEntries.flatMap((entry) => (entry.kind === "transfers" ? [entry.group] : [])),
+        [shownEntries],
+    );
 
     const txQueries = useQueries({
         queries: shown.map((group) => ({
@@ -110,15 +210,19 @@ export function useTokenActivity(token: ActivityToken | undefined, {rows: step =
     }, [txQueries]);
 
     const rows = useMemo(
-        () => (token ? shown.map((group) => activityRow(group, txs.get(group.txHash.toUpperCase()), token)) : []),
-        [shown, txs, token],
+        () => (token
+            ? shownEntries.map((entry) => (entry.kind === "transfers"
+                ? activityRow(entry.group, txs.get(entry.group.txHash.toUpperCase()), token)
+                : entry.exit.row))
+            : []),
+        [shownEntries, txs, token],
     );
 
     const loadMore = useCallback(() => {
         const next = wanted + step;
         setWanted(next);
-        if (groups.length < next && hasNextPage && !isFetchingNextPage) void fetchNextPage();
-    }, [wanted, step, groups.length, hasNextPage, isFetchingNextPage, fetchNextPage]);
+        if (entries.length < next && hasNextPage && !isFetchingNextPage) void fetchNextPage();
+    }, [wanted, step, entries.length, hasNextPage, isFetchingNextPage, fetchNextPage]);
     const retry = useCallback(() => {
         if (isFetchNextPageError) void fetchNextPage();
         else void refetch();
@@ -132,7 +236,7 @@ export function useTokenActivity(token: ActivityToken | undefined, {rows: step =
         isError,
         isLoadingMore: isFetchingNextPage,
         isLoadMoreError: isFetchNextPageError,
-        hasMore: groups.length > wanted || hasNextPage,
+        hasMore: entries.length > wanted || hasNextPage,
         loadMore,
         retry,
     };

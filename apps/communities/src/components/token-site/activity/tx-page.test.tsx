@@ -15,9 +15,17 @@ const SIGNER = "bze1fkj4ngtlqcxs83q360fl6f8jn8phzh4y6y3y5k";
 const DEX = "bze18mhtjwczlzqqgvw84uz8lrdv4hqule3jp8allp";
 const HASH = "EDA31BBD24F96E51707CCC623670317FDE5AE23DC5F9EEB46E8B224AB159B3C0";
 
+// The chain reads of an unstake's unlock line.
+let poolLock = 14;
+let programs: { reward_id: string; staking_denom: string; lock: number }[] = [];
+let pendingUnlocks: { amount: string }[] = [];
+const useTokenDenomReward = vi.fn((denom: string) => ({item: denom === NOAD ? {denomReward: {lock: poolLock}} : undefined}));
 vi.mock("@bze/bze-ui-kit", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@bze/bze-ui-kit")>()),
     useAssets: () => ({denomTicker: (denom: string) => denom, denomDecimals: () => 6}),
+    useTokenDenomReward: (denom: string) => useTokenDenomReward(denom),
+    getStakingRewards: async () => ({list: programs}),
+    getAddressStakingRewards: async () => ({address: SIGNER, active: new Map(), unlocking: new Map([["0007", pendingUnlocks]])}),
 }));
 
 let hash = HASH;
@@ -110,5 +118,60 @@ describe("TxPage", () => {
         // Retry refetches; with nothing loaded yet the page shows its skeleton, then the error again.
         await waitFor(() => expect(tx.mock.calls.length).toBeGreaterThan(calls));
         expect(await screen.findByText(/Couldn.t load this transaction/)).toBeInTheDocument();
+    });
+
+    describe("an unstake", () => {
+        const DAY = 24 * 60 * 60 * 1000;
+        const day = (ms: number) => new Intl.DateTimeFormat("en-US", {month: "short", day: "numeric", year: "numeric", timeZone: "UTC"}).format(new Date(ms));
+
+        const exitTx = (typeUrl: string, body: Record<string, unknown>, time: number, events: ScanTx["messages"][number]["events"] = []): ScanTx => ({
+            ...SWAP, time: new Date(time).toISOString(), msg_types: [typeUrl], transfers: [leg(0, null, SIGNER, "bze1fee", mod("Fee collector"), "ubze", "5000")],
+            messages: [{msg_index: 0, type_url: typeUrl, sender: SIGNER, module: "rewards", body, events}],
+        });
+        const poolExit = (time: number) => exitTx(MSG.exitDenomReward, {creator: SIGNER, denom: NOAD}, time, [
+            {type: "bze.rewards.DenomRewardExitEvent", attrs: {denom: NOAD, address: SIGNER, amount: "700000"}},
+        ]);
+
+        it("from the holders pool says how much comes back and when", async () => {
+            hash = HASH;
+            poolLock = 14;
+            const time = Date.now() - DAY;
+            renderWithScan(<TxPage/>, scanClient({tx: vi.fn(async () => poolExit(time))}));
+
+            expect(await screen.findByRole("heading", {level: 1, name: "Unstaked from the holders pool"})).toBeInTheDocument();
+            expect(await screen.findByTestId("tx-unlock")).toHaveTextContent(`Unlocking 0.7 NOAD, back on ${day(time + 14 * DAY)}`);
+        });
+
+        it("from the holders pool says it is back once the lock has passed", async () => {
+            hash = HASH;
+            poolLock = 14;
+            const time = Date.now() - 30 * DAY;
+            renderWithScan(<TxPage/>, scanClient({tx: vi.fn(async () => poolExit(time))}));
+
+            expect(await screen.findByTestId("tx-unlock")).toHaveTextContent(`Unlocked 0.7 NOAD on ${day(time + 14 * DAY)}`);
+        });
+
+        it("from a program takes the amount from the signer's pending unlock", async () => {
+            hash = HASH;
+            programs = [{reward_id: "0007", staking_denom: NOAD, lock: 7}];
+            pendingUnlocks = [{amount: "2500000"}];
+            useTokenDenomReward.mockClear();
+            const time = Date.now() - DAY;
+            renderWithScan(<TxPage/>, scanClient({tx: vi.fn(async () => exitTx(MSG.exitStaking, {creator: SIGNER, reward_id: "0007"}, time))}));
+
+            expect(await screen.findByRole("heading", {level: 1, name: "Unstaked from reward program #7"})).toBeInTheDocument();
+            expect(await screen.findByTestId("tx-unlock")).toHaveTextContent(`Unlocking 2.5 NOAD, back on ${day(time + 7 * DAY)}`);
+            expect(useTokenDenomReward).not.toHaveBeenCalled();
+        });
+
+        it("from another token's program shows no unlock line", async () => {
+            hash = HASH;
+            programs = [{reward_id: "0007", staking_denom: CTR, lock: 7}];
+            pendingUnlocks = [{amount: "2500000"}];
+            renderWithScan(<TxPage/>, scanClient({tx: vi.fn(async () => exitTx(MSG.exitStaking, {creator: SIGNER, reward_id: "0007"}, Date.now() - DAY))}));
+
+            expect(await screen.findByRole("heading", {level: 1, name: "Unstaked from reward program #7"})).toBeInTheDocument();
+            await waitFor(() => expect(screen.queryByTestId("tx-unlock")).not.toBeInTheDocument());
+        });
     });
 });

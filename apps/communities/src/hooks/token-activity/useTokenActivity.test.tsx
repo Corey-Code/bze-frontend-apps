@@ -3,7 +3,8 @@ import {describe, expect, it, vi} from "vitest";
 import {act, renderHook, waitFor} from "@testing-library/react";
 import {QueryClient, QueryClientProvider} from "@tanstack/react-query";
 
-import {MSG, type ScanClient, ScanError, type ScanPage, type ScanTransfer, type ScanTx} from "@/lib/token-activity";
+import {MSG, type ScanClient, ScanError, type ScanPage, type ScanTransfer, type ScanTx, type ScanTxSummary, type TxsParams} from "@/lib/token-activity";
+import type {StakingRewardSDKType} from "@bze/bzejs/bze/rewards/store";
 
 import {ScanClientProvider} from "./scan-client";
 import {useTokenActivity} from "./useTokenActivity";
@@ -30,8 +31,14 @@ const txOf = (txHash: string): ScanTx => ({
     dex: null, ibc_transfers: null,
 });
 
-/** A mock client serving `pages` of transfers in order (by cursor "1", "2"…). */
-function mockClient(pages: (ScanPage<ScanTransfer> | Error)[]): ScanClient & { tokenTransfers: ReturnType<typeof vi.fn> } {
+type TxsFn = (params?: TxsParams) => Promise<ScanPage<ScanTxSummary>>;
+
+/** A mock client serving `pages` of transfers in order (by cursor "1", "2"…), and `txs` for the `/txs` list (no unstakes by default). */
+function mockClient(
+    pages: (ScanPage<ScanTransfer> | Error)[],
+    txs: TxsFn = async () => ({items: [], next_cursor: null}),
+    details: Record<string, ScanTx> = {},
+): ScanClient & { tokenTransfers: ReturnType<typeof vi.fn>; txs: ReturnType<typeof vi.fn>; tx: ReturnType<typeof vi.fn> } {
     const tokenTransfers = vi.fn(async (_denom: string, params?: { cursor?: string | null }) => {
         const page = pages[params?.cursor ? Number(params.cursor) : 0];
         if (page instanceof Error) throw page;
@@ -40,10 +47,39 @@ function mockClient(pages: (ScanPage<ScanTransfer> | Error)[]): ScanClient & { t
 
     return {
         tokenTransfers,
-        tx: vi.fn(async (txHash: string) => txOf(txHash)),
+        txs: vi.fn(txs),
+        tx: vi.fn(async (txHash: string) => details[txHash] ?? txOf(txHash)),
         token: vi.fn(), tokenEvents: vi.fn(), tokenHolders: vi.fn(), account: vi.fn(), accountActivity: vi.fn(), modules: vi.fn(),
-    } as unknown as ScanClient & { tokenTransfers: ReturnType<typeof vi.fn> };
+    } as unknown as ScanClient & { tokenTransfers: ReturnType<typeof vi.fn>; txs: ReturnType<typeof vi.fn>; tx: ReturnType<typeof vi.fn> };
 }
+
+const OTHER = "factory/bze1z3mkcr2jz424w6m49frgjmy9uhlrx69phqwg3l/uctr";
+const HOLDER = "bze1holderxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx";
+
+/** A `/txs` item: one message unless `over` says otherwise. */
+const summary = (n: number, typeUrl: string, body: Record<string, unknown>, over: Partial<ScanTxSummary> = {}): ScanTxSummary => ({
+    height: 1000 - n, tx_index: 0, hash: hash(n), time: "2026-12-10T10:00:00Z", success: true, msg_count: 1, msg_types: [typeUrl],
+    fee: [{denom: "ubze", amount: "5000"}], signer: HOLDER, first_message: {type_url: typeUrl, module: "rewards", body}, ...over,
+});
+const poolExit = (n: number, denom = DENOM, over: Partial<ScanTxSummary> = {}) => summary(n, MSG.exitDenomReward, {creator: HOLDER, denom}, over);
+const programExit = (n: number, rewardId: string, over: Partial<ScanTxSummary> = {}) => summary(n, MSG.exitStaking, {creator: HOLDER, reward_id: rewardId}, over);
+
+/** A read pool exit transaction with its `DenomRewardExitEvent`. */
+const poolExitTx = (n: number, denom: string, amount: string): ScanTx => ({
+    ...txOf(hash(n)), height: 1000 - n, msg_count: 1, msg_types: [MSG.exitDenomReward], transfers: [],
+    messages: [{
+        msg_index: 0, type_url: MSG.exitDenomReward, sender: HOLDER, module: "rewards", body: {creator: HOLDER, denom},
+        events: [{type: "bze.rewards.DenomRewardExitEvent", attrs: {denom, address: HOLDER, amount}}],
+    }],
+});
+
+const PROGRAMS = [
+    {reward_id: "0007", staking_denom: DENOM, prize_denom: "ubze"},
+    {reward_id: "0008", staking_denom: OTHER, prize_denom: "ubze"},
+] as StakingRewardSDKType[];
+
+/** `/txs` answering each exit type from its own list, filter honoured. */
+const byType = (lists: Partial<Record<string, ScanTxSummary[]>>): TxsFn => async (params) => ({items: lists[params?.type ?? ""] ?? [], next_cursor: null});
 
 function render(client: ScanClient, rows = 5) {
     const queryClient = new QueryClient({defaultOptions: {queries: {retry: false, retryDelay: 0}}});
@@ -53,7 +89,7 @@ function render(client: ScanClient, rows = 5) {
         </QueryClientProvider>
     );
 
-    return renderHook(() => useTokenActivity(TOKEN, {rows}), {wrapper});
+    return renderHook(() => useTokenActivity(TOKEN, {rows, loadPrograms: async () => PROGRAMS}), {wrapper});
 }
 
 describe("useTokenActivity", () => {
@@ -126,5 +162,94 @@ describe("useTokenActivity", () => {
         act(() => result.current.retry());
         await waitFor(() => expect(result.current.rows.map((row) => row.txHash)).toEqual([hash(1), hash(2)]));
         expect(result.current.isLoadMoreError).toBe(false);
+    });
+
+    it("merges the token's unstakes by height: a pool exit with its amount, a program exit without", async () => {
+        const txs = byType({
+            [MSG.exitDenomReward]: [poolExit(2), poolExit(4, OTHER)],
+            [MSG.exitStaking]: [programExit(3, "0007"), programExit(5, "0008")],
+        });
+        const client = mockClient([{items: [move(1), move(6)], next_cursor: null}], txs, {[hash(2)]: poolExitTx(2, DENOM, "700000")});
+        const {result} = render(client);
+
+        await waitFor(() => expect(result.current.rows.map((row) => row.txHash)).toEqual([hash(1), hash(2), hash(3), hash(6)]));
+        await waitFor(() => expect(result.current.rows[1].amount).toBe("700000"));
+        expect(result.current.rows[1]).toMatchObject({tag: "Unstake", title: "Unstaked from the holders pool", actor: HOLDER, fee: [{denom: "ubze", amount: "5000"}], detailed: true});
+        expect(result.current.rows[2]).toMatchObject({tag: "Unstake", title: "Unstaked from reward program #7", amount: null});
+        expect(client.txs).toHaveBeenCalledWith({type: MSG.exitDenomReward, status: "success", cursor: null, limit: 100}, expect.anything());
+        expect(client.txs).toHaveBeenCalledWith({type: MSG.exitStaking, status: "success", cursor: null, limit: 100}, expect.anything());
+        // Other tokens' pool exits are never read.
+        expect(client.tx).not.toHaveBeenCalledWith(hash(4), expect.anything());
+    });
+
+    it("keeps only the real exits when Scan ignores the type filter, and reads no further pages", async () => {
+        const unfiltered: ScanPage<ScanTxSummary> = {
+            items: [poolExit(2), summary(3, MSG.multiSwap, {}), programExit(4, "0007"), poolExit(5, DENOM, {success: false})],
+            next_cursor: "more",
+        };
+        const client = mockClient([{items: [move(1)], next_cursor: null}], async () => unfiltered, {[hash(2)]: poolExitTx(2, DENOM, "1")});
+        const {result} = render(client);
+
+        await waitFor(() => expect(result.current.rows.map((row) => row.txHash)).toEqual([hash(1), hash(2), hash(4)]));
+        expect(result.current.rows.map((row) => row.title)).toEqual(["Sold NOAD", "Unstaked from the holders pool", "Unstaked from reward program #7"]);
+        expect(client.txs).toHaveBeenCalledTimes(2);
+    });
+
+    it("reads the next exit pages while Scan honours the filter", async () => {
+        const txs: TxsFn = async (params) => params?.type !== MSG.exitStaking
+            ? {items: [], next_cursor: null}
+            : params.cursor ? {items: [programExit(4, "0007")], next_cursor: null} : {items: [programExit(2, "0008")], next_cursor: "2"};
+        const client = mockClient([{items: [move(1)], next_cursor: null}], txs);
+        const {result} = render(client);
+
+        await waitFor(() => expect(result.current.rows.map((row) => row.txHash)).toEqual([hash(1), hash(4)]));
+        expect(client.txs).toHaveBeenCalledWith({type: MSG.exitStaking, status: "success", cursor: "2", limit: 100}, expect.anything());
+    });
+
+    it("reads a several-message exit to tell its token", async () => {
+        const multi = poolExit(2, DENOM, {msg_count: 2, msg_types: [MSG.claimDenomRewards, MSG.exitDenomReward], first_message: {type_url: MSG.claimDenomRewards, module: "rewards", body: {}}});
+        const detail = poolExitTx(2, DENOM, "42");
+        detail.messages = [{msg_index: 0, type_url: MSG.claimDenomRewards, sender: HOLDER, module: "rewards", body: {}, events: []}, {...detail.messages[0], msg_index: 1}];
+        const client = mockClient([{items: [move(1)], next_cursor: null}], byType({[MSG.exitDenomReward]: [multi]}), {[hash(2)]: detail});
+        const {result} = render(client);
+
+        await waitFor(() => expect(result.current.rows[1]).toMatchObject({txHash: hash(2), amount: "42", more: 1}));
+    });
+
+    it("keeps the transfer row of an exit that also moved the token (one row per hash)", async () => {
+        const client = mockClient(
+            [{items: [move(2, {msg_type: MSG.exitDenomReward, sender: "bze1rewards", recipient: TRADER})], next_cursor: null}],
+            byType({[MSG.exitDenomReward]: [poolExit(2)]}),
+            {[hash(2)]: poolExitTx(2, DENOM, "5")},
+        );
+        const {result} = render(client);
+
+        await waitFor(() => expect(client.txs).toHaveBeenCalledTimes(2));
+        await waitFor(() => expect(result.current.rows.every((row) => row.detailed)).toBe(true));
+        expect(result.current.rows.map((row) => row.txHash)).toEqual([hash(2)]);
+        expect(result.current.rows[0].title).toBe("Started unstaking");
+    });
+
+    it("holds back exits older than the transfers loaded until their page arrives", async () => {
+        const client = mockClient(
+            [{items: [move(1), move(2), move(3)], next_cursor: "1"}, {items: [move(9)], next_cursor: null}],
+            byType({[MSG.exitStaking]: [programExit(5, "0007")]}),
+        );
+        const {result} = render(client, 2);
+
+        await waitFor(() => expect(client.txs).toHaveBeenCalledTimes(2));
+        await waitFor(() => expect(result.current.rows.map((row) => row.txHash)).toEqual([hash(1), hash(2)]));
+        act(() => result.current.loadMore());
+        await waitFor(() => expect(result.current.rows.map((row) => row.txHash)).toEqual([hash(1), hash(2), hash(3), hash(5)]));
+    });
+
+    it("shows the transfer rows when reading the unstakes fails", async () => {
+        const client = mockClient([{items: [move(1)], next_cursor: null}], async () => {
+            throw new ScanError("BZE Scan answered 502", 502);
+        });
+        const {result} = render(client);
+
+        await waitFor(() => expect(result.current.rows).toHaveLength(1));
+        expect(result.current).toMatchObject({isError: false, isLoading: false});
     });
 });

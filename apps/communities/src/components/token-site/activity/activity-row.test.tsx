@@ -53,6 +53,14 @@ describe("ActivityRow", () => {
         expect(screen.getByLabelText("Loading the fee")).toBeInTheDocument();
     });
 
+    it("shows no amount for a reward program unstake, only its fee", () => {
+        renderRow({row: {...ROW, tag: "Unstake", title: "Unstaked from reward program #7", amount: null, direction: "none"}});
+
+        expect(screen.getByText("Unstaked from reward program #7")).toBeInTheDocument();
+        expect(screen.queryByText(/NOAD/)).not.toBeInTheDocument();
+        expect(screen.getByText("Fee 0.00093 BZE")).toBeInTheDocument();
+    });
+
     it("signs the amount from the actor's side when asked", () => {
         const {unmount} = renderRow({signed: true});
         expect(screen.getByText("−1,000 NOAD")).toBeInTheDocument();
