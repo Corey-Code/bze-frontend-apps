@@ -71,8 +71,8 @@ test("a Factory token: header and the groups, with no admin action", async ({pag
 test("an unknown denom gets the not-found state", async ({page}) => {
     await page.goto(`/tokens/token?denom=${MISSING_TOKEN}`);
 
-    await expect(page.getByText("We couldn't find this token.")).toBeVisible();
-    await expect(page.getByTestId("token-page-state").getByRole("link", {name: /All tokens/})).toHaveAttribute("href", "/tokens");
+    await expect(page.getByText("Token not found")).toBeVisible();
+    await expect(page.getByTestId("not-found-card").getByRole("link", {name: /Browse all tokens/})).toHaveAttribute("href", "/tokens");
 });
 
 test("a token not made with Factory points to its DEX page", async ({page}) => {

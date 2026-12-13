@@ -2,18 +2,18 @@
 
 import React, { Suspense, useEffect } from 'react'
 import NextLink from 'next/link'
-import { Box, Button, Grid, VStack } from '@chakra-ui/react'
-import { LuArrowLeft, LuSearchX } from 'react-icons/lu'
+import { Box, Grid, VStack } from '@chakra-ui/react'
+import { LuSearchX } from 'react-icons/lu'
 import {
     AppLink,
     Asset,
     HgCard,
+    NotFoundCard,
     PageContainer,
     PageState,
     Shimmer,
     getChainName,
     getDexApp,
-    hgVariant,
     prettyAmount,
     uAmountToBigNumberAmount,
     useAssets,
@@ -136,10 +136,10 @@ function TokenPageContent() {
     const access = tokenPageAccess(denom, asset)
     if (access === 'token' && asset) return <TokenPageBody asset={asset} />
 
-    return (
-        <PageContainer pt="32px" pb="64px">
-            <HgCard p="16px" data-testid="token-page-state">
-                {access === 'not-factory' && asset ? (
+    if (access === 'not-factory' && asset) {
+        return (
+            <PageContainer pt="32px" pb="64px">
+                <HgCard p="16px" data-testid="token-page-state">
                     <PageState
                         kind="empty"
                         icon={<LuSearchX />}
@@ -147,23 +147,20 @@ function TokenPageContent() {
                         description={`${asset.ticker} wasn't created with Factory. Its page is on the DEX.`}
                         action={<AppLink app="dex" href={`${getDexApp().href}/assets/details?denom=${encodeURIComponent(asset.denom)}`}>DEX</AppLink>}
                     />
-                ) : (
-                    <PageState
-                        kind="not-found"
-                        icon={<LuSearchX />}
-                        title="We couldn't find this token."
-                        description="Check the link, or find the token in the list of every Factory token."
-                        action={(
-                            <Button asChild variant={hgVariant('secondary')} size="lg">
-                                <NextLink href={TOKENS_PATH}>
-                                    <LuArrowLeft />
-                                    All tokens
-                                </NextLink>
-                            </Button>
-                        )}
-                    />
-                )}
-            </HgCard>
+                </HgCard>
+            </PageContainer>
+        )
+    }
+
+    return (
+        <PageContainer pt="32px" pb="64px">
+            <NotFoundCard
+                title="Token not found"
+                description="We couldn't find one for this link. It may be on mainnet or testnet only."
+                actionLabel="Browse all tokens"
+                href={TOKENS_PATH}
+                linkAs={NextLink}
+            />
         </PageContainer>
     )
 }

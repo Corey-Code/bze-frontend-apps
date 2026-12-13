@@ -158,8 +158,10 @@ describe("the description", () => {
 });
 
 describe("the tabs", () => {
-    it("Overview, Proposals and History link to their URLs; the active one is marked", () => {
+    it("Overview, Proposals, History and Treasury link to their URLs; the active one is marked", () => {
         renderShell({active: "history"});
+        expect(screen.getByTestId("dao-tab-treasury")).toHaveAttribute("href", "/dao/4?tab=treasury");
+        expect(screen.getByTestId("dao-tab-treasury")).toHaveTextContent(/^Treasury$/);
         expect(screen.getByTestId("dao-tab-overview")).toHaveAttribute("href", "/dao/4");
         expect(screen.getByTestId("dao-tab-proposals")).toHaveAttribute("href", "/dao/4?tab=proposals");
         expect(screen.getByTestId("dao-tab-history")).toHaveAttribute("href", "/dao/4?tab=history");

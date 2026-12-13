@@ -94,7 +94,8 @@ export const YourVoteCard = ({actions, model, mine, formatWeight, onConnect}: Pr
             rows={[
                 {label: 'Weight', value: formatWeight(ballot.weight)},
                 ...ballot.shares.map((s) => ({label: sourceLabel(s.source), value: formatWeight(s.amount), testId: 'my-ballot-share'})),
-                ...notCounted.map((n) => ({label: sourceLabel(n.source), value: '0 (joined after it started)'})),
+                // a source with a share on the ballot already has its row; the part added after the start is the line under it
+                ...notCounted.filter((n) => !ballot.shares.some((s) => s.source === n.source)).map((n) => ({label: sourceLabel(n.source), value: '0 (joined after it started)'})),
             ]}
         />
     );
@@ -106,8 +107,8 @@ export const YourVoteCard = ({actions, model, mine, formatWeight, onConnect}: Pr
         if (mine.loading) return <Shell featured={false} pill={null}><Shimmer h="40px" borderRadius="12px" aria-hidden /></Shell>;
         if (ballot) return <Shell featured={false} pill={votedPill}>{ballotRows && <div data-testid="my-ballot">{ballotRows}</div>}</Shell>;
         return (
-            <Shell featured={false} pill={<Pill tone="neutral">Didn&apos;t vote</Pill>}>
-                <Text testId="not-voted">{mine.error ? 'Your vote could not be read from the chain right now.' : 'You did not vote on this proposal.'}</Text>
+            <Shell featured={false} pill={<Pill tone="neutral">No vote</Pill>}>
+                <Text testId="not-voted">{mine.error ? 'Your vote could not be read from the chain right now.' : 'This wallet has no vote on this proposal.'}</Text>
             </Shell>
         );
     }

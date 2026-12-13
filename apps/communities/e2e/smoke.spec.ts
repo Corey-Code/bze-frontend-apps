@@ -38,8 +38,8 @@ test("a token page opened by URL shows the token", async ({page}) => {
 test("an unknown denom shows the not-found state", async ({page}) => {
     await page.goto(tokenPage(`${CREATOR}/doesnotexist`));
 
-    await expect(page.getByText("Token not found")).toBeVisible();
-    await expect(page.getByRole("button", {name: "Browse all tokens"})).toBeVisible();
+    await expect(page.getByTestId("not-found-card").getByText("Token not found")).toBeVisible();
+    await expect(page.getByTestId("not-found-card").getByRole("link", {name: /Browse all tokens/})).toHaveAttribute("href", "/");
 });
 
 test("the navbar's Apps menu lists the other BZE apps with their icons, Explorer included", async ({page}) => {

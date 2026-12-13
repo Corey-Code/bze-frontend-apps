@@ -29,8 +29,9 @@ beforeEach(() => {
 
 afterEach(() => vi.unstubAllGlobals());
 
+const FUTURE = "2999-12-01T00:00:00Z";
 const dao = (id: number, name: string) => ({id, name, type: "stake"});
-const proposal = (id: number, daoId: number, title = `P${id}`) => ({id, dao_id: daoId, title, status: "voting", voting_end: "2026-12-01T00:00:00Z", dao: {id: daoId, name: `DAO ${daoId}`, type: "stake"}});
+const proposal = (id: number, daoId: number, title = `P${id}`) => ({id, dao_id: daoId, title, status: "voting", voting_end: FUTURE, dao: {id: daoId, name: `DAO ${daoId}`, type: "stake"}});
 
 describe("DAO source usage reader", () => {
     it("is empty when no DAO uses the source", async () => {
@@ -52,8 +53,24 @@ describe("DAO source usage reader", () => {
         const usage = await createDaoSourceUsageReader().read("dr/ubze");
 
         expect(usage.openProposals.map((p) => [p.id, p.title, p.daoId])).toEqual([["10", "First", "3"], ["12", "Second", "3"]]);
-        expect(usage.openProposals[0].votingEnd).toBe("2026-12-01T00:00:00Z");
+        expect(usage.openProposals[0].votingEnd).toBe(FUTURE);
         expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining("source=dr%2Fubze"));
+    });
+
+    it("leaves out a proposal whose voting has ended, keeps one still running or without an end", async () => {
+        const now = Date.parse("2026-12-10T12:00:00Z");
+        routes["daos?source"] = {body: {items: [dao(3, "Club")], next_cursor: null}};
+        routes["dao-proposals?status"] = {body: {items: [
+            {...proposal(20, 3), voting_end: "2026-12-10T11:59:59Z"},
+            {...proposal(21, 3), voting_end: "2026-12-10T12:00:01Z"},
+            {...proposal(22, 3), voting_end: null},
+            {...proposal(23, 3), voting_end: "2026-12-10T12:00:00Z"},
+        ], next_cursor: null}};
+
+        const usage = await createDaoSourceUsageReader({now: () => now}).read("sr/1");
+
+        expect(usage.openProposals.map((p) => [p.id, p.votingEnd])).toEqual([["21", "2026-12-10T12:00:01Z"], ["22", null]]);
+        expect(usage.daos).toEqual([{id: "3", name: "Club"}]);
     });
 
     it("reads every page of the open proposals", async () => {
