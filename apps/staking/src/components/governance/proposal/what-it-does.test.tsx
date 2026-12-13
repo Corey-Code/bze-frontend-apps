@@ -35,6 +35,9 @@ describe("WhatItDoes — v8.3.0 messages", () => {
         expect(box).toHaveAttribute("data-emergency", "true");
         expect(box).toHaveTextContent("Emergency action");
         expect(box).toHaveTextContent("Reason given: bug");
+        // the title says it once; the sentence doesn't repeat it
+        expect(box).toHaveTextContent("Stop the chain at the next block.");
+        expect(box).not.toHaveTextContent("Emergency:");
     });
 
     it("links a real address and shows an untrusted one as plain text", () => {
