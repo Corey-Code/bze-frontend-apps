@@ -142,8 +142,9 @@ describe('CreateDaoFlow with a locked type and staking token', () => {
         expect(screen.queryByTestId('rules-edited')).toBeNull()
         next('Continue to review')
         expect((await screen.findByTestId('review-proposal deposit')).textContent).toContain('30,000 HONEY')
-        expect(screen.getByTestId('review-rules').textContent).toContain('Token community')
-        expect(screen.getByTestId('review-rules').textContent).not.toContain('edited')
+        // the done Rules step names the preset (the review row of a DAO shows the rules sentence)
+        expect(screen.getByTestId('step-rules').textContent).toContain('Token community')
+        expect(screen.getByTestId('step-rules').textContent).not.toContain('edited')
     })
 
     it('the rules step: a field error says how many fields to fix, an edit keeps the preset, the coins pin BZE then the staked token', async () => {
@@ -204,8 +205,10 @@ describe('the review', () => {
         expect((screen.getAllByLabelText('Turnout')[0] as HTMLInputElement).value).toBe('40')
         next('Continue to review')
         await screen.findByTestId('review')
-        expect(screen.getByTestId('review-rules').textContent).not.toContain('Token community')
-        expect(screen.getByTestId('review-rules').textContent).toContain('Custom rules')
+        // the done Rules step names the preset (the review row of a DAO shows the rules sentence)
+        expect(screen.getByTestId('step-rules').textContent).not.toContain('Token community')
+        expect(screen.getByTestId('step-rules').textContent).toContain('Custom rules')
+        expect(screen.getByTestId('review-rules').textContent).toContain('at least 40 % of all members')
     })
 })
 
