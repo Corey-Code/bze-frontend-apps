@@ -111,9 +111,9 @@ const SEND_GAS_BZE = new BigNumber(GAS_ESTIMATES.send.base)
     .shiftedBy(-6);
 const EXPECTED_MAX_BZE = new BigNumber(10).minus(SEND_GAS_BZE).toFixed();
 
-function renderForm(selectedTicker: string, formBalances: AssetBalance[] = balances, context: AssetsContextType = assetsContext) {
+function renderForm(selectedTicker: string, formBalances: AssetBalance[] = balances, context: AssetsContextType = assetsContext, defaultRecipient?: string) {
     return render(
-        <WalletSendForm balances={formBalances} onClose={vi.fn()} selectedTicker={selectedTicker} />,
+        <WalletSendForm balances={formBalances} onClose={vi.fn()} selectedTicker={selectedTicker} defaultRecipient={defaultRecipient} />,
         {
             wrapper: ({ children }: { children: ReactNode }) => (
                 <ChakraProvider value={defaultSystem}>
@@ -181,5 +181,24 @@ describe("Wallet send form Available balance", () => {
         fireEvent.click(screen.getByRole("button", { name: "Max" }));
 
         await waitFor(() => expect(amountInput().value).toBe(VDL_EXACT));
+    });
+});
+
+describe("Wallet send form recipient", () => {
+    const recipientInput = () => screen.getByPlaceholderText("bze...2a1b") as HTMLInputElement;
+    const TREASURY = "bze1treasuryaddressxxxxxxxxxxxxxxxxxxxxxx";
+
+    it("starts empty without a prefilled recipient, as the wallet sidebar opens it", () => {
+        renderForm("BZE");
+        expect(recipientInput().value).toBe("");
+    });
+
+    it("prefills the given recipient, which stays editable", () => {
+        renderForm("BZE", balances, assetsContext, TREASURY);
+        expect(recipientInput().value).toBe(TREASURY);
+        expect(recipientInput()).not.toHaveAttribute("readonly");
+
+        fireEvent.change(recipientInput(), { target: { value: "bze1other" } });
+        expect(recipientInput().value).toBe("bze1other");
     });
 });

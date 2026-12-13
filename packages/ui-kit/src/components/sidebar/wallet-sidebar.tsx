@@ -174,13 +174,18 @@ export interface WalletSendFormProps {
     onClose: () => void;
     /** Ticker to preselect ('' = none). */
     selectedTicker: string;
+    /**
+     * Recipient to prefill (e.g. a DAO's treasury address); it can still be edited and Cancel
+     * brings it back. Omitted, the field starts empty as in the sidebar.
+     */
+    defaultRecipient?: string;
 }
 
 /**
  * The wallet sidebar's "Send Coins" form. Exported on its own so it can be rendered (and
  * tested) outside the sidebar; the sidebar mounts it as `SendForm`.
  */
-export const WalletSendForm = ({balances, onClose, selectedTicker}: WalletSendFormProps) => {
+export const WalletSendForm = ({balances, onClose, selectedTicker, defaultRecipient = ''}: WalletSendFormProps) => {
     // Send form state
     const [isLoading, setIsLoading] = useState(false)
     const [selectedCoin, setSelectedCoin] = useState<AssetBalance|undefined>()
@@ -188,7 +193,7 @@ export const WalletSendForm = ({balances, onClose, selectedTicker}: WalletSendFo
     const [sendAmount, setSendAmount] = useState('')
     const [sendAmountError, setSendAmountError] = useState('')
 
-    const [recipient, setRecipient] = useState('')
+    const [recipient, setRecipient] = useState(defaultRecipient)
     const [recipientError, setRecipientError] = useState('')
 
     const [memo, setMemo] = useState('')
@@ -231,9 +236,9 @@ export const WalletSendForm = ({balances, onClose, selectedTicker}: WalletSendFo
     const resetSendForm = useCallback(() => {
         setSelectedCoin(undefined)
         setSendAmount('')
-        setRecipient('')
+        setRecipient(defaultRecipient)
         setMemo('')
-    }, [])
+    }, [defaultRecipient])
 
     const handleSend = useCallback(async () => {
         if (!isValidForm) {

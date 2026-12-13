@@ -8,7 +8,9 @@ export interface TreasuryRow {
     amount: string;
     /** "≈ $9,120"; empty when the token has no price. */
     usd: string;
-    /** The letter of the badge and its two colours. */
+    /** The token's logo URL; empty when the app knows none (the letter badge is shown). */
+    logo: string;
+    /** The letter of the badge and its two colours: the logo's fallback. */
     badge: {letter: string; from: string; to: string; ink: string};
 }
 
@@ -25,6 +27,8 @@ export interface TreasuryCoinInfo {
     amount: (denom: string, amount: string) => string;
     /** The coin's value in USD; null (or zero) when there is no price. */
     usdValue: (coin: {denom: string; amount: string}) => BigNumber | null;
+    /** The token's logo URL; undefined or empty when unknown. */
+    logo?: (denom: string) => string | undefined;
 }
 
 /** "≈ $9,120" from 100 up, "≈ $12.50" below: the card's rounding. */
@@ -64,7 +68,7 @@ export function treasuryView(coins: readonly {denom: string; amount: string}[], 
             total = total.plus(value);
             priced += 1;
         }
-        return {denom: coin.denom, ticker, amount: info.amount(coin.denom, coin.amount), usd: value && has ? formatUsd(value) : '', badge: tokenBadge(ticker)};
+        return {denom: coin.denom, ticker, amount: info.amount(coin.denom, coin.amount), usd: value && has ? formatUsd(value) : '', logo: info.logo?.(coin.denom) ?? '', badge: tokenBadge(ticker)};
     });
     return {rows, total: priced > 0 ? formatUsd(total) : '', partial: priced > 0 && priced < coins.length};
 }

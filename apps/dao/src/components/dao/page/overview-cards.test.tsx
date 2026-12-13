@@ -1,6 +1,6 @@
 import type {ReactNode} from "react";
 import {describe, expect, it, vi} from "vitest";
-import {render, screen, within} from "@testing-library/react";
+import {fireEvent, render, screen, waitFor, within} from "@testing-library/react";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
 import BigNumber from "bignumber.js";
 import type {DaoVotingPowerResponse} from "@bze/bze-ui-kit";
@@ -11,9 +11,13 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => ({
     useToast: () => ({toast: {error: vi.fn()}}),
     getDexApp: () => ({href: "https://dex.example"}),
     useAssets: () => ({
-        getAsset: (denom: string) => (denom === "ubze" || denom === "uhoney" ? {denom, decimals: 6} : undefined),
-        denomTicker: (denom: string) => (({ubze: "BZE", uhoney: "HONEY"}) as Record<string, string>)[denom] ?? denom,
+        getAsset: (denom: string) => (denom === "ubze" || denom === "uhoney" ? {denom, decimals: 6} : denom === "uwasp" ? {denom, decimals: 6, logo: "https://logos.example/wasp.svg"} : undefined),
+        denomTicker: (denom: string) => (({ubze: "BZE", uhoney: "HONEY", uwasp: "WASP"}) as Record<string, string>)[denom] ?? denom,
     }),
+    useBalances: () => ({assetsBalances: [], isLoading: false}),
+    WalletSendForm: ({defaultRecipient, onClose}: {defaultRecipient?: string; onClose: () => void}) => (
+        <div data-testid="send-form" data-recipient={defaultRecipient}><button type="button" onClick={onClose}>Cancel</button></div>
+    ),
     useAssetsValue: () => ({
         denomUsdValue: (denom: string, amount: BigNumber) => (denom === "ubze" ? amount.shiftedBy(-6).multipliedBy(0.04) : new BigNumber(0)),
     }),
@@ -67,6 +71,40 @@ describe("Treasury", () => {
         empty.unmount();
         wrap(<TreasuryPanel treasury={{ok: false}} />);
         expect(screen.getByTestId("treasury-panel")).toHaveTextContent("could not be read");
+    });
+
+    it("R9: a token with a logo shows it, on the desktop row and the phone row; the letter badge only stands in without one", () => {
+        wrap(<TreasuryPanel treasury={{ok: true, value: [{denom: "uwasp", amount: "1000000"}, {denom: "uhoney", amount: "1000000"}]}} />);
+        const [wasp, honey] = screen.getAllByTestId("treasury-row");
+        expect(within(wasp).getByRole("img")).toHaveAttribute("src", "https://logos.example/wasp.svg");
+        expect(within(wasp).queryByTestId("treasury-badge")).toBeNull();
+        expect(within(honey).queryByRole("img")).toBeNull();
+        expect(within(honey).getByTestId("treasury-badge")).toHaveTextContent("H");
+
+        const [phoneWasp, phoneHoney] = screen.getAllByTestId("treasury-phone-row");
+        expect(within(phoneWasp).getByRole("img")).toHaveAttribute("src", "https://logos.example/wasp.svg");
+        expect(within(phoneWasp).getByText("WASP")).toBeInTheDocument();
+        expect(within(phoneHoney).getByTestId("treasury-phone-badge")).toHaveTextContent("H");
+    });
+
+    it("W11: no Send to treasury without a DAO address to send to (no wallet)", () => {
+        wrap(<TreasuryPanel treasury={{ok: true, value: []}} />);
+        expect(screen.queryByTestId("treasury-send")).toBeNull();
+    });
+
+    it("W11: Send to treasury, on an empty treasury too, opens the wallet's send form with the DAO's address; Cancel closes it", async () => {
+        const DAO = "bze1daoaddressxxxxxxxxxxxxxxxxxxxxxxxxxxxx";
+        wrap(<TreasuryPanel treasury={{ok: true, value: []}} sendTo={DAO} />);
+        expect(screen.getByTestId("treasury-empty")).toBeInTheDocument();
+        fireEvent.click(screen.getByTestId("treasury-send"));
+        expect(await screen.findByTestId("send-form")).toHaveAttribute("data-recipient", DAO);
+        fireEvent.click(screen.getByRole("button", {name: "Cancel"}));
+        await waitFor(() => expect(screen.queryByTestId("send-form")).toBeNull());
+    });
+
+    it("W11: also with tokens in the treasury", () => {
+        wrap(<TreasuryPanel treasury={{ok: true, value: [{denom: "ubze", amount: "1"}]}} sendTo="bze1dao" />);
+        expect(screen.getByTestId("treasury-send")).toHaveTextContent("Send to treasury");
     });
 });
 
