@@ -20,7 +20,7 @@ const { queryParams, wallet, feeState, balances, payment, navigateMock, txMock, 
     wallet: { address: "bze1me" as string | undefined },
     feeState: { fee: { denom: "ubze", amount: "25000000" } as { denom: string; amount: string } | undefined },
     balances: { current: {} as Record<string, string> },
-    payment: { paysWithAlt: false, canPayFee: true },
+    payment: { paysWithAlt: false, canPayFee: true, shortMessage: undefined as string | undefined },
     navigateMock: vi.fn(),
     txMock: vi.fn(),
     restTx: { events: [] as unknown[] },
@@ -46,6 +46,7 @@ vi.mock("@/hooks/useFeePayment", () => ({
         canPayFee: payment.canPayFee,
         isLoading: false,
         method: payment.canPayFee ? "native" : "insufficient",
+        shortMessage: payment.shortMessage,
         gasFee: { denom: "ubze", amount: new BigNumber(0), displayAmount: new BigNumber(0), ticker: "BZE", isLoading: false },
     }),
 }));
@@ -154,6 +155,7 @@ beforeEach(() => {
     balances.current = { utok: "1000000000000", ubze: "1000000000" };
     payment.paysWithAlt = false;
     payment.canPayFee = true;
+    payment.shortMessage = undefined;
     daoParams.minLock = 5;
     navigateMock.mockReset();
     txMock.mockReset();
@@ -442,12 +444,13 @@ describe("Create a simple reward (/reward/new)", { timeout: 20_000 }, () => {
         it("counts the rewards and the fee together when the reward token is the fee token, unless the fee goes in the alternate token", async () => {
             // 30 BZE of rewards + 25 BZE fee, 40 BZE in the wallet: the budget step passes, Review blocks.
             balances.current = { utok: "0", ubze: "40000000" };
+            payment.shortMessage = "Not enough BZE: 15 BZE short.";
             const { unmount } = renderPage();
             await answerStake("utok");
             await answerBudget("1", "30", "ubze");
             await answerRules("0", "");
             expect(createButton()).toBeDisabled();
-            expect(screen.getByText("Not enough BZE: you hold 40 BZE.")).toBeInTheDocument();
+            expect(screen.getByText("Not enough BZE: 15 BZE short.")).toBeInTheDocument();
             unmount();
 
             payment.paysWithAlt = true;
@@ -456,6 +459,16 @@ describe("Create a simple reward (/reward/new)", { timeout: 20_000 }, () => {
             await answerBudget("1", "30", "ubze");
             await answerRules("0", "");
             expect(createButton()).toBeEnabled();
+        });
+
+        it("never shows a blank fee note when the fee check has no sentence", async () => {
+            balances.current = { utok: "0", ubze: "40000000" };
+            renderPage();
+            await answerStake("utok");
+            await answerBudget("1", "30", "ubze");
+            await answerRules("0", "");
+            expect(createButton()).toBeDisabled();
+            expect(screen.getByText("Not enough BZE.")).toBeInTheDocument();
         });
 
         it("can be walked without a wallet, which it then asks for", async () => {

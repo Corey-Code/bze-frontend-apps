@@ -314,7 +314,7 @@ test.describe("creating a SubDAO", () => {
 
         await expect(dialog.getByTestId("review-voters")).toHaveText("None yet, Founders runs it");
         await expect(dialog.getByTestId("fee-amount")).toHaveText("Paid from Founders's treasury: 50,000 TBZE, burned");
-        await expect(dialog.getByTestId("fee-balance")).toContainText("Treasury holds 250,000 TBZE ✓ enough");
+        await expect(dialog.getByTestId("fee-balance")).toHaveText("Treasury holds enough TBZE");
         await dialog.getByRole("button", {name: "Add to proposal"}).click();
         await expect(page.getByTestId("sub-dao-dialog")).toHaveCount(0);
 

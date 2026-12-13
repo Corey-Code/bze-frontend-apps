@@ -42,6 +42,7 @@ vi.mock("@/hooks/useFeePayment", () => ({
         canPayFee: payment.canPayFee,
         isLoading: false,
         method: payment.canPayFee ? "native" : "insufficient",
+        shortMessage: payment.canPayFee ? undefined : "Not enough BZE: 24,990.004 BZE short.",
         gasFee: { amount: new BigNumber(4000), displayAmount: new BigNumber("0.004"), ticker: "BZE", isLoading: false },
     }),
 }));
@@ -391,7 +392,7 @@ describe("Create a token (/token/new)", { timeout: 20_000 }, () => {
         it.each([
             ["no wallet", () => { wallet.address = undefined; }, "Connect your wallet."],
             ["the fee is unknown", () => { feeState.fee = undefined; }, "Could not load the current fee from the chain. Please refresh and try again."],
-            ["the fee can't be paid", () => { payment.canPayFee = false; }, "Not enough BZE: you hold 10 BZE."],
+            ["the fee can't be paid", () => { payment.canPayFee = false; }, "Not enough BZE: 24,990.004 BZE short."],
         ])("keeps Create token disabled when %s", async (_name, setup, note) => {
             setup();
             renderPage();
