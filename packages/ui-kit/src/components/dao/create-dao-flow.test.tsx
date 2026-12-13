@@ -614,6 +614,21 @@ describe('the wizard steps (Factory flow)', () => {
         expect(screen.getByTestId('type-static').getAttribute('aria-checked')).toBe('true')
     })
 
+    it('a Stakers draft with no type picked: picking Stakers counts as the answer and the rewards are read once', async () => {
+        const getSources = vi.fn(async () => SOURCES)
+        const base = initialDraft({creator: CREATOR, preset: {type: 'DAO_TYPE_STAKE'}})
+        renderFlow({preset: {name: 'Hive Council'}, draft: {...base, typeChosen: false}, services: services({getSources})})
+        await screen.findByTestId('create-dao-flow')
+        expect(screen.getByTestId('type-stake').getAttribute('aria-checked')).toBe('false')
+        expect((screen.getByRole('button', {name: 'Continue'}) as HTMLButtonElement).disabled).toBe(true)
+
+        fireEvent.click(screen.getByTestId('type-stake'))
+        expect(screen.getByTestId('type-stake').getAttribute('aria-checked')).toBe('true')
+        next(); next()
+        await screen.findByTestId('source-picker')
+        expect(getSources).toHaveBeenCalledTimes(1)
+    })
+
     it('names the people step Members for a member list and Voters for Stakers', async () => {
         renderFlow({preset: {name: 'Hive Council', members: [CREATOR]}, locked: {type: true}})
         await screen.findByTestId('create-dao-flow')

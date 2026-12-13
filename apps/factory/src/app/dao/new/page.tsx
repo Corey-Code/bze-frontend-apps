@@ -115,6 +115,7 @@ function DaoNewContent() {
             baseline.current = { key: flowKey, json }
         } else if (baseline.current.json !== json) {
             saveDaoDraft(d)
+            setSavedDraft(d)
             setHasDraft(true)
         }
     }, [flowKey])

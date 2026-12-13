@@ -494,13 +494,8 @@ const Wizard = ({preset, locked, draft: savedDraft, onDraftChange, services, par
     const chooseType = (type: CreateDaoDraft['type']) => {
         if (type === draft.type) {
             // the type the draft starts with is no answer until it is picked
-            if (!draft.typeChosen) {
-                patch({typeChosen: true});
-                if (type === 'DAO_TYPE_STAKE' && sources.status === 'idle' && !(subDao && draft.votersLater)) {
-                    setSources({status: 'loading'});
-                    setAttempt(a => a + 1);
-                }
-            }
+            // (a Stakers draft already reads its rewards from the start, so there is nothing more to load)
+            if (!draft.typeChosen) patch({typeChosen: true});
             return;
         }
         const keepPreset = isRulesEdited(draft.presetId, draft.rules, {depositDenom: stakingDenomOf(draft, ctx), nativeDenom, supplyOf});

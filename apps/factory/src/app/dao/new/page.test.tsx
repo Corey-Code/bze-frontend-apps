@@ -482,16 +482,48 @@ describe("/dao/new draft", () => {
         expect(lastFlow().draft).toMatchObject({ name: "Hive Council", type: "DAO_TYPE_STATIC_LIST" });
     });
 
-    it("ignores a draft it cannot read, and a draft saved before a type was picked asks who votes again", () => {
-        saveDaoDraft({ type: "nonsense" } as never);
+    it("ignores a draft with no type, or one that is no object", () => {
+        const noType: Record<string, unknown> = draft();
+        delete noType.type;
+        saveDaoDraft(noType as never);
         renderPage();
         expect(screen.getByRole("radiogroup", { name: "Who votes" })).toBeInTheDocument();
         expect(screen.queryByTestId("create-dao-flow")).not.toBeInTheDocument();
+        expect(screen.queryByText("Draft saved in this browser")).not.toBeInTheDocument();
         cleanup();
 
+        saveDaoDraft("nonsense" as never);
+        renderPage();
+        expect(screen.getByRole("radiogroup", { name: "Who votes" })).toBeInTheDocument();
+        expect(screen.queryByTestId("create-dao-flow")).not.toBeInTheDocument();
+    });
+
+    it("restores a draft with no admin choice, leaving that field out for the flow's default", () => {
+        const noAdmin: Record<string, unknown> = draft();
+        delete noAdmin.adminChoice;
+        saveDaoDraft(noAdmin as never);
+        renderPage();
+        expect(screen.getByTestId("create-dao-flow")).toBeInTheDocument();
+        expect(lastFlow().draft).toMatchObject({ name: "Hive Council", type: "DAO_TYPE_STATIC_LIST" });
+        expect(lastFlow().draft).not.toHaveProperty("adminChoice");
+    });
+
+    it("a draft saved before a type was picked asks who votes again", () => {
         saveDaoDraft(draft({ typeChosen: false }) as never);
         renderPage();
         expect(screen.getByRole("radiogroup", { name: "Who votes" })).toBeInTheDocument();
         expect(screen.queryByTestId("create-dao-flow")).not.toBeInTheDocument();
+    });
+
+    it("Edit Type then picking again remounts the flow from the latest saved draft", async () => {
+        renderPage();
+        await chooseVoters(/A member list/);
+        report(draft({ name: "" }));
+        report(draft({ name: "First" }));
+        report(draft({ name: "Latest" }));
+        await userEvent.click(screen.getByRole("button", { name: "Edit Type" }));
+        await chooseVoters(/Stakers/);
+        await chooseVoters(/A member list/);
+        expect(lastFlow().draft).toMatchObject({ name: "Latest" });
     });
 });
