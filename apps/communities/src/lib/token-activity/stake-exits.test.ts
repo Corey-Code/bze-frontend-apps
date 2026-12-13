@@ -54,10 +54,10 @@ describe("exitUnlock", () => {
             .toEqual({state: "unlocked", date: NOW, amount: "700000"});
     });
 
-    it("gives a program exit an amount only from its one pending unlock", () => {
+    it("gives a program exit no amount, and no line while the signer has nothing pending in it", () => {
         const exit = {kind: "program", rewardId: "0007"} as const;
-        expect(exitUnlock({exit, time, lockDays: 3, pending: [{amount: "5"}], now: NOW})?.amount).toBe("5");
-        expect(exitUnlock({exit, time, lockDays: 3, pending: [{amount: "5"}, {amount: "6"}], now: NOW})?.amount).toBeUndefined();
-        expect(exitUnlock({exit, time, lockDays: 1, pending: [{amount: "5"}], now: NOW})).toEqual({state: "unlocked", date: NOW});
+        expect(exitUnlock({exit, time, lockDays: 3, pending: [{unlockEpoch: 9}], now: NOW})).toEqual({state: "unlocking", date: new Date(NOW.getTime() + 2 * DAY)});
+        expect(exitUnlock({exit, time, lockDays: 3, pending: [], now: NOW})).toBeUndefined();
+        expect(exitUnlock({exit, time, lockDays: 1, pending: [], now: NOW})).toEqual({state: "unlocked", date: NOW});
     });
 });

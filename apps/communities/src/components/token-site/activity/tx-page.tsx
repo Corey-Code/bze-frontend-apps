@@ -1,13 +1,13 @@
 'use client';
 
-import React, {Suspense, useMemo} from "react";
+import React, {Suspense, useContext, useMemo} from "react";
 import {chakra, Flex} from "@chakra-ui/react";
 import {useSearchParams} from "next/navigation";
 import {LuArrowRight} from "react-icons/lu";
-import {type Asset, DEFAULT_DENOM_BRANDING, useAssets} from "@bze/bze-ui-kit";
+import {type Asset, AssetsContext, DEFAULT_DENOM_BRANDING, useAssets} from "@bze/bze-ui-kit";
 
 import {useScanTx} from "@/hooks/token-activity";
-import {usePoolExitUnlock, useProgramExitUnlock} from "@/hooks/token-site/useStakeExitUnlock";
+import {useExitPrograms, usePoolExitUnlock, useProgramExitUnlock} from "@/hooks/token-site/useStakeExitUnlock";
 import {useTokenWallet} from "@/hooks/token-site/useTokenWallet";
 import {useDenomParam} from "@/hooks/useNavigation";
 import {
@@ -86,25 +86,26 @@ function UnlockText({asset, unlock}: { asset: Asset; unlock: ExitUnlock | undefi
     );
 }
 
-function PoolUnlock({asset, exit, time}: { asset: Asset; exit: Extract<StakeExit, { kind: "pool" }>; time: string }) {
+type PoolExit = Extract<StakeExit, { kind: "pool" }>;
+type ProgramExit = Extract<StakeExit, { kind: "program" }>;
+
+function PoolUnlock({asset, exit, time}: { asset: Asset; exit: PoolExit; time: string }) {
     return <UnlockText asset={asset} unlock={usePoolExitUnlock(exit, time)}/>;
 }
 
-function ProgramUnlock({asset, exit, time, signer}: { asset: Asset; exit: Extract<StakeExit, { kind: "program" }>; time: string; signer: string }) {
-    const {unlock, stakingDenom} = useProgramExitUnlock(exit, time, signer);
-    return stakingDenom === asset.denom ? <UnlockText asset={asset} unlock={unlock}/> : null;
+function ProgramUnlock({asset, exit, lockDays, time, signer}: { asset: Asset; exit: ProgramExit; lockDays: number; time: string; signer: string }) {
+    return <UnlockText asset={asset} unlock={useProgramExitUnlock(exit, lockDays, time, signer)}/>;
 }
 
-/** The unlock line of the token's unstake in the transaction, from the chain's lock and pending unlocks. */
-function ExitUnlockLine({asset, tx}: { asset: Asset; tx: ScanTx }) {
-    if (!tx.success) return null;
+/** The token's unstake in the transaction: its holders pool exit, else the exit of a program staking it. */
+function useTokenExit(tx: ScanTx, denom: string) {
     const exits = exitsOfTx(tx);
-    const pool = exits.find((exit): exit is Extract<StakeExit, { kind: "pool" }> => exit.kind === "pool" && exit.denom === asset.denom);
-    if (pool) return <PoolUnlock asset={asset} exit={pool} time={tx.time}/>;
-    const program = exits.find((exit): exit is Extract<StakeExit, { kind: "program" }> => exit.kind === "program");
-    if (program && tx.signer) return <ProgramUnlock asset={asset} exit={program} time={tx.time} signer={tx.signer}/>;
+    const programExits = exits.filter((exit): exit is ProgramExit => exit.kind === "program");
+    const programs = useExitPrograms(programExits.length > 0);
+    const pool = exits.find((exit): exit is PoolExit => exit.kind === "pool" && exit.denom === denom);
+    const program = programExits.find((exit) => programs?.get(exit.rewardId)?.staking_denom === denom);
 
-    return null;
+    return {exits, pool, program, programOf: (exit: ProgramExit) => programs?.get(exit.rewardId)};
 }
 
 interface DetailRow {
@@ -123,14 +124,22 @@ function TxContent({asset, tx}: { asset: Asset; tx: ScanTx }) {
     const tag = row?.tag ?? tagOf(typeUrl);
     const isSwap = typeUrl === MSG.multiSwap;
     // A locked unstake moves no coins: it has no row, its exit names it.
-    const exits = exitsOfTx(tx);
+    const exit = useTokenExit(tx, asset.denom);
+    const assetsMap = useContext(AssetsContext)?.assetsMap;
+    const programTitle = (programExit: ProgramExit) => {
+        const prize = exit.programOf(programExit)?.prize_denom;
+        return exitTitle(programExit, prize ? assetsMap?.get(prize)?.ticker : undefined);
+    };
+    const shownExit = exit.pool ?? exit.program ?? exit.exits[0];
+    const exitHeadline = shownExit && (shownExit.kind === "program" ? programTitle(shownExit) : exitTitle(shownExit));
+    const programLock = exit.program ? exit.programOf(exit.program)?.lock : undefined;
     const when = `${utcDay(tx.time)} at ${utcClock(tx.time)} UTC`;
 
     const paid = summary.paid.length > 0 ? coins(summary.paid) : "Nothing";
     const received = summary.received.length > 0 ? coins(summary.received) : "Nothing";
     const headline = isSwap && summary.paid.length > 0 && summary.received.length > 0
         ? `Swapped ${paid} for ${received}`
-        : row?.title ?? (exits[0] ? exitTitle(exits.find((exit) => exit.kind === "pool" && exit.denom === asset.denom) ?? exits[0]) : "Transaction");
+        : row?.title ?? exitHeadline ?? "Transaction";
 
     const route = isSwap && summary.paid[0] ? routeDenoms(summary.paid[0].denom, summary.route) : [];
     const pools = summary.route.length;
@@ -184,7 +193,10 @@ function TxContent({asset, tx}: { asset: Asset; tx: ScanTx }) {
                         {sentence}
                     </chakra.p>
                 )}
-                <ExitUnlockLine asset={asset} tx={tx}/>
+                {tx.success && exit.pool && <PoolUnlock asset={asset} exit={exit.pool} time={tx.time}/>}
+                {tx.success && !exit.pool && exit.program && programLock !== undefined && tx.signer && (
+                    <ProgramUnlock asset={asset} exit={exit.program} lockDays={programLock} time={tx.time} signer={tx.signer}/>
+                )}
             </InnerHero>
 
             <TsFeaturedCard p={{base: "18px", md: "24px 28px"}} display="flex" alignItems="center" gap="16px 28px" flexWrap="wrap" data-testid="tx-summary">

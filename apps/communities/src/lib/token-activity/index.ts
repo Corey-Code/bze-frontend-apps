@@ -9,6 +9,6 @@ export {activityRow, activityRows, groupTransfers, type ActivityRow, type Activi
 export {formatCoin, formatCoins, formatUnits, formatWhen, shortAddress, shortHash} from "./format";
 export {ACTIVITY_PATH, ACTIVITY_SECTION_ID, HOLDER_PATH, TX_PATH, tokenActivityPath, tokenHolderPath, tokenSectionPath, tokenTxPath} from "./routes";
 export {
-    exitsOfPage, exitsOfSummary, exitsOfTx, exitTitle, exitUnlock, mergeStakeExits, programName, STAKE_EXIT_TYPES, stakeExitEntry, tokenExit,
-    type ActivityEntry, type ExitUnlock, type ExitUnlockInput, type StakeExit, type StakeExitEntry,
+    exitsOfPage, exitsOfSummary, exitsOfTx, exitTitle, exitUnlock, isOlder, mergeStakeExits, programName, STAKE_EXIT_TYPES, stakeExitEntry, tokenExit,
+    type ActivityEntry, type ExitUnlock, type ExitUnlockInput, type StakeExit, type StakeExitEntry, type TxPosition,
 } from "./stake-exits";

@@ -5,6 +5,7 @@ import {QueryClient, QueryClientProvider} from "@tanstack/react-query";
 
 import {MSG, type ScanClient, ScanError, type ScanPage, type ScanTransfer, type ScanTx, type ScanTxSummary, type TxsParams} from "@/lib/token-activity";
 import type {StakingRewardSDKType} from "@bze/bzejs/bze/rewards/store";
+import {AssetsContext} from "@bze/bze-ui-kit";
 
 import {ScanClientProvider} from "./scan-client";
 import {useTokenActivity} from "./useTokenActivity";
@@ -81,11 +82,15 @@ const PROGRAMS = [
 /** `/txs` answering each exit type from its own list, filter honoured. */
 const byType = (lists: Partial<Record<string, ScanTxSummary[]>>): TxsFn => async (params) => ({items: lists[params?.type ?? ""] ?? [], next_cursor: null});
 
-function render(client: ScanClient, rows = 5) {
+/** Renders the hook; with `tickers`, inside an assets context knowing those denoms' tickers. */
+function render(client: ScanClient, rows = 5, tickers?: Record<string, string>) {
     const queryClient = new QueryClient({defaultOptions: {queries: {retry: false, retryDelay: 0}}});
+    const assets = tickers ? {assetsMap: new Map(Object.entries(tickers).map(([denom, ticker]) => [denom, {denom, ticker}]))} : undefined;
     const wrapper = ({children}: { children: React.ReactNode }) => (
         <QueryClientProvider client={queryClient}>
-            <ScanClientProvider client={client}>{children}</ScanClientProvider>
+            <AssetsContext.Provider value={assets as never}>
+                <ScanClientProvider client={client}>{children}</ScanClientProvider>
+            </AssetsContext.Provider>
         </QueryClientProvider>
     );
 
@@ -251,5 +256,45 @@ describe("useTokenActivity", () => {
 
         await waitFor(() => expect(result.current.rows).toHaveLength(1));
         expect(result.current).toMatchObject({isError: false, isLoading: false});
+    });
+
+    it("names a program unstake by its prize's ticker when the asset is known", async () => {
+        const client = mockClient([{items: [move(1)], next_cursor: null}], byType({[MSG.exitStaking]: [programExit(3, "0007")]}));
+        const {result} = render(client, 5, {ubze: "BZE"});
+
+        await waitFor(() => expect(result.current.rows[1]?.title).toBe("Unstaked from the program paying BZE"));
+    });
+
+    it("shows one exit type when reading the other fails", async () => {
+        const txs: TxsFn = async (params) => {
+            if (params?.type === MSG.exitDenomReward) throw new ScanError("BZE Scan answered 502", 502);
+            return {items: [programExit(2, "0007")], next_cursor: null};
+        };
+        const client = mockClient([{items: [move(1)], next_cursor: null}], txs);
+        const {result} = render(client);
+
+        await waitFor(() => expect(result.current.rows.map((row) => row.txHash)).toEqual([hash(1), hash(2)]));
+    });
+
+    it("holds back everything older than where a cut-short exit read stopped, until more exits are read", async () => {
+        // Program exits: five pages of other tokens' exits (heights 990…986) and more after them.
+        const txs: TxsFn = async (params) => {
+            if (params?.type !== MSG.exitStaking) return {items: [], next_cursor: null};
+            const page = params.cursor ? Number(params.cursor) : 0;
+            return page < 5
+                ? {items: [programExit(10 + page, "0008")], next_cursor: String(page + 1)}
+                : {items: [programExit(30, "0007")], next_cursor: null};
+        };
+        const client = mockClient([{items: [move(1), move(50)], next_cursor: null}], txs);
+        const {result} = render(client);
+
+        await waitFor(() => expect(client.txs).toHaveBeenCalledTimes(6));
+        await waitFor(() => expect(result.current.rows.map((row) => row.txHash)).toEqual([hash(1)]));
+        expect(result.current.hasMore).toBe(true);
+
+        act(() => result.current.loadMore());
+        await waitFor(() => expect(result.current.rows.map((row) => row.txHash)).toEqual([hash(1), hash(30), hash(50)]));
+        expect(client.txs).toHaveBeenCalledWith({type: MSG.exitStaking, status: "success", cursor: "5", limit: 100}, expect.anything());
+        expect(result.current.hasMore).toBe(false);
     });
 });

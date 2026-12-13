@@ -94,15 +94,19 @@ export function tokenExit(exits: StakeExit[], denom: string, programDenoms: Read
         ?? exits.find((exit) => exit.kind === "program" && programDenoms.get(exit.rewardId) === denom);
 }
 
-/** "reward program #7" for reward id "0007". */
-export const programName = (rewardId: string): string => {
+/**
+ * A program as the app names it: "the program paying BZE" from its prize's ticker, else
+ * "reward program #7" (reward id "0007") when the prize asset is unknown.
+ */
+export const programName = (rewardId: string, prizeTicker?: string): string => {
+    if (prizeTicker) return `the program paying ${prizeTicker}`;
     const n = Number(rewardId);
     return `reward program #${Number.isSafeInteger(n) ? n : rewardId}`;
 };
 
-/** The exit's title: "Unstaked from the holders pool", "Unstaked from reward program #7". */
-export const exitTitle = (exit: StakeExit): string =>
-    exit.kind === "pool" ? "Unstaked from the holders pool" : `Unstaked from ${programName(exit.rewardId)}`;
+/** The exit's title: "Unstaked from the holders pool", "Unstaked from the program paying BZE". */
+export const exitTitle = (exit: StakeExit, prizeTicker?: string): string =>
+    exit.kind === "pool" ? "Unstaked from the holders pool" : `Unstaked from ${programName(exit.rewardId, prizeTicker)}`;
 
 /** An unstake in the Activity list, placed among the transfer rows by height and index. */
 export interface StakeExitEntry {
@@ -114,7 +118,7 @@ export interface StakeExitEntry {
  * The Activity row of an exit transaction: a holders pool exit shows its amount (null until
  * the transaction is read), a program exit none (the chain doesn't say).
  */
-export function stakeExitEntry(tx: ScanTxSummary, exit: StakeExit): StakeExitEntry {
+export function stakeExitEntry(tx: ScanTxSummary, exit: StakeExit, prizeTicker?: string): StakeExitEntry {
     return {
         txIndex: tx.tx_index,
         row: {
@@ -123,7 +127,7 @@ export function stakeExitEntry(tx: ScanTxSummary, exit: StakeExit): StakeExitEnt
             time: tx.time,
             tag: "Unstake",
             more: Math.max(tx.msg_count - 1, 0),
-            title: exitTitle(exit),
+            title: exitTitle(exit, prizeTicker),
             actor: tx.signer,
             actorLabel: null,
             amount: exit.kind === "pool" ? exit.amount ?? null : null,
@@ -137,28 +141,41 @@ export function stakeExitEntry(tx: ScanTxSummary, exit: StakeExit): StakeExitEnt
 
 export type ActivityEntry = { kind: "transfers"; group: TxGroup } | { kind: "exit"; exit: StakeExitEntry };
 
-const after = (a: { height: number; txIndex: number }, b: { height: number; txIndex: number }) =>
-    a.height !== b.height ? a.height > b.height : a.txIndex >= b.txIndex;
+/** A transaction's place in the chain: newest first is height, then index, descending. */
+export interface TxPosition {
+    height: number;
+    txIndex: number;
+}
+
+const notOlder = (a: TxPosition, b: TxPosition) => a.height !== b.height ? a.height > b.height : a.txIndex >= b.txIndex;
+
+/** `a` ran before `b`. */
+export const isOlder = (a: TxPosition, b: TxPosition): boolean => !notOlder(a, b);
 
 /**
  * The transfer groups and the exits in one list, newest first. An exit whose transaction has
- * transfer rows (an unlocked exit pays back at once) keeps the transfer row. While the
- * transfers have more pages, exits older than the last group loaded wait for them.
+ * transfer rows (an unlocked exit pays back at once) keeps the transfer row. Nothing older than
+ * what both lists are sure of shows: while the transfers have more pages, exits older than the
+ * last group loaded wait for them; while the exits were cut short (`exitsFloor`, the last
+ * transaction their read reached), everything older than that waits for more exits.
  */
-export function mergeStakeExits(groups: TxGroup[], exits: StakeExitEntry[], moreTransfers: boolean): ActivityEntry[] {
+export function mergeStakeExits(groups: TxGroup[], exits: StakeExitEntry[], moreTransfers: boolean, exitsFloor?: TxPosition): ActivityEntry[] {
     const hashes = new Set(groups.map((group) => group.txHash.toUpperCase()));
     const oldest = groups[groups.length - 1];
+    const keptGroups = exitsFloor ? groups.filter((group) => notOlder(group, exitsFloor)) : groups;
     const kept = exits.filter((exit) => {
+        const at = {height: exit.row.height, txIndex: exit.txIndex};
         if (hashes.has(exit.row.txHash.toUpperCase())) return false;
+        if (exitsFloor && !notOlder(at, exitsFloor)) return false;
         if (!moreTransfers) return true;
-        return oldest !== undefined && after({height: exit.row.height, txIndex: exit.txIndex}, oldest);
+        return oldest !== undefined && notOlder(at, oldest);
     });
 
     const entries: ActivityEntry[] = [
-        ...groups.map((group) => ({kind: "transfers" as const, group})),
+        ...keptGroups.map((group) => ({kind: "transfers" as const, group})),
         ...kept.map((exit) => ({kind: "exit" as const, exit})),
     ];
-    const position = (entry: ActivityEntry) => entry.kind === "transfers"
+    const position = (entry: ActivityEntry): TxPosition => entry.kind === "transfers"
         ? {height: entry.group.height, txIndex: entry.group.txIndex}
         : {height: entry.exit.row.height, txIndex: entry.exit.txIndex};
 
@@ -172,7 +189,7 @@ export function mergeStakeExits(groups: TxGroup[], exits: StakeExitEntry[], more
 export interface ExitUnlock {
     state: "unlocking" | "unlocked";
     date: Date;
-    /** Base units, when known: a pool exit's event amount, a program exit's pending unlock. */
+    /** Base units: a pool exit's event amount. A program exit has none (the chain doesn't say). */
     amount?: string;
 }
 
@@ -182,26 +199,28 @@ export interface ExitUnlockInput {
     time: string;
     /** The pool's or program's lock in days; undefined when unknown. */
     lockDays: number | undefined;
-    /** The signer's pending unlocks of that program (base units), from the chain. */
-    pending?: { amount: string }[];
+    /**
+     * A program exit's pending unlocks of the signer in that program, from the chain; while the
+     * lock runs, none means nothing is on its way back and there is no line.
+     */
+    pending?: { unlockEpoch: number }[];
     now: Date;
 }
 
 /**
  * The transaction page's unlock line. The chain pays an exited stake back `lock` days after the
  * exit (at the next hour epoch); with no lock it pays it in the exit itself and there is no
- * line. A program exit's amount is its pending unlock while that is the only one the signer has
- * in the program (the chain's exit event carries no amount).
+ * line. Only a pool exit has an amount: a program's pending unlocks merge every exit of the
+ * same hour, so theirs is not this exit's.
  */
 export function exitUnlock({exit, time, lockDays, pending, now}: ExitUnlockInput): ExitUnlock | undefined {
     const start = new Date(time).getTime();
     if (lockDays === undefined || lockDays <= 0 || !Number.isFinite(start)) return undefined;
 
     const date = new Date(start + lockDays * 24 * 60 * 60 * 1000);
-    if (date.getTime() <= now.getTime()) {
-        return {state: "unlocked", date, ...(exit.kind === "pool" && exit.amount ? {amount: exit.amount} : {})};
-    }
+    const amount = exit.kind === "pool" && exit.amount ? {amount: exit.amount} : {};
+    if (date.getTime() <= now.getTime()) return {state: "unlocked", date, ...amount};
+    if (exit.kind === "program" && pending && pending.length === 0) return undefined;
 
-    const amount = exit.kind === "pool" ? exit.amount : pending?.length === 1 ? pending[0].amount : undefined;
-    return {state: "unlocking", date, ...(amount ? {amount} : {})};
+    return {state: "unlocking", date, ...amount};
 }

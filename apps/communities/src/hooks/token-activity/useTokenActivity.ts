@@ -1,9 +1,9 @@
 'use client';
 
-import {useCallback, useMemo, useState} from "react";
+import {useCallback, useContext, useMemo, useState} from "react";
 import {useInfiniteQuery, useQueries, useQuery} from "@tanstack/react-query";
 import type {StakingRewardSDKType} from "@bze/bzejs/bze/rewards/store";
-import {getStakingRewards} from "@bze/bze-ui-kit";
+import {AssetsContext, getStakingRewards} from "@bze/bze-ui-kit";
 
 import {
     activityRow,
@@ -13,6 +13,7 @@ import {
     exitsOfSummary,
     exitsOfTx,
     groupTransfers,
+    isOlder,
     mergeStakeExits,
     MSG,
     type ScanClient,
@@ -24,9 +25,10 @@ import {
     stakeExitEntry,
     type StakeExitEntry,
     tokenExit,
+    type TxPosition,
 } from "@/lib/token-activity";
 
-import {scanKeys, scanRetry} from "./queries";
+import {scanKeys, scanRetry, stakingProgramsKey} from "./queries";
 import {useScanClient} from "./scan-client";
 
 export interface TokenActivityOptions {
@@ -82,35 +84,64 @@ async function readRows(
     return {items, next_cursor: next};
 }
 
-// Stake-exit pages read per exit type. Exits are rare: this reaches far back. A Scan that ignores
-// `type` answers the whole transaction list, so its first page is the only one read.
+// Stake-exit pages read per exit type at a time. Exits are rare: this reaches far back, and a
+// read cut short leaves a floor below which nothing shows until the next read. A Scan that
+// ignores `type` answers the whole transaction list, so its first page is the only one read.
 const MAX_EXIT_PAGES = 5;
 const EXIT_PAGE_SIZE = 100;
 
 const chainPrograms = async (): Promise<StakingRewardSDKType[]> => (await getStakingRewards()).list;
 
-/** The executed stake-exit transactions of every token, newest first, by Scan's `/txs?type=`. */
-async function readStakeExits(client: ScanClient, signal: AbortSignal): Promise<ScanTxSummary[]> {
-    const byType = await Promise.all(STAKE_EXIT_TYPES.map(async (type) => {
+/** Where each exit type's next read starts; null once it has nothing more (or failed). */
+type ExitCursors = Record<string, string | null>;
+
+interface StakeExitsPage {
+    txs: ScanTxSummary[];
+    cursors: ExitCursors;
+    /** The newest place a type's read was cut short (more pages left): older exits aren't all read. */
+    floor?: TxPosition;
+}
+
+/**
+ * The executed stake-exit transactions of every token by Scan's `/txs?type=`, from `from`
+ * (null: the start). One exit type failing leaves only its own exits out.
+ */
+async function readStakeExits(client: ScanClient, from: ExitCursors | null, signal: AbortSignal): Promise<StakeExitsPage> {
+    const types = STAKE_EXIT_TYPES.filter((type) => !from || from[type]);
+    const settled = await Promise.allSettled(types.map(async (type) => {
         const found: ScanTxSummary[] = [];
-        let cursor: string | null = null;
+        let cursor: string | null = from?.[type] ?? null;
+        let last: TxPosition | undefined;
         for (let read = 0; read < MAX_EXIT_PAGES; read++) {
             const page: ScanPage<ScanTxSummary> = await client.txs({type, status: "success", cursor, limit: EXIT_PAGE_SIZE}, signal);
             const {matches, honoured} = exitsOfPage(page.items, type);
             found.push(...matches);
-            cursor = page.next_cursor;
-            if (!honoured || !cursor) break;
+            const tail = page.items[page.items.length - 1];
+            if (tail) last = {height: tail.height, txIndex: tail.tx_index};
+            cursor = honoured ? page.next_cursor : null;
+            if (!cursor) break;
         }
-        return found;
+        return {type, found, cursor, last};
     }));
 
-    const seen = new Set<string>();
-    return byType.flat().filter((tx) => {
-        const hash = tx.hash.toUpperCase();
-        if (seen.has(hash)) return false;
-        seen.add(hash);
-        return true;
-    });
+    const aborted = settled.find((result) => result.status === "rejected" && (result.reason as Error)?.name === "AbortError");
+    if (aborted?.status === "rejected") throw aborted.reason;
+    // Every type failing is Scan failing: the read fails (and is retried) instead of finding nothing.
+    const failed = settled.find((result) => result.status === "rejected");
+    if (failed?.status === "rejected" && settled.every((result) => result.status === "rejected")) throw failed.reason;
+
+    const cursors: ExitCursors = Object.fromEntries(STAKE_EXIT_TYPES.map((type) => [type, null]));
+    const txs: ScanTxSummary[] = [];
+    let floor: TxPosition | undefined;
+    for (const result of settled) {
+        if (result.status !== "fulfilled") continue;
+        const {type, found, cursor, last} = result.value;
+        txs.push(...found);
+        cursors[type] = cursor;
+        if (cursor && last && (!floor || isOlder(floor, last))) floor = last;
+    }
+
+    return {txs, cursors, floor};
 }
 
 /**
@@ -142,24 +173,41 @@ export function useTokenActivity(
         [data, hasNextPage],
     );
 
-    const exitTxs = useQuery({
-        queryKey: scanKeys.tokenStakeExits(denom),
-        queryFn: ({signal}) => readStakeExits(client, signal),
+    const exitPages = useInfiniteQuery({
+        queryKey: scanKeys.stakeExits(),
+        queryFn: ({pageParam, signal}) => readStakeExits(client, pageParam, signal),
+        initialPageParam: null as ExitCursors | null,
+        getNextPageParam: (last: StakeExitsPage) => (Object.values(last.cursors).some(Boolean) ? last.cursors : undefined),
         enabled: Boolean(denom),
         retry: scanRetry,
-    }).data;
+    });
+    const exitTxs = useMemo(() => {
+        const seen = new Set<string>();
+        return (exitPages.data?.pages ?? []).flatMap((page) => page.txs).filter((tx) => {
+            const hash = tx.hash.toUpperCase();
+            if (seen.has(hash)) return false;
+            seen.add(hash);
+            return true;
+        });
+    }, [exitPages.data]);
+    const lastExitPage = exitPages.data?.pages[exitPages.data.pages.length - 1];
+    const exitsFloor = exitPages.hasNextPage ? lastExitPage?.floor : undefined;
+
     const programs = useQuery({
-        queryKey: ["rewards", "staking-programs"],
+        queryKey: stakingProgramsKey,
         queryFn: () => loadPrograms(),
-        enabled: Boolean(exitTxs?.some((tx) => tx.msg_types.includes(MSG.exitStaking))),
+        enabled: exitTxs.some((tx) => tx.msg_types.includes(MSG.exitStaking)),
     }).data;
+    const programsById = useMemo(() => new Map((programs ?? []).map((program) => [program.reward_id, program])), [programs]);
     const programDenoms = useMemo(
-        () => new Map((programs ?? []).map((program) => [program.reward_id, program.staking_denom])),
-        [programs],
+        () => new Map([...programsById].map(([id, program]) => [id, program.staking_denom])),
+        [programsById],
     );
+    // Program exits are named by their prize's ticker, when the app knows the asset.
+    const assetsMap = useContext(AssetsContext)?.assetsMap;
     // An exit transaction is read when its list item can't tell the exit (several messages) or
     // when it is this token's holders pool exit (the amount is in its event).
-    const exitReads = useMemo(() => (exitTxs ?? []).filter((tx) => {
+    const exitReads = useMemo(() => exitTxs.filter((tx) => {
         const exits = exitsOfSummary(tx);
         return !exits || exits.some((exit) => exit.kind === "pool" && exit.denom === denom);
     }), [exitTxs, denom]);
@@ -178,16 +226,18 @@ export function useTokenActivity(
     }, [exitDetailQueries]);
     const exits = useMemo(() => {
         const entries: StakeExitEntry[] = [];
-        for (const tx of exitTxs ?? []) {
+        for (const tx of exitTxs) {
             const detail = exitDetails.get(tx.hash.toUpperCase());
             const found = detail ? exitsOfTx(detail) : exitsOfSummary(tx);
             const exit = found && tokenExit(found, denom, programDenoms);
-            if (exit) entries.push(stakeExitEntry(tx, exit));
+            if (!exit) continue;
+            const prize = exit.kind === "program" ? programsById.get(exit.rewardId)?.prize_denom : undefined;
+            entries.push(stakeExitEntry(tx, exit, prize ? assetsMap?.get(prize)?.ticker : undefined));
         }
         return entries;
-    }, [exitTxs, exitDetails, denom, programDenoms]);
+    }, [exitTxs, exitDetails, denom, programDenoms, programsById, assetsMap]);
 
-    const entries = useMemo(() => mergeStakeExits(groups, exits, hasNextPage), [groups, exits, hasNextPage]);
+    const entries = useMemo(() => mergeStakeExits(groups, exits, hasNextPage, exitsFloor), [groups, exits, hasNextPage, exitsFloor]);
     const shownEntries = useMemo(() => entries.slice(0, wanted), [entries, wanted]);
     const shown = useMemo(
         () => shownEntries.flatMap((entry) => (entry.kind === "transfers" ? [entry.group] : [])),
@@ -218,11 +268,16 @@ export function useTokenActivity(
         [shownEntries, txs, token],
     );
 
+    const {hasNextPage: moreExits, isFetchingNextPage: isFetchingExits, fetchNextPage: fetchNextExits} = exitPages;
     const loadMore = useCallback(() => {
         const next = wanted + step;
         setWanted(next);
-        if (entries.length < next && hasNextPage && !isFetchingNextPage) void fetchNextPage();
-    }, [wanted, step, entries.length, hasNextPage, isFetchingNextPage, fetchNextPage]);
+        if (entries.length >= next) return;
+        // Transfers past the exits' floor wait for more exits; otherwise more transfers are read.
+        const pastFloor = exitsFloor !== undefined && (!hasNextPage || groups.some((group) => isOlder(group, exitsFloor)));
+        if (pastFloor && moreExits && !isFetchingExits) void fetchNextExits();
+        if (!pastFloor && hasNextPage && !isFetchingNextPage) void fetchNextPage();
+    }, [wanted, step, entries.length, exitsFloor, hasNextPage, groups, moreExits, isFetchingExits, fetchNextExits, isFetchingNextPage, fetchNextPage]);
     const retry = useCallback(() => {
         if (isFetchNextPageError) void fetchNextPage();
         else void refetch();
@@ -234,9 +289,9 @@ export function useTokenActivity(
         rows,
         isLoading: Boolean(token) && transfers.isPending && !isError,
         isError,
-        isLoadingMore: isFetchingNextPage,
+        isLoadingMore: isFetchingNextPage || isFetchingExits,
         isLoadMoreError: isFetchNextPageError,
-        hasMore: entries.length > wanted || hasNextPage,
+        hasMore: entries.length > wanted || hasNextPage || exitsFloor !== undefined,
         loadMore,
         retry,
     };
