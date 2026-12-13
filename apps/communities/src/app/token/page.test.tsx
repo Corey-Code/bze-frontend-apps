@@ -1,5 +1,5 @@
 import {beforeEach, describe, expect, it, vi} from "vitest";
-import type {ReactNode} from "react";
+import {type ReactNode, useEffect} from "react";
 import {render, screen, waitFor} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
@@ -18,8 +18,17 @@ const useAssetPrice = vi.fn();
 let pools: { base: string; quote: string }[] = [];
 const preferredFeeDenom = "ubze";
 const updatePreferredFeeDenom = vi.fn();
+const setPageFeeDenom = vi.fn();
 vi.mock("@bze/bze-ui-kit", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@bze/bze-ui-kit")>()),
+    // the page's fee override: set while mounted, cleared on leaving (like the real hook)
+    usePageFeeDenom: (denom?: string) => {
+        useEffect(() => {
+            if (!denom) return;
+            setPageFeeDenom(denom);
+            return () => setPageFeeDenom(undefined);
+        }, [denom]);
+    },
     useAsset: (denom: string) => useAsset(denom),
     getDenomBranding: (denom: string) => getDenomBranding(denom),
     getFactoryDenomAuthority: (denom: string) => getFactoryDenomAuthority(denom),
@@ -103,6 +112,7 @@ beforeEach(() => {
     getFactoryDenomAuthority.mockReset().mockResolvedValue({admin: "", mintable: false});
     useDenomParam.mockReset();
     updatePreferredFeeDenom.mockReset();
+    setPageFeeDenom.mockReset();
     useAssetPrice.mockReset().mockReturnValue(PRICED_WITH_MARKET);
 });
 
@@ -185,16 +195,17 @@ describe("Communities token page", () => {
         expect(screen.queryByText(/today/)).not.toBeInTheDocument();
     });
 
-    it("pays network fees in an eligible token on its page and in BZE again once the page is left", async () => {
+    it("pays network fees in an eligible token on its page, without touching the saved fee token, and drops it once the page is left", async () => {
         getDenomBranding.mockResolvedValue(KIT);
         const {unmount} = renderPage("factory/bze1owner/ufees");
 
         await screen.findByRole("heading", {level: 1, name: "Brand Token"});
         // the fee mode is set from an effect after the page commits: wait for it
-        await waitFor(() => expect(updatePreferredFeeDenom).toHaveBeenLastCalledWith("factory/bze1owner/ufees"));
+        await waitFor(() => expect(setPageFeeDenom).toHaveBeenLastCalledWith("factory/bze1owner/ufees"));
 
         unmount();
-        expect(updatePreferredFeeDenom).toHaveBeenLastCalledWith(undefined);
+        expect(setPageFeeDenom).toHaveBeenLastCalledWith(undefined);
+        expect(updatePreferredFeeDenom).not.toHaveBeenCalled();
     });
 
     it("links the Activity snippet from the header and shows it right before the token details", async () => {
