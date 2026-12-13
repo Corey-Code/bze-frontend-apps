@@ -838,9 +838,15 @@ export default function SwapPage() {
     [tradeablePools, poolsData]
   );
   // The pools' USD volumes are worked out from the prices: wait for the prices and for every
-  // tradeable pool's data. A pool whose sides have no price still counts (its volume is $0).
+  // tradeable pool's data. The pools' data is first built before the prices are in and rebuilt a
+  // moment after, so a pool whose two sides now have a price also waits until its data is priced.
+  // A pool whose sides have no price never holds the figure (its volume is $0).
+  const isPriced = (denom: string) => denomUsdValue(denom, toBigNumber(1)).gt(0);
   const volumeLoading = isLoading || bzePriceLoading ||
-    tradeablePools.some(pool => !poolsData?.get(pool.id));
+    tradeablePools.some(pool => {
+      const data = poolsData?.get(pool.id);
+      return !data || (!data.isComplete && isPriced(pool.base) && isPriced(pool.quote));
+    });
   const topPools = useMemo(
     () => sortPools(tradeablePools, poolsData ?? new Map(), 'totalLiquidity', 'desc').slice(0, 3),
     [tradeablePools, poolsData]

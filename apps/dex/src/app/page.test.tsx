@@ -949,6 +949,25 @@ describe("Swap home while it loads", () => {
         expect(volumeCard()).toHaveTextContent(`$${shortNumberFormat(new BigNumber(1234))}`);
     });
 
+    it("keeps shimmering while a priceable pool's data was built before the prices came in", () => {
+        setupBzeUsdc();
+        mocks.bzePrice = 0.0002;
+        // Both sides have a price now, but the pool's data still dates from before the prices.
+        mocks.usdPrices.set("ubze", new BigNumber("0.0002"));
+        mocks.usdPrices.set("uusdc", new BigNumber(1));
+        mocks.poolsData = new Map([["1", poolData(0, false)]]);
+        const { rerender } = renderSwap();
+
+        expect(volumeCard()).toHaveAttribute("aria-busy", "true");
+        expect(volumeCard()).not.toHaveTextContent("$0");
+
+        mocks.poolsData = new Map([["1", poolData(1234, true)]]);
+        rerender(<SwapPage />);
+
+        expect(volumeCard()).not.toHaveAttribute("aria-busy");
+        expect(volumeCard()).toHaveTextContent(`$${shortNumberFormat(new BigNumber(1234))}`);
+    });
+
     it("ends the shimmer when the pools' data is in but no pool could be priced", () => {
         setupBzeUsdc();
         mocks.bzePrice = 0.0002;
