@@ -848,7 +848,7 @@ const LockTab = ({ pool, userShares, rewardsMap, addressData, onLockSuccess }: L
                 </Flex>
             )}
 
-            <DaoSourceNotice source={selectedReward ? daoStakingRewardSource(selectedReward.reward_id) : undefined} action="stake"/>
+            <DaoSourceNotice source={selectedReward ? daoStakingRewardSource(selectedReward.reward_id) : undefined} action="stake" noun="reward"/>
 
             <SubmitButton
                 onClick={handleLock}
@@ -1053,7 +1053,7 @@ const UserPosition = ({
                             Unlock
                         </RewardsStakingButton>
                     </Flex>
-                    <DaoSourceNotice source={daoStakingRewardSource(item.rewardId)} action="exit"/>
+                    <DaoSourceNotice source={daoStakingRewardSource(item.rewardId)} action="exit" noun="reward"/>
                     </Flex>
                 ))}
                 {lpSharesPendingUnlock && lpSharesPendingUnlock.length > 0 && (
