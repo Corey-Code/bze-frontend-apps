@@ -66,8 +66,38 @@ describe("moneyRows", () => {
 
     it("Scan's record of the release comes first", () => {
         expect(table(rows("REJECTED", {}, {depositRefunded: true}))).toContainEqual(["Where it went", "Back to the proposer"]);
-        expect(table(rows("REJECTED", {}, {depositRefunded: false, depositDestination: "bze1burnerxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}))).toContainEqual(["Where it went", "Kept, sent to bze1burner…xxxxxx"]);
         expect(rows("REJECTED", {}, {depositRefunded: false}).rows.find((r) => r.label === "Where it went")!.testId).toBe("deposit-released");
+    });
+
+    describe("a kept deposit says where it went in the card's own words", () => {
+        const DAO = "bze1daoxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx";
+        const went = (config: Partial<PinnedConfig>, depositDestination: string | null, daoAddress: string | null = DAO) =>
+            moneyRows({
+                status: "REJECTED",
+                config: {...CONFIG, ...config},
+                deposit: {denom: "ubze", amount: "9000000"},
+                outcome: {depositRefunded: false, depositDestination} as ScanOutcome,
+            }, fmt, daoAddress).rows.find((r) => r.label === "Where it went")!.value;
+
+        it("sent to the DAO's own address: the DAO's treasury, never the raw address", () => {
+            expect(went({kept_deposit_destination: "TREASURY"}, DAO)).toBe("Kept, sent to the DAO's treasury");
+            expect(went({kept_deposit_destination: "TREASURY"}, DAO.toUpperCase())).toBe("Kept, sent to the DAO's treasury");
+        });
+
+        it("under a burn rule: Kept and burned", () => {
+            expect(went({kept_deposit_destination: "BURN"}, "bze1burnerxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx")).toBe("Kept and burned");
+            expect(went({kept_deposit_destination: "BURN"}, null)).toBe("Kept and burned");
+        });
+
+        it("another address keeps the short form", () => {
+            expect(went({kept_deposit_destination: "TREASURY"}, "bze1otherxxxxxxxxxxxxxxxxxxxxxxxxxxxxxyz")).toBe("Kept, sent to bze1ot…xxxyz");
+            expect(went({kept_deposit_destination: "TREASURY"}, DAO, null)).toBe("Kept, sent to bze1da…xxxxx");
+        });
+
+        it("no address from Scan: the pinned rule, else just Kept", () => {
+            expect(went({kept_deposit_destination: "TREASURY"}, null)).toBe("Kept, sent to the DAO's treasury");
+            expect(went({kept_deposit_destination: null}, null)).toBe("Kept");
+        });
     });
 
     it("nothing to pay: one sentence", () => {

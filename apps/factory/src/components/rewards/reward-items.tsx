@@ -15,6 +15,7 @@ import {
     hgVariant,
     Shimmer,
     prettyAmount,
+    removeLeadingZeros,
     shortNumberFormat,
     uAmountToBigNumberAmount,
     useAsset,
@@ -99,35 +100,40 @@ function useMinStake(denom: string, minStake: BigNumber.Value) {
         : `${min.toFixed(0)} ${denom}`
 }
 
-/** An item: what it is (kind, spec line) | what it pays | its actions. One column on phones. */
-function Item({ testId, head, pays, actions, footer }: {
+/**
+ * An item: what it is (kind, spec line) | what it pays | its actions. One column on phones.
+ * `stacked` (the token page's half-width card) keeps the first two columns and puts the actions on
+ * their own row under them, so they never squeeze the head.
+ */
+function Item({ testId, head, pays, actions, footer, stacked = false }: {
     testId: string;
     head: React.ReactNode;
     pays: React.ReactNode;
     actions: React.ReactNode;
     footer?: React.ReactNode;
+    stacked?: boolean;
 }) {
     return (
-        <Box bg="hg.inset" borderRadius="12px" px={{ base: '12px', md: '14px' }} py="12px" data-testid={testId} overflowWrap="anywhere">
+        <Box bg="hg.inset" borderRadius="12px" px={{ base: '12px', md: '14px' }} py="12px" data-testid={testId} data-layout={stacked ? 'stacked' : 'columns'} overflowWrap="anywhere">
             <Box
                 display="grid"
-                gridTemplateColumns={{ base: 'minmax(0, 1fr)', md: 'minmax(0, 1.1fr) minmax(0, 2fr) auto' }}
+                gridTemplateColumns={{ base: 'minmax(0, 1fr)', md: stacked ? 'minmax(0, 1.1fr) minmax(0, 2fr)' : 'minmax(0, 1.1fr) minmax(0, 2fr) auto' }}
                 alignItems="center"
                 columnGap="16px"
                 rowGap="10px"
             >
                 <VStack align="start" gap="3px" minW={0}>{head}</VStack>
                 <Box minW={0}>{pays}</Box>
-                {actions}
+                <Box minW={0} gridColumn={stacked ? '1 / -1' : undefined}>{actions}</Box>
             </Box>
             {footer}
         </Box>
     )
 }
 
-function Actions({ testId, children }: { testId: string; children: React.ReactNode }) {
+function Actions({ testId, stacked = false, children }: { testId: string; stacked?: boolean; children: React.ReactNode }) {
     return (
-        <Flex gap="6px" flexWrap="wrap" align="center" justify={{ base: 'flex-start', md: 'flex-end' }} data-testid={testId}>
+        <Flex gap="6px" flexWrap="wrap" align="center" justify={{ base: 'flex-start', md: stacked ? 'flex-start' : 'flex-end' }} data-testid={testId}>
             {children}
         </Flex>
     )
@@ -158,10 +164,12 @@ export interface CompoundedRewardItemProps {
     /** The token page leaves Airdrop out (it has its own Grow actions). */
     airdrop?: boolean;
     link?: LinkTo;
+    /** Actions on their own row under the facts (the token page's half-width card). */
+    stacked?: boolean;
 }
 
 /** The compounded reward of a token: its daily prizes, each with Extend, and Add daily prize / Airdrop / DEX. */
-export function CompoundedRewardItem({ dr, schedules, airdrop = true, link = sameHref }: CompoundedRewardItemProps) {
+export function CompoundedRewardItem({ dr, schedules, airdrop = true, link = sameHref, stacked = false }: CompoundedRewardItemProps) {
     const denom = dr.staking_denom
     const min = useMinStake(denom, dr.min_stake || 0)
     const reason = airdropDisabledReason(dr)
@@ -184,6 +192,7 @@ export function CompoundedRewardItem({ dr, schedules, airdrop = true, link = sam
     return (
         <Item
             testId="compounded-item"
+            stacked={stacked}
             head={(
                 <>
                     <RewardKindTag kind="compounded" />
@@ -192,7 +201,7 @@ export function CompoundedRewardItem({ dr, schedules, airdrop = true, link = sam
             )}
             pays={pays}
             actions={(
-                <Actions testId="compounded-actions">
+                <Actions testId="compounded-actions" stacked={stacked}>
                     <RewardLink href={link(scheduleFormHref(denom))}>Add daily prize</RewardLink>
                     {airdrop && (reason
                         ? <Button {...softButton} {...smallButton} disabled title={reason}>Airdrop</Button>
@@ -254,10 +263,12 @@ export interface SimpleRewardItemProps {
     onChanged?: () => void;
     /** Name the staked token too, when the list mixes tokens (the token page's LP rewards). */
     showStaked?: boolean;
+    /** Actions on their own row under the facts (the token page's half-width card). */
+    stacked?: boolean;
 }
 
 /** One simple reward: "#id", what it pays a day, and Extend / Airdrop / Delete / DEX. Anyone may do each. */
-export function SimpleRewardItem({ reward, link = sameHref, onChanged, showStaked }: SimpleRewardItemProps) {
+export function SimpleRewardItem({ reward, link = sameHref, onChanged, showStaked, stacked = false }: SimpleRewardItemProps) {
     const { asset: stakingAsset } = useAsset(reward.staking_denom)
     const { asset: prizeAsset } = useAsset(reward.prize_denom)
     const [isDeleteOpen, setIsDeleteOpen] = useState(false)
@@ -270,11 +281,12 @@ export function SimpleRewardItem({ reward, link = sameHref, onChanged, showStake
     return (
         <Item
             testId="simple-reward-row"
+            stacked={stacked}
             head={(
                 <>
-                    <HStack gap="6px">
+                    <HStack gap="6px" flexWrap="wrap" minW={0}>
                         <RewardKindTag kind="simple" />
-                        <Text as="span" fontSize="12px" fontFamily="mono" color="hg.text.secondary">#{reward.reward_id}</Text>
+                        <Text as="span" fontSize="12px" fontFamily="mono" color="hg.text.secondary" data-testid="simple-reward-id">#{removeLeadingZeros(reward.reward_id)}</Text>
                     </HStack>
                     <Spec>{showStaked ? `Stake ${stakingAsset?.ticker ?? reward.staking_denom} · ${spec}` : spec}</Spec>
                 </>
@@ -285,7 +297,7 @@ export function SimpleRewardItem({ reward, link = sameHref, onChanged, showStake
                 </Text>
             )}
             actions={(
-                <Actions testId="simple-reward-actions">
+                <Actions testId="simple-reward-actions" stacked={stacked}>
                     {/* Extending is permissionless: anyone can pay for more days, in its own wizard (BFE-264). */}
                     <RewardLink href={link(extendHref(reward.reward_id))}>Extend</RewardLink>
                     {/* So is an airdrop to its stakers, once someone stakes. */}

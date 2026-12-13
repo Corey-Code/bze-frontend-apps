@@ -71,7 +71,7 @@ export const TimelinePanel = ({data, nowMs, proposerName}: {data: ProposalPageDa
 
 /** E2 Deposit and cost: the deposit, what happens to it (or what did), and the cost. */
 export const MoneyPanel = ({data, formatCoin}: {data: ProposalPageData; formatCoin: (coin: DaoCoin) => string}) => {
-    const money = moneyRows(data.model, formatCoin);
+    const money = moneyRows(data.model, formatCoin, data.dao.ok ? data.dao.value?.address ?? null : null);
     return (
         <Card id="money" title="Deposit and cost" testId="money-panel">
             {money.note && <chakra.p m="0" fontSize="14px" lineHeight="1.55" color="hg.text.secondary" data-testid={money.note.testId}>{money.note.text}</chakra.p>}

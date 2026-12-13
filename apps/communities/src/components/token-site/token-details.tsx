@@ -8,38 +8,15 @@ import {
     hasSurcharge,
     hasTransferFee,
     getAddressDenomBalance,
-    getFactoryDenomAuthority,
     prettyAmount,
     truncateAddress,
     uAmountToAmount,
     useDenomConfig,
 } from "@bze/bze-ui-kit";
 
+import {useDenomAuthority} from "@/hooks/token-site/useDenomAuthority";
+
 import {TsCard, TsChip, TsSection, TsStat, ts, tsLabel} from "./kit";
-
-interface AdminState {
-    denom: string;
-    /** '' = renounced; undefined = the query failed. */
-    admin?: string;
-    /** Whether minting is still on. */
-    mintable?: boolean;
-}
-
-/** The tokenfactory admin of `denom`: undefined until known or when the query failed. */
-function useDenomAdmin(denom: string): AdminState | undefined {
-    const [state, setState] = useState<AdminState | undefined>(undefined);
-
-    useEffect(() => {
-        let cancelled = false;
-        getFactoryDenomAuthority(denom).then((authority) => {
-            if (!cancelled) setState({denom, admin: authority?.admin, mintable: authority?.mintable});
-        });
-
-        return () => { cancelled = true; };
-    }, [denom]);
-
-    return state?.denom === denom ? state : undefined;
-}
 
 /** The micro-unit balance of `address` in `denom`: undefined until known or when the query failed. */
 function usePoolBalance(address: string, denom: string): string | undefined {
@@ -138,7 +115,7 @@ function FeeSettings({asset, cell, small}: { asset: Asset; cell: FlexProps; smal
 
 /** Token details (Business Logic R3): ticker, decimals, supply control, creator and denom. */
 export function TokenDetails({asset}: { asset: Asset }) {
-    const adminState = useDenomAdmin(asset.denom);
+    const adminState = useDenomAuthority(asset.denom);
     // factory/<creator>/<subdenom>
     const creator = asset.denom.split("/")[1] ?? "";
 

@@ -19,7 +19,7 @@ const { REWARDS, TICKERS } = vi.hoisted(() => ({
 vi.mock("@/hooks/useNativeStakingData", () => ({
     useNativeStakingData: () => ({
         stakingData: {
-            averageApr: "10", unlockDuration: "21",
+            averageApr: "10", unlockSeconds: 21 * 86_400,
             totalStaked: { denom: "ubze", amount: new BigNumber(1) }, minAmount: { denom: "ubze", amount: new BigNumber(0) },
             averageDailyDistribution: { denom: "ubze", amount: new BigNumber(1) },
         },

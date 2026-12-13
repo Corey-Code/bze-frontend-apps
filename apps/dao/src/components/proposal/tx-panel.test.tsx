@@ -22,8 +22,25 @@ describe("TxPanel (the transaction states)", () => {
         const panel = screen.getByTestId("action-error");
         expect(panel).toHaveAttribute("data-kind", "declined");
         expect(panel).toHaveTextContent("Not sent");
-        expect(panel).toHaveTextContent("You declined in the wallet");
-        expect(panel).toHaveTextContent("Nothing was sent. Your choices are still here.");
+        expect(panel).toHaveTextContent("Request rejected");
+        expect(panel).toHaveTextContent("Your choices are still here.");
+        expect(panel).not.toHaveTextContent("You declined");
+        expect(panel).not.toHaveTextContent("Nothing was sent");
+    });
+
+    it("a connection failure with no hash: Not sent, the error, no may-have-gone-through warning", () => {
+        renderPanel({phase: "failed", kind: "vote", error: "The connection to the network dropped. Check your connection and try again.", batches: 0, stage: "sign"});
+        const panel = screen.getByTestId("action-error");
+        expect(panel).toHaveTextContent("Not sent");
+        expect(panel).toHaveTextContent("The connection to the network dropped.");
+        expect(panel).not.toHaveTextContent(/gone through|don't send it again/i);
+    });
+
+    it("a broadcast timeout is the only failure that warns the transaction may have landed", () => {
+        renderPanel({phase: "unconfirmed", kind: "vote", error: "slow", batches: 0, txHash: "H9", baseline: ""} as FlowState);
+        const panel = screen.getByTestId("action-unconfirmed");
+        expect(panel).toHaveTextContent("Taking longer than usual");
+        expect(panel).toHaveTextContent("don't send it again yet");
     });
 
     it("refused by the simulation: refused before signing, the plain reason first", () => {

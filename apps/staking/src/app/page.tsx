@@ -167,7 +167,7 @@ export default function StakingPage() {
                         allValidators={fullData.allValidators}
                         onActionComplete={handleRefresh}
                         logos={logos}
-                        unbondingDays={fullData.stakingData?.unlockDuration}
+                        unbondingSeconds={fullData.stakingData?.unlockSeconds}
                         actions={refreshButton}
                     />
                 )}

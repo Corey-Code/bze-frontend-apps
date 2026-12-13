@@ -4,8 +4,7 @@ import BigNumber from "bignumber.js";
 
 export interface NativeStakingData {
     averageApr: string;
-    unlockDuration: string;
-    /** The unbonding period in seconds; `unlockDuration` is it in whole days, so a period under a day reads 0 there. */
+    /** The unbonding period in seconds (a testnet's can be minutes); undefined when the chain's value is unreadable. */
     unlockSeconds?: number;
     totalStaked: Balance;
     minAmount: Balance;

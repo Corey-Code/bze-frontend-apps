@@ -22,6 +22,7 @@ import {
 } from '@bze/bze-ui-kit'
 import { useChain } from '@interchain-kit/react'
 import { useFeePayment } from '@/hooks/useFeePayment'
+import { TokenDisc } from '@/components/ui/token-disc'
 
 export interface PayRow {
     label: string;
@@ -129,7 +130,7 @@ export function CoinRow({ row, altText }: { row: PayRow & { coin: FeeCoin }; alt
             <HStack justify="space-between" align="start" gap="12px">
                 <RowLabel label={row.label} tip={row.tip} />
                 <HStack gap="6px" flexShrink={0}>
-                    <TokenLogo src={asset?.logo} symbol={ticker} size="4" />
+                    <TokenLogo src={asset?.logo} symbol={ticker} size="4" customFallback={<TokenDisc ticker={ticker} size={16} />} />
                     <Text fontSize="14px" fontWeight="600">{display} {ticker}</Text>
                 </HStack>
             </HStack>
