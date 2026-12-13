@@ -341,7 +341,7 @@ describe('the SubDAO mode', () => {
         expect(screen.getByTestId('subdao-run-by').textContent).toContain('Run by Hive Council')
         fireEvent.click(within(screen.getByTestId('subdao-run-by')).getByRole('button', {name: 'About Run by'}))
         expect(screen.getByTestId('subdao-run-by').textContent).toContain("Hive Council's proposals act for it, without its own vote.")
-        expect(screen.getByText(/Step 1 of 5 · Type/)).toBeTruthy()
+        expect(document.querySelector('[data-state="active"]')!.textContent).toContain('Step 1 of 5 · Type')
         expect(screen.queryByTestId('step-admin')).toBeNull()
     })
 
@@ -417,11 +417,11 @@ describe('the SubDAO mode', () => {
         next(); fillName(); next()
         expect(current()).toBe('step-voters')
         expect(screen.getByTestId('step-voters').textContent).toContain('Step 3 of 5 · Members')
-        expect((screen.getByLabelText('Members') as HTMLTextAreaElement).value).toBe('')
+        expect((screen.getByRole('textbox', {name: 'Members'}) as HTMLTextAreaElement).value).toBe('')
         expect(screen.queryByTestId('voters-later')).toBeNull()
         expect(screen.getByTestId('step-error').textContent).toBe('Add at least one member.')
         expect(screen.getByRole('button', {name: 'About Members'})).toBeTruthy()
-        fireEvent.change(screen.getByLabelText('Members'), {target: {value: MEMBER}})
+        fireEvent.change(screen.getByRole('textbox', {name: 'Members'}), {target: {value: MEMBER}})
         expect(screen.queryByTestId('step-error')).toBeNull()
     })
 
@@ -516,7 +516,7 @@ describe('the wizard steps (Factory flow)', () => {
         expect(click).toHaveBeenCalled()
         click.mockRestore()
         fireEvent.change(screen.getByTestId('import-csv-file'), {target: {files: [{text: async () => addr(7)}]}})
-        await waitFor(() => expect((screen.getByLabelText('Members') as HTMLTextAreaElement).value).toContain(addr(7)))
+        await waitFor(() => expect((screen.getByRole('textbox', {name: 'Members'}) as HTMLTextAreaElement).value).toContain(addr(7)))
     })
 
     it('the Admin step searches DAOs by name, and shows only the name once one is picked', async () => {

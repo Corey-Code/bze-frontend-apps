@@ -335,6 +335,7 @@ test.describe("creating a SubDAO", () => {
         await openComposer(page);
         await add(page, "create-sub-dao");
         const dialog = page.getByTestId("sub-dao-dialog");
+        await dialog.getByTestId("type-static").click();
         await dialog.getByRole("button", {name: /^Continue$/}).click();
         await dialog.getByPlaceholder("Hive Council").fill("Grants Desk");
         await dialog.getByTestId("sub-dao-dialog-close").click();
