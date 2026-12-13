@@ -358,11 +358,12 @@ export const RewardsStakingActionModal = ({
         setIsSubmitting(false)
     }, [stakingReward, address, tx, onActionPerformed, hasPendingRewards, toast, claimFeeCheck.canAfford, claimFeeCheck.message])
 
+    // the reward number is set apart and named, so it doesn't read as part of the earned token
     const title = `${
         modalType === MODAL_TYPE_UNSTAKE ? unstakeModalTitle
             : modalType === MODAL_TYPE_CLAIM ? claimModalTitle
                 : actionsModalTitle
-    } #${rewardNumber}`
+    } · Reward #${rewardNumber}`
 
     return (
         <DexDialog title={title} onClose={onCloseClick}>
