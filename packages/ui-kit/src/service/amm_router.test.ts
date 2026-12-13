@@ -119,7 +119,7 @@ describe("AmmRouter routes each amount on its own", () => {
 });
 
 
-// D8: the whole route's fee in the token paid with = totalFees / outputWithoutFees * amountIn.
+// The whole route's fee in the token paid with = totalFees / outputWithoutFees * amountIn.
 describe("AmmRouter total swap fee in the pay token", () => {
     const amountIn = new BigNumber("1000000000");
     const atomOsmo = pool("3", "uatom", "uosmo", "100000000", "400000000");
