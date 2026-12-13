@@ -119,6 +119,14 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => {
 
 import SwapPage from "./page";
 
+// jsdom lacks what the asset picker's Select (zag + floating-ui) touches when it opens, also in
+// animation frames that run after a test ends: stub them for the whole file.
+if (typeof globalThis.ResizeObserver === "undefined") {
+    globalThis.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver;
+}
+Element.prototype.scrollTo ??= function scrollTo() {};
+Element.prototype.scrollIntoView ??= function scrollIntoView() {};
+
 function makeAsset(ticker: string, denom: string): Asset {
     return {
         type: "factory",
