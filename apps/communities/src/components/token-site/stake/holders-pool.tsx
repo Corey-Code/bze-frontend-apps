@@ -278,7 +278,9 @@ export function HoldersPool({asset, onPoolKnown}: { asset: Asset; onPoolKnown?: 
                 <Grid templateColumns="repeat(auto-fit, minmax(min(150px, 100%), 1fr))" gap="12px">
                     <Stat label="Total staked">{amount(denomReward.staked_amount)}</Stat>
                     <Stat label="Unlock time">{denomReward.lock > 0 ? formatDays(denomReward.lock) : "Instant"}</Stat>
-                    <Stat label="Minimum stake">{amount(denomReward.min_stake)}</Stat>
+                    <Stat label="Minimum stake">
+                        {uAmountToBigNumberAmount(denomReward.min_stake, asset.decimals).gt(0) ? amount(denomReward.min_stake) : "None"}
+                    </Stat>
                 </Grid>
                 {addRewards && (
                     <Box>

@@ -151,6 +151,15 @@ describe("HoldersPool", () => {
             .toHaveAttribute("href", "https://factory.example/denom-reward/schedule?denom=factory%2Fbze1owner%2Fupage");
     });
 
+    it("says None for a pool without a minimum stake", async () => {
+        pool.item = item({denomReward: {...item().denomReward, min_stake: "0"}});
+        renderPool();
+        await screen.findByTestId("holders-pool-prizes");
+
+        expect(screen.getByTestId("holders-pool")).toHaveTextContent("Minimum stakeNone");
+        expect(screen.getByTestId("holders-pool")).not.toHaveTextContent("Minimum stake0 PAGE");
+    });
+
     it("shows the estimated APR when every reward has a price", async () => {
         prices.set(VDL, new BigNumber("0.1"));
         renderPool();
