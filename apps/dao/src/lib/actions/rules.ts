@@ -1,6 +1,6 @@
 import {
     alignHiddenRules, buildUpdateDaoConfigMsg, rulesFromConfig, rulesToConfig, validateDaoConfig,
-    type DaoConfig, type DaoDepositRefundPolicy, type DaoFundsDestination, type DaoRulePresetId, type DaoRulesDraft,
+    type DaoConfig, type DaoDepositRefundPolicy, type DaoDurationUnit, type DaoFundsDestination, type DaoRulePresetId, type DaoRulesDraft,
 } from '@bze/bze-ui-kit';
 import {tryDescribe} from '../propose/describe';
 import type {ActionContext, ActionEntry, ActionFields} from './types';
@@ -15,6 +15,7 @@ export type RulesPresetId = DaoRulePresetId | typeof CURRENT_RULES;
 const PRESETS: readonly RulesPresetId[] = [CURRENT_RULES, 'small-council', 'simple-majority', 'token-community', 'custom'];
 const POLICIES: readonly DaoDepositRefundPolicy[] = ['ALWAYS', 'ONLY_PASSED', 'NEVER'];
 const DESTINATIONS: readonly DaoFundsDestination[] = ['BURN', 'TREASURY'];
+const UNITS: readonly DaoDurationUnit[] = ['hours', 'days'];
 
 const TEXT_KEYS = [
     'quorumPct', 'thresholdPct', 'votingDays', 'expeditedDays', 'expediteQuorumPct', 'expediteThresholdPct',
@@ -24,14 +25,16 @@ const BOOLEAN_KEYS = ['allowExpedite', 'openSubmission'] as const;
 
 const decimalsFor = (ctx: Pick<ActionContext, 'decimalsOf'>) => (denom: string): number => ctx.decimalsOf(denom) ?? 0;
 
-/** The rules form as the text fields an action draft stores (booleans as "true" / "false"). */
+/** The rules form as the text fields an action draft stores (booleans as "true" / "false", a duration with its unit). */
 export const rulesToFields = (presetId: string, rules: DaoRulesDraft): ActionFields => ({
     preset: presetId,
     quorumPct: rules.quorumPct,
     thresholdPct: rules.thresholdPct,
     votingDays: rules.votingDays,
+    votingUnit: rules.votingUnit ?? 'days',
     allowExpedite: String(rules.allowExpedite),
     expeditedDays: rules.expeditedDays,
+    expeditedUnit: rules.expeditedUnit ?? 'days',
     expediteQuorumPct: rules.expediteQuorumPct,
     expediteThresholdPct: rules.expediteThresholdPct,
     openSubmission: String(rules.openSubmission),
@@ -59,12 +62,18 @@ export function rulesFromFields(fields: ActionFields): {ok: true; presetId: Rule
     for (const key of ['costDestination', 'keptDepositDestination'] as const) {
         if (!DESTINATIONS.includes(fields[key] as DaoFundsDestination)) return broken;
     }
+    // a draft saved before durations had a unit counts in days
+    for (const key of ['votingUnit', 'expeditedUnit'] as const) {
+        if (fields[key] !== undefined && !UNITS.includes(fields[key] as DaoDurationUnit)) return broken;
+    }
     return {
         ok: true,
         presetId: preset,
         rules: {
-            quorumPct: fields.quorumPct, thresholdPct: fields.thresholdPct, votingDays: fields.votingDays,
-            allowExpedite: fields.allowExpedite === 'true', expeditedDays: fields.expeditedDays,
+            quorumPct: fields.quorumPct, thresholdPct: fields.thresholdPct,
+            votingDays: fields.votingDays, votingUnit: (fields.votingUnit ?? 'days') as DaoDurationUnit,
+            allowExpedite: fields.allowExpedite === 'true',
+            expeditedDays: fields.expeditedDays, expeditedUnit: (fields.expeditedUnit ?? 'days') as DaoDurationUnit,
             expediteQuorumPct: fields.expediteQuorumPct, expediteThresholdPct: fields.expediteThresholdPct,
             openSubmission: fields.openSubmission === 'true',
             costAmount: fields.costAmount, costDenom: fields.costDenom, depositAmount: fields.depositAmount, depositDenom: fields.depositDenom,
@@ -79,9 +88,9 @@ export function rulesFromFields(fields: ActionFields): {ok: true; presetId: Rule
 const GROUPS: {config: keyof DaoConfig; fields: (keyof DaoRulesDraft)[]}[] = [
     {config: 'min_quorum', fields: ['quorumPct']},
     {config: 'threshold', fields: ['thresholdPct']},
-    {config: 'voting_period', fields: ['votingDays']},
+    {config: 'voting_period', fields: ['votingDays', 'votingUnit']},
     {config: 'allow_expedite', fields: ['allowExpedite']},
-    {config: 'expedited_period', fields: ['expeditedDays']},
+    {config: 'expedited_period', fields: ['expeditedDays', 'expeditedUnit']},
     {config: 'expedite_quorum', fields: ['expediteQuorumPct']},
     {config: 'expedite_threshold', fields: ['expediteThresholdPct']},
     {config: 'open_submission', fields: ['openSubmission']},
@@ -96,7 +105,7 @@ export type RulesConfig = {config: DaoConfig} | {error: string};
 
 /**
  * The whole config the form describes. A form shows rounded values (percentages to 8 decimals, periods in
- * days), so a setting nobody touched is sent exactly as the DAO has it today: opening the form and sending
+ * days or hours), so a setting nobody touched is sent exactly as the DAO has it today: opening the form and sending
  * it changes nothing it did not show a change for. With expedite off its hidden settings follow the visible
  * ones where the chain needs it (`alignHiddenRules`), so no error points at a field the form hides. The result
  * passes the creation rules against the current params' period bounds.
@@ -118,7 +127,7 @@ export function rulesConfig(fields: ActionFields, ctx: ActionContext): RulesConf
         ...(untouched(byConfig('proposal_cost')) ? {costAmount: ''} : {}),
         ...(untouched(byConfig('proposal_deposit')) ? {depositAmount: ''} : {}),
     };
-    const typed = rulesToConfig(typing, {params: ctx.params, decimalsOf: ctx.decimalsOf, nativeDenom: ctx.nativeDenom});
+    const typed = rulesToConfig(typing, {params: ctx.params, decimalsOf: ctx.decimalsOf, nativeDenom: ctx.nativeDenom, stake: ctx.dao.type === 'DAO_TYPE_STAKE', currentRules: shown});
     if ('error' in typed) return typed;
 
     const kept: DaoConfig = {...typed.config};
