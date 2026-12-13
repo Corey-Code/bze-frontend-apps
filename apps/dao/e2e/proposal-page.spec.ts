@@ -142,7 +142,7 @@ test.describe("a stake proposal in voting", () => {
         await expect(actions.nth(0).getByTestId("action-title")).toHaveText("Pay from the treasury");
         await expect(actions.nth(1).getByTestId("config-change").first()).toContainText("quorum: 40% → 50%");
         await expect(actions.nth(1)).toContainText("voting period: 3 days → 2 days");
-        await expect(actions.nth(2).getByTestId("action-title")).toContainText("Hand Stakers club to its own voters");
+        await expect(actions.nth(2).getByTestId("action-title")).toContainText("Change admin of Stakers club to its own voters");
         await expect(actions.nth(3).getByTestId("action-raw")).toContainText("/cosmos.staking.v1beta1.MsgDelegate");
 
         // the raw JSON holds all four messages, in the order of the cards

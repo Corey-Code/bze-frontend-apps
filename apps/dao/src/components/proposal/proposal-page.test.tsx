@@ -105,7 +105,7 @@ describe("ProposalPage", () => {
         renderPage(deps());
         await screen.findAllByTestId("action");
         expect(JSON.parse(screen.getByTestId("raw-messages-json").textContent ?? "null")).toEqual(MSGS);
-        await waitFor(() => expect(screen.getByTestId("actions-panel")).toHaveTextContent("Hand Garden club to its own voters"));
+        await waitFor(() => expect(screen.getByTestId("actions-panel")).toHaveTextContent("Change admin of Garden club to its own voters"));
         expect(screen.getByTestId("actions-panel")).not.toHaveTextContent("DAO 12");
     });
 

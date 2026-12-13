@@ -7,6 +7,10 @@ import {LuCode, LuCrown, LuGitBranchPlus, LuNetwork, LuPencil, LuSlidersHorizont
 import type {DaoCoin, DaoProposalStatus} from '@bze/bze-ui-kit';
 import {AddressLine} from '@/components/dao/page/panel';
 import {PlainText} from '@/components/ui/plain-text';
+import {nominateEntry, withdrawEntry} from '@/lib/actions/admin';
+import {electorateEntry} from '@/lib/actions/electorate';
+import {membersEntry} from '@/lib/actions/members';
+import {metadataEntry} from '@/lib/actions/metadata';
 import {daoTabHref} from '@/lib/dao-tabs';
 import {shortAddress} from '@/lib/format';
 import type {StaleAccept} from '@/lib/proposal-accept';
@@ -63,19 +67,22 @@ const ICONS: Record<MsgAction['type'], ReactNode> = {
     other: <LuCode size={18} />,
 };
 
-/** The card's bold title, as the board words it. */
+/** The card's bold title: the action's one name (the registry's `label`), with who it is about where that helps. */
 function titleOf(action: MsgAction, ctx: Ctx): string {
     switch (action.type) {
         case 'send':
             if (action.fromDao) return 'Pay from the treasury';
             return action.subDao ? `Pay from the treasury of ${daoLabel(action.subDao, ctx)}` : 'Send funds from another account';
         case 'update_config': return 'Change the voting rules';
-        case 'update_metadata': return 'Rename the DAO or change its description';
-        case 'update_members': return 'Change the members';
-        case 'update_electorate': return 'Change who votes';
-        case 'nominate_admin':
-            return action.toVoters ? `Hand ${action.daoId ? daoLabel(action.daoId, ctx) : 'the DAO'} to its own voters` : `Nominate a new admin${action.daoId ? ` for ${daoLabel(action.daoId, ctx)}` : ''}`;
-        case 'withdraw_nomination': return `Withdraw the pending admin nomination${action.daoId ? ` of ${daoLabel(action.daoId, ctx)}` : ''}`;
+        case 'update_metadata': return metadataEntry.label;
+        case 'update_members': return membersEntry.label;
+        case 'update_electorate': return electorateEntry.label;
+        case 'nominate_admin': {
+            const of = action.daoId ? ` of ${daoLabel(action.daoId, ctx)}` : '';
+            if (action.toVoters) return `${nominateEntry.label}${of} to its own voters`;
+            return action.nominee ? `${nominateEntry.label}${of} to ${ctx.nameOf(action.nominee) ?? shortAddress(action.nominee)}` : `${nominateEntry.label}${of}`;
+        }
+        case 'withdraw_nomination': return `${withdrawEntry.label}${action.daoId ? ` of ${daoLabel(action.daoId, ctx)}` : ''}`;
         case 'accept_admin': return `Become the admin of ${daoLabel(action.daoId, ctx)}`;
         case 'admin_execute': return `Run ${action.actions.length === 1 ? 'an action' : `${action.actions.length} actions`} as the SubDAO ${daoLabel(action.daoId, ctx)}`;
         case 'create_sub_dao': return `Creates SubDAO ${action.name}`;

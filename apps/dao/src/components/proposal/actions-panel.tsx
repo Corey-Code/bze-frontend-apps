@@ -4,6 +4,10 @@ import {chakra, Flex} from '@chakra-ui/react';
 import type {DaoCoin} from '@bze/bze-ui-kit';
 import {AddressLine, Panel} from '@/components/dao/page/panel';
 import {PlainText} from '@/components/ui/plain-text';
+import {nominateEntry, withdrawEntry} from '@/lib/actions/admin';
+import {electorateEntry} from '@/lib/actions/electorate';
+import {membersEntry} from '@/lib/actions/members';
+import {metadataEntry} from '@/lib/actions/metadata';
 import {shortAddress} from '@/lib/format';
 import {subDaoSummary, type ConfigChange, type MsgAction} from '@/lib/proposal-describe';
 
@@ -98,7 +102,7 @@ export const Described = ({action, formatCoin, nameOf, signerOf, daoOf}: {action
         case 'update_metadata':
             return (
                 <Flex direction="column" gap="4px">
-                    <Fact testId="action-title">Rename the DAO or change its description</Fact>
+                    <Fact testId="action-title">{metadataEntry.label}</Fact>
                     <Fact>{`Name: ${action.name}`}</Fact>
                     {action.description && <PlainText text={action.description} color="fg.muted" />}
                 </Flex>
@@ -106,7 +110,7 @@ export const Described = ({action, formatCoin, nameOf, signerOf, daoOf}: {action
         case 'update_members':
             return (
                 <Flex direction="column" gap="6px">
-                    <Fact testId="action-title">Change the members</Fact>
+                    <Fact testId="action-title">{membersEntry.label}</Fact>
                     {action.add.length > 0 && <><Fact>{`Add ${action.add.length}`}</Fact><Addresses list={action.add} nameOf={nameOf} /></>}
                     {action.remove.length > 0 && <><Fact>{`Remove ${action.remove.length}`}</Fact><Addresses list={action.remove} nameOf={nameOf} /></>}
                 </Flex>
@@ -114,7 +118,7 @@ export const Described = ({action, formatCoin, nameOf, signerOf, daoOf}: {action
         case 'update_electorate':
             return (
                 <Flex direction="column" gap="4px">
-                    <Fact testId="action-title">Change who votes (the staking sources)</Fact>
+                    <Fact testId="action-title">{electorateEntry.label}</Fact>
                     <Fact>
                         {action.srIds.length === 0 && !action.drDenom
                             ? 'No sources: nobody would be able to vote.'
@@ -124,10 +128,10 @@ export const Described = ({action, formatCoin, nameOf, signerOf, daoOf}: {action
             );
         case 'nominate_admin':
             return action.toVoters
-                ? <Fact testId="action-title">{`Hand ${action.daoId ? dao(action.daoId) : 'the DAO'} to its own voters: the admin steps down and no outside account controls it.`}</Fact>
-                : <Flex direction="column" gap="4px"><Fact testId="action-title">{`Nominate a new admin${action.daoId ? ` for ${dao(action.daoId)}` : ''} (they have to accept)`}</Fact><AddressLine address={action.nominee} name={nameOf(action.nominee)} /></Flex>;
+                ? <Fact testId="action-title">{`${nominateEntry.label}${action.daoId ? ` of ${dao(action.daoId)}` : ''} to its own voters: the admin steps down and no outside account controls it.`}</Fact>
+                : <Flex direction="column" gap="4px"><Fact testId="action-title">{`${nominateEntry.label}${action.daoId ? ` of ${dao(action.daoId)}` : ''} (the nominee has to accept)`}</Fact><AddressLine address={action.nominee} name={nameOf(action.nominee)} /></Flex>;
         case 'withdraw_nomination':
-            return <Fact testId="action-title">{`Withdraw the pending admin nomination${action.daoId ? ` of ${dao(action.daoId)}` : ''}`}</Fact>;
+            return <Fact testId="action-title">{`${withdrawEntry.label}${action.daoId ? ` of ${dao(action.daoId)}` : ''}`}</Fact>;
         case 'accept_admin':
             return (
                 <Flex direction="column" gap="4px">
@@ -205,15 +209,15 @@ export const ActionsPanel = ({actions, formatCoin, nameOf, signer, signerOf, dao
 const SUMMARY: Record<MsgAction['type'], string> = {
     send: 'Send funds',
     update_config: 'Change the voting rules',
-    update_metadata: 'Change the name or description',
-    update_members: 'Change the members',
-    update_electorate: 'Change who votes',
-    nominate_admin: 'Nominate an admin',
-    withdraw_nomination: 'Withdraw the admin nomination',
+    update_metadata: metadataEntry.label,
+    update_members: membersEntry.label,
+    update_electorate: electorateEntry.label,
+    nominate_admin: nominateEntry.label,
+    withdraw_nomination: withdrawEntry.label,
     accept_admin: 'Accept the admin nomination',
     admin_execute: 'Run actions as a SubDAO',
     create_sub_dao: 'Create a SubDAO',
     other: 'Other action',
 };
 
-const summaryOf = (action: MsgAction): string => (action.type === 'other' ? action.title : action.type === 'nominate_admin' && action.toVoters ? 'Hand the DAO to its voters' : SUMMARY[action.type]);
+const summaryOf = (action: MsgAction): string => (action.type === 'other' ? action.title : action.type === 'nominate_admin' && action.toVoters ? `${nominateEntry.label} to its own voters` : SUMMARY[action.type]);

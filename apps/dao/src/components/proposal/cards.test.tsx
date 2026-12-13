@@ -9,6 +9,10 @@ import type {MsgAction} from "@/lib/proposal-describe";
 import {CONFIG, PROPOSAL, RESPONSE} from "@/test/proposal-fixtures";
 import {TallyPanel} from "./tally-panel";
 import {MoneyPanel, TimelinePanel} from "./timeline-money";
+import {nominateEntry, withdrawEntry} from "@/lib/actions/admin";
+import {electorateEntry} from "@/lib/actions/electorate";
+import {membersEntry} from "@/lib/actions/members";
+import {metadataEntry} from "@/lib/actions/metadata";
 import {actionEffects, WhatItDoes} from "./what-it-does";
 
 const wrap = (ui: ReactNode) => render(<ChakraProvider value={defaultSystem}>{ui}</ChakraProvider>);
@@ -115,7 +119,32 @@ describe("WhatItDoes", () => {
             {type: "update_members", add: ["bze1newmember"], remove: []},
             {type: "update_metadata", name: "Hive", description: ""},
         ], ctx);
-        expect(effects).toEqual(["2,000 BZE goes to bze1desk", "bze1newmember becomes a member", "Rename the DAO or change its description"]);
+        expect(effects).toEqual(["2,000 BZE goes to bze1desk", "bze1newmember becomes a member", "Edit DAO"]);
+    });
+
+    it("titles each action with its one name, the composer's, adding who a handover is about", () => {
+        const actions: MsgAction[] = [
+            {type: "update_metadata", name: "Hive", description: ""},
+            {type: "update_members", add: ["bze1newmember"], remove: []},
+            {type: "update_electorate", srIds: ["1"], drDenom: ""},
+            {type: "nominate_admin", daoId: "4", nominee: "bze1desk", toVoters: false},
+            {type: "nominate_admin", daoId: "4", nominee: "", toVoters: true},
+            {type: "withdraw_nomination", daoId: "4"},
+        ];
+        const names = {...ctx, nameOf: (a: string) => (a === "bze1desk" ? "The desk" : undefined), daoOf: (id: string) => (id === "4" ? {name: "Garden club"} : undefined)};
+        wrap(<WhatItDoes actions={actions} raw={[]} memberCount={5} voting status="VOTING" {...names} />);
+        const titles = screen.getAllByTestId("action").map((c) => within(c).getByTestId("action-title").textContent);
+        expect(titles).toEqual([
+            "Edit DAO",
+            "Change the members",
+            "Change who votes",
+            "Change admin of Garden club to The desk",
+            "Change admin of Garden club to its own voters",
+            "Withdraw the pending admin nomination of Garden club",
+        ]);
+        expect(titles.slice(0, 3)).toEqual([metadataEntry.label, membersEntry.label, electorateEntry.label]);
+        expect(titles[3]?.startsWith(nominateEntry.label)).toBe(true);
+        expect(titles[5]?.startsWith(withdrawEntry.label)).toBe(true);
     });
 
     it("two members changes chain: the second counts from the first", () => {

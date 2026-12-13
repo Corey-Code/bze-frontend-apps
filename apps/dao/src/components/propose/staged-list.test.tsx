@@ -2,7 +2,7 @@ import {useState} from "react";
 import {describe, expect, it, vi} from "vitest";
 import {fireEvent, render, screen, waitFor, within} from "@testing-library/react";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
-import {ctxWith, DAO, OTHER, SUB_DAO, THIRD, WALLET} from "@/test/composer-fixtures";
+import {ctxWith, DAO, OTHER, STAKE_DAO, SUB_DAO, THIRD, WALLET} from "@/test/composer-fixtures";
 import type {ActionContext, ActionDraft} from "@/lib/actions/types";
 import {composeAction} from "@/lib/actions/compose-action";
 import {findAction} from "@/lib/actions/registry";
@@ -59,7 +59,8 @@ describe("the staged list: a form card first, the list only on Add to proposal",
         await choose("add-pay");
         const editor = screen.getByTestId("action-editor");
         expect(editor).toHaveTextContent("Pay from the treasury");
-        expect(editor).toHaveTextContent("cosmos.bank MsgSend from the DAO's address");
+        expect(editor).toHaveTextContent("Paid from the DAO's address");
+        expect(editor).not.toHaveTextContent(/Msg|cosmos\.bank/);
         type("pay-amount", "1.5");
         type("pay-to", OTHER);
         // nothing is in the list until it is added
@@ -254,6 +255,36 @@ describe("the staged list's wording", () => {
     });
 });
 
+describe("one name per action: the registry's label in the picker, the form heading and the card", () => {
+    const pending = ctxWith({dao: {...DAO, pending_admin: OTHER}});
+    const cases: [string, ActionContext, string, string | null][] = [
+        ["update-metadata", pending, "Edit DAO", null],
+        ["update-members", pending, "Change the members", "Member lists only"],
+        ["update-electorate", ctxWith({dao: STAKE_DAO}), "Change who votes", "Stakers DAOs only"],
+        ["nominate-admin", pending, "Change admin", "Only while it governs itself"],
+        ["withdraw-nomination", pending, "Withdraw the pending admin nomination", null],
+        ["update-rules", pending, "Change the voting rules", "Replaces all the rules"],
+    ];
+
+    it.each(cases)("%s", async (id, ctx, name, tag) => {
+        expect(findAction(id)?.label).toBe(name);
+        const {unmount} = render(<Harness ctx={ctx} />);
+        const picker = await openPicker();
+        expect(within(picker).getByTestId(`add-${id}`)).toHaveTextContent(new RegExp(`^${name}`));
+        fireEvent.click(within(picker).getByTestId(`add-${id}`));
+        await pickerGone();
+        const editor = screen.getByTestId("action-editor");
+        expect(within(editor).getByRole("heading", {level: 2})).toHaveTextContent(new RegExp(`^${name}$`));
+        if (tag) expect(editor).toHaveTextContent(tag);
+        // plain words only: the message's type name stays in the review's JSON
+        expect(editor).not.toHaveTextContent(/Msg/);
+        unmount();
+
+        render(<Harness ctx={ctx} start={[{key: "a1", type: id, fields: findAction(id)?.initialFields(ctx) ?? {}}]} />);
+        expect(screen.getByTestId("action-card-title")).toHaveTextContent(new RegExp(`^${name}$`));
+    });
+});
+
 describe("the picker dialog", () => {
     it("says which DAO, its type and who governs it", async () => {
         render(<Harness ctx={ctxWith()} />);
@@ -270,12 +301,12 @@ describe("the picker dialog", () => {
         expect(picker).not.toHaveTextContent(/text only/i);
     });
 
-    it("hides Withdraw while nothing is pending, and Nominate an admin has no line under it", async () => {
+    it("hides Withdraw while nothing is pending, and Change admin has no line under it", async () => {
         render(<Harness ctx={ctxWith()} />);
         const picker = await openPicker();
         expect(within(picker).queryByTestId("withdraw-nothing-pending")).toBeNull();
         expect(within(picker).queryByTestId("add-withdraw-nomination")).toBeNull();
-        expect(within(picker).getByTestId("add-nominate-admin")).toHaveTextContent(/^Nominate an admin$/);
+        expect(within(picker).getByTestId("add-nominate-admin")).toHaveTextContent(/^Change admin$/);
         expect(picker).not.toHaveTextContent("Only while the DAO governs itself.");
     });
 
