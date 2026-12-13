@@ -74,7 +74,7 @@ const aprFormat = new Intl.NumberFormat('en-US', {minimumFractionDigits: 2, maxi
 // 1 million, the short form (1.2M) from 1 million. The range is picked on the
 // rounded value so 999,999.999 does not print as "1,000,000.00".
 export const formatApr = (apr?: number) => {
-    if (apr === undefined) return '—';
+    if (apr === undefined || !Number.isFinite(apr)) return '—';
     if (Number(apr.toFixed(4)) < 1) return `≈${apr.toFixed(4)}%`;
     if (Number(apr.toFixed(2)) < 1_000_000) return `≈${aprFormat.format(apr)}%`;
     return `≈${shortNumberFormat(new BigNumber(apr.toFixed(2)))}%`;

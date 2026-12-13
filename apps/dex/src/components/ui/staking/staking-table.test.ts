@@ -6,6 +6,12 @@ describe("formatApr", () => {
         expect(formatApr(undefined)).toBe("—");
     });
 
+    it("shows a dash when the APR is not a finite number", () => {
+        expect(formatApr(NaN)).toBe("—");
+        expect(formatApr(Infinity)).toBe("—");
+        expect(formatApr(-Infinity)).toBe("—");
+    });
+
     it("keeps 4 decimals below 1", () => {
         expect(formatApr(0)).toBe("≈0.0000%");
         expect(formatApr(0.5)).toBe("≈0.5000%");
