@@ -81,6 +81,15 @@ describe("useProposalSubmit", () => {
         expect(sign).toHaveBeenCalledTimes(2);
     });
 
+    it("a broadcast the node refused is a failure, not a transaction that may still land", async () => {
+        const sign = refuse("Sent too soon", {stage: "chain", txHash: "CD", rawLog: "account sequence mismatch", code: 32});
+        const {result} = renderHook(() => useIt(sign));
+        await act(async () => { await result.current.submit(MSG); });
+        expect(result.current.state).toEqual({phase: "failed", message: "Sent too soon", hash: "CD"});
+        await act(async () => { await result.current.submit(MSG); });
+        expect(sign).toHaveBeenCalledTimes(2);
+    });
+
     describe("a confirmation timeout: the transaction may still land", () => {
         const timeout = () => signer((o) => {
             o.onBroadcast?.("EF");
