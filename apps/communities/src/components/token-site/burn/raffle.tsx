@@ -379,7 +379,7 @@ function RaffleDialog({asset, raffle, tokenRaffle, onClose}: RaffleDialogProps) 
     if (!connected) {
         body = (
             <Flex direction="column" gap="16px" data-testid="raffle-connect-prompt">
-                <chakra.p m="0" color={ts.muted} lineHeight="1.55">Connect a wallet to contribute to the {asset.ticker} burn raffle.</chakra.p>
+                <chakra.p m="0" color={ts.muted} lineHeight="1.55">Connect your wallet to contribute to the {asset.ticker} burn raffle.</chakra.p>
                 <TsButton
                     variant="primary"
                     minH="52px"

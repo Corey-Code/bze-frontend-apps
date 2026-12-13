@@ -24,7 +24,7 @@ describe("proposerStatus", () => {
             expect(proposerStatus(base({dao: open(DAO, true), wallet: THIRD}))).toMatchObject({kind: "allowed", reason: "You can propose: anyone can submit proposals to this DAO."});
         });
         it("a DAO without members has no voters", () => {
-            expect(proposerStatus(base({dao: {...DAO, members: []}}))).toMatchObject({kind: "blocked", cause: "no-voters", message: expect.stringContaining("nobody who can vote yet (1119)")});
+            expect(proposerStatus(base({dao: {...DAO, members: []}}))).toMatchObject({kind: "blocked", cause: "no-voters", message: expect.stringContaining("nobody who can vote yet")});
         });
     });
 
@@ -60,12 +60,12 @@ describe("proposerStatus", () => {
     describe("open proposals", () => {
         it("blocks everyone at the limit and shows the count", () => {
             const status = proposerStatus(base({openCount: 10}));
-            expect(status).toMatchObject({kind: "blocked", cause: "full", message: "10 of 10 proposal slots are in use. Wait for one to be settled (1120)."});
+            expect(status).toMatchObject({kind: "blocked", cause: "full", message: "10 of 10 proposal slots are in use. Wait for one to be settled."});
             expect(proposerStatus(base({openCount: 10, dao: open(DAO, true)}))).toMatchObject({kind: "blocked"});
         });
         it("one slot in use reads 'is'", () => {
             expect(proposerStatus(base({openCount: 1, params: {...PARAMS, max_open_proposals: "1"}})))
-                .toMatchObject({kind: "blocked", cause: "full", message: "1 of 1 proposal slots is in use. Wait for one to be settled (1120)."});
+                .toMatchObject({kind: "blocked", cause: "full", message: "1 of 1 proposal slots is in use. Wait for one to be settled."});
         });
         it("one below the limit is fine; an unknown count does not block", () => {
             expect(proposerStatus(base({openCount: 9}))).toMatchObject({kind: "allowed"});
@@ -91,8 +91,8 @@ describe("proposeBlock", () => {
             cause: "not-member", title: "Only members can propose", message: "Proposals here are for members. Ask a member to propose adding you.",
         });
         expect(proposeBlock(proposerStatus(stake({power: power("0")})), "HONEY")).toEqual({cause: "no-stake", title: "Only stakers can propose", message: noStakeText("HONEY")});
-        expect(proposeBlock(proposerStatus(base({dao: {...DAO, members: []}})))).toMatchObject({cause: "no-voters", title: "Nobody can vote here yet", message: expect.stringContaining("(1119)")});
-        expect(proposeBlock(proposerStatus(base({openCount: 10})))).toMatchObject({cause: "full", title: "Every proposal slot is in use", message: expect.stringContaining("(1120)")});
+        expect(proposeBlock(proposerStatus(base({dao: {...DAO, members: []}})))).toMatchObject({cause: "no-voters", title: "Nobody can vote here yet", message: expect.stringContaining("nobody who can vote yet")});
+        expect(proposeBlock(proposerStatus(base({openCount: 10})))).toMatchObject({cause: "full", title: "Every proposal slot is in use", message: expect.stringContaining("Wait for one to be settled")});
     });
 
     it("is null when the wallet may propose, might (some stake), or the status is not known", () => {

@@ -270,7 +270,7 @@ function metadataMismatch(metadata: string, title: string, summary: string): str
  * `rules` is undefined when the gov params could not be read; the chain then checks the deposit alone.
  */
 export function buildGovProposal(proposer: string, msgs: EncodeObject[], input: ProposalInput, unit: DepositUnit, rules: DepositRules | undefined): Built {
-    if (!proposer) return refuse("Connect a wallet first.");
+    if (!proposer) return refuse("Connect your wallet first.");
     if (msgs.length === 0) return refuse("Tick at least one thing to undo.");
     const title = input.title.trim();
     const summary = input.summary.trim();

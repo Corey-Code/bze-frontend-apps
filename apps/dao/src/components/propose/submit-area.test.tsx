@@ -86,12 +86,12 @@ describe("Before you submit", () => {
     });
 
     it("no voters and every slot in use are warnings with their titles", () => {
-        const none = area({status: {kind: "blocked", cause: "no-voters", message: "This DAO has nobody who can vote yet (1119)."}});
+        const none = area({status: {kind: "blocked", cause: "no-voters", message: "This DAO has nobody who can vote yet."}});
         expect(screen.getByTestId("gate-blocked")).toHaveTextContent("Nobody can vote here yet");
         none.unmount();
-        area({status: {kind: "blocked", cause: "full", message: "10 of 10 proposal slots are in use. Wait for one to be settled (1120)."}});
+        area({status: {kind: "blocked", cause: "full", message: "10 of 10 proposal slots are in use. Wait for one to be settled."}});
         expect(screen.getByTestId("gate-blocked")).toHaveTextContent("Every proposal slot is in use");
-        expect(screen.getByTestId("gate-blocked")).toHaveTextContent("Wait for one to be settled (1120).");
+        expect(screen.getByTestId("gate-blocked")).toHaveTextContent("Wait for one to be settled.");
         expect(screen.queryByTestId("submit-proposal")).toBeNull();
     });
 

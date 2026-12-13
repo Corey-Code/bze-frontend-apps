@@ -30,9 +30,9 @@ describe("inspectExecution", () => {
     });
 
     it.each([
-        ["an authz grant", () => grant(), /MsgGrant.*1133/],
-        ["an authz exec", (): EncodeObject => ({typeUrl: "/cosmos.authz.v1beta1.MsgExec", value: {grantee: DAO_ADDRESS, msgs: []}}), /MsgExec.*1133/],
-        ["a fee allowance", (): EncodeObject => ({typeUrl: "/cosmos.feegrant.v1beta1.MsgGrantAllowance", value: {granter: DAO_ADDRESS, grantee: OTHER}}), /MsgGrantAllowance.*1133/],
+        ["an authz grant", () => grant(), /MsgGrant.*the chain refuses/],
+        ["an authz exec", (): EncodeObject => ({typeUrl: "/cosmos.authz.v1beta1.MsgExec", value: {grantee: DAO_ADDRESS, msgs: []}}), /MsgExec.*the chain refuses/],
+        ["a fee allowance", (): EncodeObject => ({typeUrl: "/cosmos.feegrant.v1beta1.MsgGrantAllowance", value: {granter: DAO_ADDRESS, grantee: OTHER}}), /MsgGrantAllowance.*the chain refuses/],
         ["a settle message", (): EncodeObject => ({typeUrl: "/bze.dao.MsgSettleProposal", value: {sender: DAO_ADDRESS, proposalId: 3n}}), /settle message/],
     ])("refuses %s, at the top and inside a nested admin execute", (_name, make, message) => {
         const top = inspectExecution([send(), make()]);

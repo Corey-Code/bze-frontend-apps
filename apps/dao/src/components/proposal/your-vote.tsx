@@ -116,7 +116,7 @@ export const YourVoteCard = ({actions, model, mine, formatWeight, onConnect}: Pr
     if (!wallet) {
         return (
             <Shell featured={false} pill={<Pill tone="neutral">Not connected</Pill>}>
-                <Text testId="actions-blocked">Connect a wallet to see your voting power and vote.</Text>
+                <Text testId="actions-blocked">Connect your wallet to see your voting power and vote.</Text>
                 <Button variant={hgVariant('primary')} w="100%" h="40px" onClick={onConnect} data-testid="your-vote-connect">Connect</Button>
             </Shell>
         );

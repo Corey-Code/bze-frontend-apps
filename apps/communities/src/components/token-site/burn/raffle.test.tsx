@@ -234,7 +234,7 @@ describe("BurnRaffle", () => {
         expect(items).toHaveLength(3);
     });
 
-    it("asks to connect a wallet before buying", async () => {
+    it("asks to connect your wallet before buying", async () => {
         status = WalletState.Disconnected;
         const user = renderRaffle();
 

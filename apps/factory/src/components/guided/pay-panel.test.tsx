@@ -164,7 +164,7 @@ describe("PayPanel", () => {
         expect(screen.getByTestId("settings-sidebar")).toHaveTextContent("settings");
     });
 
-    it("asks to connect a wallet to check the balance", () => {
+    it("asks to connect your wallet to check the balance", () => {
         wallet.address = undefined;
         renderPanel();
         expect(screen.getByText("Connect your wallet to check your balance.")).toBeInTheDocument();

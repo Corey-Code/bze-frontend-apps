@@ -200,7 +200,7 @@ describe("SwapPanel", () => {
         const user = renderSection();
 
         const prompt = screen.getByTestId("trade-connect-prompt");
-        expect(prompt).toHaveTextContent("Connect a wallet to buy PAGE");
+        expect(prompt).toHaveTextContent("Connect your wallet to buy PAGE");
         expect(screen.queryByTestId("trade-form")).not.toBeInTheDocument();
 
         await user.click(within(prompt).getByRole("button", {name: "Connect wallet"}));

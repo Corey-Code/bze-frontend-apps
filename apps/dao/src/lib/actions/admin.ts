@@ -50,7 +50,7 @@ export const nominateEntry: ActionEntry = {
     warnings(fields, ctx) {
         const warnings = [`The DAO stays self-owned until the nominee accepts. ${EXTERNAL_ADMIN_POWER}`];
         if (ctx.dao.pending_admin !== '') {
-            warnings.push(`A nomination is already pending: the chain accepts one at a time (error 1112). Put a "${withdrawEntry.label}" action before this one, or this one fails.`);
+            warnings.push(`A nomination is already pending: the chain accepts one at a time. Put a "${withdrawEntry.label}" action before this one, or this one fails.`);
         }
         return warnings;
     },

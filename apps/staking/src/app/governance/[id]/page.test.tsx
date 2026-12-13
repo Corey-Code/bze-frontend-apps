@@ -164,7 +164,7 @@ describe("Proposal page", () => {
         expect(within(action).getByRole("link", { name: "Explorer" })).toHaveAttribute("data-app", "explorer");
 
         const vote = screen.getByRole("region", { name: "Your vote" });
-        expect(vote).toHaveTextContent("Connect a wallet to vote. Your voting power is the BZE you have staked.");
+        expect(vote).toHaveTextContent("Connect your wallet to vote. Your voting power is the BZE you have staked.");
         expect(within(vote).getAllByRole("button", { name: /Connect Wallet/ })).toHaveLength(1);
 
         const tallyPanel = screen.getByRole("region", { name: "Current tally" });

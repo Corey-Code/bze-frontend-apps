@@ -89,7 +89,7 @@ const sameAddress = (a: string, b: string): boolean => a.toLowerCase() === b.toL
 
 /** Why nothing can be signed right now; empty when the wallet can sign. */
 export function blockedReason(wallet: string | null, gas: GasState): string {
-    if (!wallet) return 'Connect a wallet to act on this proposal.';
+    if (!wallet) return 'Connect your wallet to act on this proposal.';
     if (gas.state === 'none') return gas.reason;
     if (gas.state === 'loading') return 'Reading your balance to pay the network fee.';
     return '';

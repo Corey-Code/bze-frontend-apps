@@ -8,7 +8,7 @@ export type Blocked = string | undefined;
 
 type AdminOps = Pick<Dao, 'name' | 'address' | 'admin' | 'pending_admin'>;
 
-const PENDING = 'A nomination is already pending: the chain accepts one at a time (error 1112). Withdraw it first.';
+const PENDING = 'A nomination is already pending: the chain accepts one at a time. Withdraw it first.';
 
 /** Nominating a successor: one at a time (1112), a valid nominee that is neither the admin nor the DAO (1114). */
 export function nominateBlocked(dao: AdminOps, nominee: string): Blocked {

@@ -152,7 +152,7 @@ describe("run actions as a sub-DAO", () => {
         ["an authz exec", {"@type": "/cosmos.authz.v1beta1.MsgExec", grantee: SUB_ADDRESS, msgs: []}, /MsgExec/],
     ])("refuses %s through the admin (1133)", (_name, message, pattern) => {
         const problem = execute.validate(fields(inner(custom(message))), ctx());
-        expect(problem).toMatch(/error 1133/);
+        expect(problem).toMatch(/refuses/);
         expect(problem).toMatch(pattern);
     });
 
@@ -197,7 +197,7 @@ describe("run actions as a sub-DAO", () => {
     it("warns about the nesting limit and carries the inner warnings", () => {
         const text = execute.warnings?.(fields(inner(pay({amount: "9999"}))), ctx()).join(" ") ?? "";
         expect(text).toMatch(/Action 1: The treasury holds less than this today/);
-        expect(text).toMatch(/at most 5 levels deep \(error 1134\)/);
+        expect(text).toMatch(/at most 5 levels deep\./);
     });
 });
 
@@ -240,7 +240,7 @@ describe("the actions an admin makes a DAO run", () => {
         for (const json of [exec, allowance]) {
             const c = composeAdminActions([draft("custom", {json})], adminCtx(), findAction, 0);
             expect(c).toMatchObject({ready: false, msgs: []});
-            expect(c.error).toMatch(/^Action 1: The chain refuses .* \(authz grants, fee allowances and authz exec, error 1133\)/);
+            expect(c.error).toMatch(/^Action 1: The chain refuses .* \(authz grants, fee allowances and authz exec\)/);
         }
         // a grant's nested authorization cannot even be typed as a custom message; the nested check of the whole list is in execution.test
         expect(composeAdminActions([draft("custom", {json: grant})], adminCtx(), findAction, 0).ready).toBe(false);
@@ -287,6 +287,6 @@ describe("the actions an admin makes a DAO run", () => {
 
     it("counts the executions it already runs inside: the chain stops at 5 levels (1134)", () => {
         expect(composeAdminActions([pay()], adminCtx(), findAction, 4).ready).toBe(true);
-        expect(composeAdminActions([pay()], adminCtx(), findAction, 5).error).toMatch(/nest 6 executions deep, and the chain allows at most 5 \(error 1134\)/);
+        expect(composeAdminActions([pay()], adminCtx(), findAction, 5).error).toMatch(/nest 6 executions deep, and the chain allows at most 5\./);
     });
 });

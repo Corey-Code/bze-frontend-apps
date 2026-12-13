@@ -290,12 +290,12 @@ describe("New proposal checks who may propose", () => {
 
     it("a DAO without voters: disabled for everyone", async () => {
         await renderChecked({deps: viewDeps(power("0")), view: pageView(pageDao({members: []})), wallet: WALLET});
-        await expectBlocked("no-voters", "Nobody can vote here yet", /nobody who can vote yet \(1119\)/);
+        await expectBlocked("no-voters", "Nobody can vote here yet", /nobody who can vote yet/);
     });
 
     it("every proposal slot in use: disabled for everyone, members too", async () => {
         await renderChecked({deps: viewDeps(power("0")), view: pageView(pageDao(), {openProposals: {ok: true, value: full as never}}), wallet: WALLET});
-        await expectBlocked("full", "Every proposal slot is in use", /proposal slots are in use\. Wait for one to be settled \(1120\)/);
+        await expectBlocked("full", "Every proposal slot is in use", /proposal slots are in use\. Wait for one to be settled/);
     });
 
     it("stays active for a member (allowed)", async () => {

@@ -48,7 +48,7 @@ export function inspectExecution(msgs: readonly EncodeObject[], signing?: Execut
         const signers = signersOf(typeUrl, json);
         if (!signers || signers.addresses.length === 0) return `${path}: who signs ${typeUrl} cannot be told, so it is not sent.`;
         const wrong = signers.addresses.find((a) => a.toLowerCase() !== expected.toLowerCase());
-        return wrong === undefined ? null : `${path} is signed by ${wrong}, but it runs as ${expected} and must be signed by that DAO only (error 1111).`;
+        return wrong === undefined ? null : `${path} is signed by ${wrong}, but it runs as ${expected} and must be signed by that DAO only.`;
     };
     const walk = (json: Record<string, unknown>, typeUrl: string, path: string, expected: string | undefined): string | null => {
         if (signing) {
@@ -58,7 +58,7 @@ export function inspectExecution(msgs: readonly EncodeObject[], signing?: Execut
         }
         if (typeUrl === SETTLE_TYPE) return `${path} is a settle message, which never runs inside a DAO execution.`;
         if (ADMIN_REFUSED_TYPES.includes(typeUrl)) {
-            return `${path} is ${typeUrl}: the chain refuses authz grants, fee allowances and authz exec when an admin runs them for a DAO (error 1133).`;
+            return `${path} is ${typeUrl}: the chain refuses authz grants, fee allowances and authz exec when an admin runs them for a DAO.`;
         }
         if (typeUrl !== ADMIN_EXECUTE_TYPE) return null;
         const target = signing ? signing.addressOf(String(json.dao_id ?? '')) : undefined;

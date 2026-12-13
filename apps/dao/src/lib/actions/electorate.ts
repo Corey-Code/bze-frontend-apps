@@ -54,7 +54,7 @@ export const electorateVoterStake = (electorate: DaoStakeElectorate, options: El
  * is never read as "no voters".
  */
 export function handOverProblem(dao: Pick<ActionContext['dao'], 'name' | 'type' | 'members' | 'electorate'>, sources: ElectorateOption[] | null): string | undefined {
-    const none = `${dao.name} has no voters to hand it to: set up its voters first (the chain refuses it, error 1113).`;
+    const none = `${dao.name} has no voters to hand it to: set up its voters first (the chain refuses it).`;
     if (dao.type === 'DAO_TYPE_STATIC_LIST') return dao.members.length > 0 ? undefined : none;
     const unreadable = `The stake of ${dao.name} could not be read, so it cannot be checked that it has voters. Try again in a moment.`;
     if (!dao.electorate || sources === null) return dao.electorate ? unreadable : none;
@@ -92,7 +92,7 @@ const check = (fields: ActionFields, ctx: ActionContext): string | undefined => 
     if (same.size === current.size && [...same].every((k) => current.has(k))) return 'These are the same voters the DAO has today: pick different sources.';
 
     if (ctx.dao.admin === ctx.dao.address && !votingStake(read.found).isGreaterThan(0)) {
-        return 'A DAO that has no admin must keep voters: pick at least one source that someone other than the DAO itself has staked in (the chain refuses it otherwise, error 1113).';
+        return 'A DAO that has no admin must keep voters: pick at least one source that someone other than the DAO itself has staked in (the chain refuses it otherwise).';
     }
     return undefined;
 };

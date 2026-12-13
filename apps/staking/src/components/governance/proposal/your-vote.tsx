@@ -125,7 +125,7 @@ export function YourVote({proposal, isConnected, voter, voterLoading, onVote}: Y
             )}
             {open && !isConnected && (
                 <>
-                    <chakra.span fontSize="14px" lineHeight="1.5" color="fg.muted">Connect a wallet to vote. Your voting power is the BZE you have staked.</chakra.span>
+                    <chakra.span fontSize="14px" lineHeight="1.5" color="fg.muted">Connect your wallet to vote. Your voting power is the BZE you have staked.</chakra.span>
                     <ConnectWallet />
                 </>
             )}

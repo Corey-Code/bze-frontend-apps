@@ -309,11 +309,11 @@ describe("the proposal's actions", () => {
 
     it("no wallet: Your vote asks to connect (the header's Connect), the settle is disabled with the reason", async () => {
         const {onConnect} = renderActions(voting, {wallet: null});
-        expect(screen.getByTestId("actions-blocked")).toHaveTextContent("Connect a wallet to see your voting power and vote.");
+        expect(screen.getByTestId("actions-blocked")).toHaveTextContent("Connect your wallet to see your voting power and vote.");
         await userEvent.click(screen.getByTestId("your-vote-connect"));
         expect(onConnect).toHaveBeenCalledTimes(1);
         renderActions(ended, {wallet: null});
-        expect(screen.getByTestId("settle-blocked")).toHaveTextContent("Connect a wallet");
+        expect(screen.getByTestId("settle-blocked")).toHaveTextContent("Connect your wallet");
         expect(screen.getByTestId("settle-button")).toBeDisabled();
     });
 

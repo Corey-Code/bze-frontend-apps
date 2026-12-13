@@ -241,7 +241,7 @@ test("Burn NOAD opens the burn dialog, which asks for a wallet first", async ({p
     await page.locator("#burn").getByRole("button", {name: "Burn NOAD"}).click();
 
     const dialog = page.getByRole("dialog", {name: "Burn NOAD"});
-    await expect(dialog.getByTestId("burn-connect-prompt")).toHaveText(/Connect a wallet to burn NOAD/);
+    await expect(dialog.getByTestId("burn-connect-prompt")).toHaveText(/Connect your wallet to burn NOAD/);
 
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
@@ -490,7 +490,7 @@ test("the Trade section lists the token's pools, and adding liquidity asks for a
     await row.getByRole("button", {name: "Add liquidity to NOAD / TUSDC"}).click();
 
     const prompt = pools.getByTestId("liquidity-connect-prompt");
-    await expect(prompt).toHaveText(/Connect a wallet to add liquidity to the NOAD \/ TUSDC pool\./);
+    await expect(prompt).toHaveText(/Connect your wallet to add liquidity to the NOAD \/ TUSDC pool\./);
     await expect(prompt.getByRole("button", {name: "Connect wallet"})).toBeVisible();
     await expect(row.getByRole("button", {name: "Close adding to NOAD / TUSDC"})).toHaveAttribute("aria-expanded", "true");
 });

@@ -271,7 +271,7 @@ describe("run actions as the DAO", () => {
         await pick("custom");
         fireEvent.change(screen.getByTestId("custom-json"), {target: {value: JSON.stringify({"@type": "/cosmos.authz.v1beta1.MsgExec", grantee: DAO_ADDRESS, msgs: []})}});
         fireEvent.click(screen.getByTestId("action-commit"));
-        await waitFor(() => expect(screen.getAllByTestId("action-error").some((e) => /1133/.test(e.textContent ?? ""))).toBe(true));
+        await waitFor(() => expect(screen.getAllByTestId("action-error").some((e) => /chain refuses/.test(e.textContent ?? ""))).toBe(true));
         expect(screen.getByTestId("execute-submit")).toBeDisabled();
         expect(screen.queryByTestId("execute-review")).toBeNull();
     });
@@ -355,13 +355,13 @@ describe("nominate, withdraw, hand over", () => {
     it("with a nomination pending: it can be withdrawn, and neither a second nomination nor the handover is offered (1112)", async () => {
         landed();
         renderConsole(full({admin: WALLET, pending_admin: OTHER, pending_admin_seq: "2"}));
-        expect(screen.getByTestId("nominate-pending")).toHaveTextContent("1112");
+        expect(screen.getByTestId("nominate-pending")).toHaveTextContent("already pending");
         expect(screen.getByTestId("withdraw-panel")).toHaveTextContent("Pending");
         expect(screen.getByTestId("withdraw-nominee")).toHaveTextContent(`${OTHER.slice(0, 7)}…${OTHER.slice(-4)} was nominated. They haven't accepted yet.`);
         expect(screen.getByTestId("withdraw-submit")).toHaveTextContent(/^Withdraw the pending admin nomination$/);
         expect(screen.getByTestId("withdraw-submit")).toHaveTextContent(withdrawEntry.label);
         expect(screen.queryByTestId("nominee")).toBeNull();
-        expect(screen.getByTestId("handover-blocked")).toHaveTextContent("1112");
+        expect(screen.getByTestId("handover-blocked")).toHaveTextContent("already pending");
         expect(screen.queryByTestId("handover-submit")).toBeNull();
 
         await userEvent.click(screen.getByTestId("withdraw-submit"));

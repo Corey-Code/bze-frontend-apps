@@ -67,8 +67,8 @@ describe("the voters action", () => {
 
     it("a self-owned DAO must keep voters: the DAO's own stake never counts", () => {
         const c = ctx({sources: [sr("000000000017"), sr("000000000018", {staked: "100", own: "100"}), sr("000000000019", {lock: 9, staked: "100", own: "40"})]});
-        expect(electorateEntry.validate(fields("000000000018"), c)).toMatch(/error 1113/);
-        expect(electorateEntry.validate(fields("", ""), c)).toMatch(/error 1113/);
+        expect(electorateEntry.validate(fields("000000000018"), c)).toMatch(/the chain refuses it/);
+        expect(electorateEntry.validate(fields("", ""), c)).toMatch(/the chain refuses it/);
         expect(electorateEntry.validate(fields("000000000019"), c)).toBeUndefined();
     });
 

@@ -319,7 +319,7 @@ describe("filters and search", () => {
         expect(await screen.findByTestId("tokens-no-match")).toHaveTextContent("No token matches 'nothing'.");
     });
 
-    it("asks to connect a wallet for 'Created by you' without one", async () => {
+    it("asks to connect your wallet for 'Created by you' without one", async () => {
         m.query = "filter=mine";
         renderPage();
 

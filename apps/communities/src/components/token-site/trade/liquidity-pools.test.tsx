@@ -142,7 +142,7 @@ describe("LiquidityPools", () => {
         await user.click(screen.getByRole("button", {name: "Add liquidity to PAGE / BZE"}));
 
         const prompt = screen.getByTestId("liquidity-connect-prompt");
-        expect(prompt).toHaveTextContent("Connect a wallet to add liquidity to the PAGE / BZE pool.");
+        expect(prompt).toHaveTextContent("Connect your wallet to add liquidity to the PAGE / BZE pool.");
         expect(screen.queryByTestId("add-liquidity-form")).not.toBeInTheDocument();
         await user.click(within(prompt).getByRole("button", {name: "Connect wallet"}));
         expect(connect).toHaveBeenCalled();

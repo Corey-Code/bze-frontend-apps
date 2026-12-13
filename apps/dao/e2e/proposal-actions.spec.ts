@@ -105,7 +105,7 @@ test.describe("vote and revote", () => {
         await installFakeKeplr(page, WALLET);
         await page.goto("/proposal/8");
 
-        await expect(page.getByTestId("actions-blocked")).toContainText("Connect a wallet");
+        await expect(page.getByTestId("actions-blocked")).toContainText("Connect your wallet");
         await expect(page.getByTestId("vote-option-no")).toHaveCount(0);
         await page.getByTestId("your-vote-connect").click();
         await expect(page.getByRole("button", {name: "Connect Wallet"})).toBeVisible();

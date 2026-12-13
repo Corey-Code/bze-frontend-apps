@@ -323,7 +323,7 @@ const StakeCard = ({row, hasWallet, onAction}: { row: StakingRow; hasWallet: boo
                     />
                 </MaxInputGroup>
                 <Field.HelperText fontSize="12px" color="hg.text.faint">
-                    {hasWallet ? `Balance ${balance}` : 'Connect a wallet to see your balance'}{minimum && ` · minimum ${minimum}`}
+                    {hasWallet ? `Balance ${balance}` : 'Connect your wallet to see your balance'}{minimum && ` · minimum ${minimum}`}
                 </Field.HelperText>
             </Field.Root>
 

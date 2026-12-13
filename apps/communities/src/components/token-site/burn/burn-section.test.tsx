@@ -259,7 +259,7 @@ describe("the Burn dialog", () => {
         const user = renderSection();
 
         const dialog = await openBurnDialog(user);
-        expect(within(dialog).getByTestId("burn-connect-prompt")).toHaveTextContent("Connect a wallet to burn PAGE.");
+        expect(within(dialog).getByTestId("burn-connect-prompt")).toHaveTextContent("Connect your wallet to burn PAGE.");
 
         await user.click(within(dialog).getByRole("button", {name: "Connect wallet"}));
         expect(connect).toHaveBeenCalledTimes(1);

@@ -77,7 +77,7 @@ export function BurnForm({asset, onDone, onConnect}: BurnFormProps) {
     if (!connected) {
         return (
             <Flex direction="column" gap="16px" data-testid="burn-connect-prompt">
-                <chakra.p m="0" color={ts.muted} lineHeight="1.55">Connect a wallet to burn {asset.ticker}.</chakra.p>
+                <chakra.p m="0" color={ts.muted} lineHeight="1.55">Connect your wallet to burn {asset.ticker}.</chakra.p>
                 <TsButton variant="primary" minH="52px" fontSize="16px" onClick={() => (onConnect ? onConnect() : connect())}>
                     Connect wallet
                 </TsButton>

@@ -161,7 +161,7 @@ export const RecentSwapsCard = ({ groups, isLoading }: RecentSwapsCardProps) => 
 /** C-3 without a wallet: the empty state that fills the activity column under the stats. */
 export const ConnectForSwaps = () => (
     <EmptyBox
-        title="Connect a wallet to see your swaps"
+        title="Connect your wallet to see your swaps"
         hint="Your swaps will appear here"
         flex="1"
         css={showOnlyIn(['split'], 'flex')}

@@ -82,7 +82,7 @@ export const subAdminEntry: ActionEntry = {
         if (typeof sub === 'string' || !mode || subAdminCheck(fields, ctx)) return [];
         const warnings: string[] = [];
         if (mode !== 'withdraw' && sub.dao.pending_admin !== '') {
-            warnings.push(`${sub.dao.name} already has a pending nomination: the chain accepts one at a time (error 1112). Withdraw it first, in an action before this one.`);
+            warnings.push(`${sub.dao.name} already has a pending nomination: the chain accepts one at a time. Withdraw it first, in an action before this one.`);
         }
         if (mode === 'voters') warnings.push(`${sub.dao.name} becomes self-owned: this DAO stops being its admin and can no longer run messages as it.`);
         if (mode === 'nominate') warnings.push(`This DAO stays the admin until the nominee accepts. An external admin can run any message as ${sub.dao.name}, including spending its treasury.`);
@@ -195,7 +195,7 @@ export function composeAdminActions(drafts: readonly ActionDraft[], ctx: ActionC
         if (!composed.msg) return composed;
         if (composed.msg.typeUrl === SETTLE_TYPE) return {key: draft.key, error: 'A settle message never runs inside a DAO execution.', warnings: []};
         if (ADMIN_REFUSED_TYPES.includes(composed.msg.typeUrl)) {
-            return {key: draft.key, error: `The chain refuses ${composed.msg.typeUrl} when an admin runs it for a DAO (authz grants, fee allowances and authz exec, error 1133).`, warnings: []};
+            return {key: draft.key, error: `The chain refuses ${composed.msg.typeUrl} when an admin runs it for a DAO (authz grants, fee allowances and authz exec).`, warnings: []};
         }
         return composed;
     });
@@ -225,7 +225,7 @@ export function composeAdminActions(drafts: readonly ActionDraft[], ctx: ActionC
     const inspected = inspectExecution(msgs, {dao: ctx.dao.address, addressOf: (id) => ctx.subDaos?.find((s) => s.dao.id === id)?.dao.address});
     if (!inspected.ok) return {...base, msgs: [], size, ready: false, error: inspected.error};
     if (inspected.depth + levelsAbove > MAX_EXECUTION_DEPTH) {
-        return {...base, msgs: [], size, ready: false, error: `The actions nest ${inspected.depth + levelsAbove} executions deep, and the chain allows at most ${MAX_EXECUTION_DEPTH} (error 1134).`};
+        return {...base, msgs: [], size, ready: false, error: `The actions nest ${inspected.depth + levelsAbove} executions deep, and the chain allows at most ${MAX_EXECUTION_DEPTH}.`};
     }
     return {...base, msgs, size, ready: true};
 }
@@ -265,7 +265,7 @@ export function createSubExecuteEntry(find: FindAction): ActionEntry {
             const inner = composeInner(fields, ctx, find);
             return typeof inner === 'string' ? [] : [
                 ...inner.warnings,
-                `${inner.sub.dao.name} signs these actions and this DAO runs them as its admin. Executions nest at most 5 levels deep (error 1134).`,
+                `${inner.sub.dao.name} signs these actions and this DAO runs them as its admin. Executions nest at most 5 levels deep.`,
             ];
         },
         build(fields, ctx) {

@@ -252,7 +252,7 @@ describe("buildGovProposal", () => {
     });
 
     it("checks the texts as x/gov does", () => {
-        expect(errorOf(buildGovProposal("", INNER, INPUT, UNIT, RULES))).toBe("Connect a wallet first.");
+        expect(errorOf(buildGovProposal("", INNER, INPUT, UNIT, RULES))).toBe("Connect your wallet first.");
         expect(errorOf(buildGovProposal("bze1someone", [], INPUT, UNIT, RULES))).toBe("Tick at least one thing to undo.");
         expect(errorOf(buildGovProposal("bze1someone", INNER, {...INPUT, title: "  "}, UNIT, RULES))).toBe("Write a title.");
         expect(errorOf(buildGovProposal("bze1someone", INNER, {...INPUT, summary: ""}, UNIT, RULES))).toBe("Write a summary.");

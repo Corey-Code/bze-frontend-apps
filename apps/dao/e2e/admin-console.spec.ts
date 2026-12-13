@@ -164,7 +164,7 @@ test.describe("run actions as the DAO", () => {
         await page.getByTestId("custom-json").fill(JSON.stringify({"@type": "/cosmos.authz.v1beta1.MsgExec", grantee: "bze1qpnpkg3fxqmnu32v2ddxz6r0we7cfzuju9qjws", msgs: []}));
         await page.getByTestId("action-commit").click();
         await expect(page.getByTestId("action-row")).toHaveCount(1);
-        await expect(page.getByTestId("action-error").last()).toContainText("1133");
+        await expect(page.getByTestId("action-error").last()).toContainText("chain refuses");
         await expect(page.getByTestId("execute-submit")).toBeDisabled();
     });
 });
@@ -202,8 +202,8 @@ test.describe("the handover", () => {
         await openConsole(page, WALLET);
 
         await expect(page.getByTestId("withdraw-nominee")).toContainText("was nominated. They haven't accepted yet.");
-        await expect(page.getByTestId("nominate-pending")).toContainText("1112");
-        await expect(page.getByTestId("handover-blocked")).toContainText("1112");
+        await expect(page.getByTestId("nominate-pending")).toContainText("already pending");
+        await expect(page.getByTestId("handover-blocked")).toContainText("already pending");
         await page.getByTestId("withdraw-submit").click();
         await expect(page.getByTestId("action-error")).toBeVisible({timeout: 20_000});
     });

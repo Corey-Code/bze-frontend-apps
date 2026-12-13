@@ -22,7 +22,7 @@ describe("nominate a successor", () => {
     });
 
     it("one nomination at a time: a pending one blocks it whoever is typed (1112)", () => {
-        expect(nominateBlocked({...administered, pending_admin: THIRD}, OTHER)).toMatch(/already pending.*1112/);
+        expect(nominateBlocked({...administered, pending_admin: THIRD}, OTHER)).toMatch(/already pending/);
     });
 });
 
@@ -36,11 +36,11 @@ describe("withdraw the nomination", () => {
 describe("hand the DAO to its voters", () => {
     it("a member list needs a member", () => {
         expect(handOverBlocked(administered, [])).toBeUndefined();
-        expect(handOverBlocked({...administered, members: []}, [])).toMatch(/no voters to hand it to.*1113/);
+        expect(handOverBlocked({...administered, members: []}, [])).toMatch(/no voters to hand it to/);
     });
 
     it("is refused while a nomination is pending, whoever the nominee is (the chain looks at it first, 1112)", () => {
-        expect(handOverBlocked({...administered, pending_admin: THIRD}, [])).toMatch(/already pending.*1112/);
+        expect(handOverBlocked({...administered, pending_admin: THIRD}, [])).toMatch(/already pending/);
     });
 
     it("a stake DAO needs voting stake in its sources, without its own stake", () => {

@@ -318,7 +318,7 @@ export const ProposePage = ({id, deps = liveDaoViewDeps, relationDeps = liveRela
                     />
                 )}
                 {data?.state === 'ok' && !relations.loading && (waitingForWallet
-                    ? <div data-testid="shortcut-needs-wallet"><PageState kind="empty" title="Connect your wallet" description="Connect a wallet to open the proposal this link prepares for you." /></div>
+                    ? <div data-testid="shortcut-needs-wallet"><PageState kind="empty" title="Connect your wallet" description="Connect your wallet to open the proposal this link prepares for you." /></div>
                     : <Composer deps={deps} view={data.view} relations={relations.data ?? {subDaos: null, incoming: null, sources: null}} wallet={address ?? null} sign={tx} link={link} onLinkUsed={onLinkUsed} />)}
             </Flex>
         </PageContainer>

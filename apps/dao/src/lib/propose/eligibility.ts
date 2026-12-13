@@ -55,12 +55,12 @@ export function proposerStatus(input: EligibilityInput): ProposerStatus {
     const {dao, params, wallet, power, openCount, sources} = input;
 
     if (dao.type === 'DAO_TYPE_STATIC_LIST' ? dao.members.length === 0 : !dao.electorate || (sources.ok && !voterStake(sources.value).gt(0))) {
-        return {kind: 'blocked', cause: 'no-voters', message: "This DAO has nobody who can vote yet (1119), so it can't take proposals. Its admin has to set up its voters first."};
+        return {kind: 'blocked', cause: 'no-voters', message: "This DAO has nobody who can vote yet, so it can't take proposals. Its admin has to set up its voters first."};
     }
 
     const max = Number(params.max_open_proposals);
     if (openCount !== null && openCount >= max) {
-        return {kind: 'blocked', cause: 'full', message: `${openCount} of ${max} proposal slots ${plural(openCount, 'is', 'are')} in use. Wait for one to be settled (1120).`};
+        return {kind: 'blocked', cause: 'full', message: `${openCount} of ${max} proposal slots ${plural(openCount, 'is', 'are')} in use. Wait for one to be settled.`};
     }
 
     if (dao.config.open_submission) return {kind: 'allowed', reason: 'You can propose: anyone can submit proposals to this DAO.'};
