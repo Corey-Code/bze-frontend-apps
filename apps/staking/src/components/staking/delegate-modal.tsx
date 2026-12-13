@@ -35,6 +35,7 @@ import type {ValidatorSDKType} from '@bze/bzejs/cosmos/staking/v1beta1/staking';
 import {BondStatus, bondStatusFromJSON} from '@bze/bzejs/cosmos/staking/v1beta1/staking';
 import {CopyStakeLinkButton} from './copy-stake-link-button';
 import {AmountField, InsetRow, ProgressLine, QuickAmounts, StakingDialog} from '@/components/ui/staking/dialog';
+import {showTxSuccess} from '@/lib/tx-toast';
 
 interface DelegateModalProps {
     isOpen: boolean;
@@ -114,9 +115,12 @@ export function DelegateModal({isOpen, onClose, validator, onSuccess, onConnectW
                 },
             });
 
-            const success = await tx([msg]);
+            const done = `Staked ${amount} ${nativeAsset?.ticker} to ${validator.description?.moniker}`;
+            const success = await tx([msg], {
+                successToast: false,
+                onSuccess: (res) => showTxSuccess(toast, res, 'Staked', done),
+            });
             if (success) {
-                toast.success('Staked', `Staked ${amount} ${nativeAsset?.ticker} to ${validator.description?.moniker}`);
                 onSuccess();
             }
         } catch (e) {

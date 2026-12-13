@@ -27,6 +27,7 @@ import type {ValidatorSDKType} from '@bze/bzejs/cosmos/staking/v1beta1/staking';
 import {LuWallet} from 'react-icons/lu';
 import {isPositiveAmount} from '@/lib/delegate-amount';
 import {AmountField, ProgressLine, QuickAmounts, StakingDialog} from '@/components/ui/staking/dialog';
+import {showTxSuccess} from '@/lib/tx-toast';
 
 interface UndelegateModalProps {
     isOpen: boolean;
@@ -83,9 +84,12 @@ export function UndelegateModal({isOpen, onClose, validator, delegatedAmount, on
                 },
             });
 
-            const success = await tx([msg]);
+            const done = `Unstaking ${amount} ${nativeAsset?.ticker} from ${validator.description?.moniker}`;
+            const success = await tx([msg], {
+                successToast: false,
+                onSuccess: (res) => showTxSuccess(toast, res, 'Unstaking started', done),
+            });
             if (success) {
-                toast.success('Unstaking started', `Unstaking ${amount} ${nativeAsset?.ticker} from ${validator.description?.moniker}`);
                 onSuccess();
             }
         } catch (e) {

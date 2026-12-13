@@ -107,7 +107,7 @@ describe("Cancel unbonding", () => {
 
         expect(txMock).toHaveBeenCalledTimes(1);
         const [messages, options] = txMock.mock.calls[0];
-        expect(options).toEqual({ abortOnSimulationError: true });
+        expect(options).toMatchObject({ abortOnSimulationError: true, successToast: false });
         expect(messages).toHaveLength(2);
         expect(messages.map((m: { typeUrl: string }) => m.typeUrl)).toEqual([
             "/cosmos.staking.v1beta1.MsgCancelUnbondingDelegation",
