@@ -125,6 +125,14 @@ describe("DoneScreen", () => {
         expect(screen.getByTestId("done-avatar").children).toHaveLength(3); // two logos + the check badge
     });
 
+    it("an avatar icon (a member-list DAO) is drawn instead of the token logo", () => {
+        render(<DoneScreen {...BASE} avatar={{ ticker: "DAO", icon: <svg data-testid="dao-icon" /> }} />, { wrapper });
+        const avatar = screen.getByTestId("done-avatar");
+        expect(within(avatar).getByTestId("done-avatar-icon")).toContainElement(screen.getByTestId("dao-icon"));
+        expect(within(avatar).queryByTestId("token-letter-disc")).toBeNull();
+        expect(within(avatar).queryByText("?")).toBeNull();
+    });
+
     it("draws the letter disc for a token without a logo instead of the generic placeholder", () => {
         render(<DoneScreen {...BASE} avatar={{ ticker: "honey", logo: TOKEN_LOGO_PLACEHOLDER }} />, { wrapper });
         const avatar = screen.getByTestId("done-avatar");

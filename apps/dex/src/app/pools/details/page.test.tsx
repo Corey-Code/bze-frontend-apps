@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ChakraProvider } from "@chakra-ui/react";
 import BigNumber from "bignumber.js";
 import type { StakingRewardSDKType } from "@bze/bzejs/bze/rewards/store";
@@ -12,11 +12,24 @@ const ASSETS: Record<string, { ticker: string; decimals: number }> = {
     ubze: { ticker: "BZE", decimals: 6 }, uusdc: { ticker: "USDC", decimals: 6 }, [LP]: { ticker: "LP", decimals: 6 },
 };
 
+// The Remove tab's slider measures its thumb with ResizeObserver, which jsdom lacks.
+globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+};
+
 let rewardsMap: Map<string, StakingRewardSDKType>;
 let addressData: { active: Map<string, unknown>; unlocking: Map<string, unknown[]> } | undefined;
 // Whether the pool id in the link names a pool; isLoadingData = the first load of the lists,
 // isLoading = that or a wallet's balances loading (the assets context's two flags).
 let poolLookup: { found: boolean; isLoadingData: boolean; isLoading: boolean };
+// LP shares in base units (12 decimals), USD per whole coin by denom (none until prices arrive),
+// and the transaction outcome.
+let userShares: BigNumber;
+let usdPrices: Record<string, number>;
+let txResult: boolean;
+const txMock = vi.fn<(msgs: { value: Record<string, string> }[]) => Promise<boolean>>(async () => txResult);
 
 vi.mock("@interchain-kit/react", () => ({ useChain: () => ({ address: "bze1test" }) }));
 vi.mock("@/hooks/useNavigation", () => ({ useNavigationWithParams: () => ({ toPoolsPage: vi.fn(), idParam: "1" }) }));
@@ -32,20 +45,28 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => ({
     useLiquidityPool: () => ({
         pool: poolLookup.found ? { id: "1", base: "ubze", quote: "uusdc", lp_denom: LP, fee: "0.003", fee_dest: {}, reserve_base: "1000000", reserve_quote: "1000000" } : undefined,
         poolData: undefined,
-        userShares: new BigNumber(50_000_000),
+        userShares,
         userSharesPercentage: "1",
         userReserveBase: new BigNumber(1),
         userReserveQuote: new BigNumber(1),
-        calculateOppositeAmount: vi.fn(),
-        calculateSharesFromAmounts: vi.fn(),
+        // Both sides have 6 decimals and the pool is 1:1.
+        calculateOppositeAmount: (amount: string | BigNumber) => new BigNumber(amount),
+        calculateSharesFromAmounts: () => new BigNumber(1_000_000_000_000),
     }),
     useAsset: (denom: string) => ({ asset: ASSETS[denom] && { denom, ...ASSETS[denom] }, isLoading: false }),
     useAssets: () => ({ denomTicker: (d: string) => ASSETS[d]?.ticker ?? d, denomDecimals: () => 6, isLoading: false }),
-    useAssetPrice: () => ({ price: new BigNumber(0), isUSDC: false, totalUsdValue: () => new BigNumber(0), isLoading: false }),
+    // A new totalUsdValue each render, like the real hook when a price changes.
+    useAssetPrice: (denom: string) => ({
+        price: new BigNumber(0),
+        isUSDC: denom === "uusdc",
+        totalUsdValue: (amount: BigNumber) => amount.multipliedBy(usdPrices[denom] ?? 0),
+        isLoading: false,
+    }),
     useAssetsValue: () => ({ totalUsdValue: () => new BigNumber(0) }),
+    usePausedMessages: () => ({ paused: [], isPaused: false }),
     useHaltedDenoms: () => ({ isDenomHalted: () => false, isPoolHalted: () => false }),
-    useBalance: () => ({ balance: { denom: "ubze", amount: new BigNumber(0) } }),
-    useBZETx: () => ({ tx: vi.fn(), progressTrack: "" }),
+    useBalance: (denom: string) => ({ balance: { denom, amount: new BigNumber(1_000_000_000) } }),
+    useBZETx: () => ({ tx: txMock, progressTrack: "" }),
     useToast: () => ({ toast: { error: vi.fn(), success: vi.fn() } }),
     useMaxSpendable: () => ({ amount: new BigNumber(0), balance: new BigNumber(0), inputValue: "0", isLoading: false }),
     useCanAffordTx: () => ({ canAfford: true, message: "", isLoading: false }),
@@ -71,6 +92,10 @@ beforeEach(() => {
     rewardId = String(++counter);
     rewardsMap = new Map([[rewardId, reward(rewardId)]]);
     addressData = undefined;
+    userShares = new BigNumber(50_000_000);
+    usdPrices = {};
+    txResult = true;
+    txMock.mockClear();
     scan = { daos: { items: [], next_cursor: null }, proposals: { items: [], next_cursor: null }, sources: [], proposalCalls: 0 };
     globalThis.fetch = (vi.fn(async (url: string) => {
         const u = new URL(url, "http://dex.test");
@@ -144,6 +169,110 @@ describe("Pool details page DAO notice", () => {
         await settle();
         expect(screen.getByRole("button", { name: "Unlock" })).toBeInTheDocument();
         expect(screen.queryByTestId(NOTICE)).toBeNull();
+    });
+});
+
+const sentMsg = () => txMock.mock.calls[txMock.mock.calls.length - 1][0][0].value;
+const openRemoveTab = () => fireEvent.click(screen.getByRole("tab", { name: /Remove/ }));
+const submit = (name: string) => act(async () => { fireEvent.click(screen.getByRole("button", { name })); });
+
+describe("Pool details page reserves", () => {
+    it("shows the USD value under both reserves once prices arrive after the first render", () => {
+        const view = renderPage();
+        const reserves = screen.getByTestId("pool-reserves");
+
+        // The USDC side needs no price; the BZE side has none yet.
+        expect(within(reserves).getByText("$1")).toBeInTheDocument();
+        expect(within(reserves).queryByText("$2")).toBeNull();
+
+        usdPrices = { ubze: 2 };
+        view.rerender(<PoolDetailsPage />);
+
+        expect(within(reserves).getByText("$2")).toBeInTheDocument();
+        expect(within(reserves).getByText("$1")).toBeInTheDocument();
+    });
+});
+
+describe("Pool details page Add Liquidity form", () => {
+    const fill = () => fireEvent.change(screen.getByLabelText("BZE Amount"), { target: { value: "2" } });
+
+    it("clears both amounts after liquidity is added", async () => {
+        renderPage();
+        fill();
+        expect(screen.getByLabelText("USDC Amount")).toHaveValue("2");
+
+        await submit("Add Liquidity");
+
+        expect(sentMsg()).toMatchObject({ baseAmount: "2000000", quoteAmount: "2000000" });
+        expect(screen.getByLabelText("BZE Amount")).toHaveValue("");
+        expect(screen.getByLabelText("USDC Amount")).toHaveValue("");
+        expect(screen.queryByText("Expected LP Tokens")).toBeNull();
+    });
+
+    it("keeps the amounts when the transaction fails", async () => {
+        txResult = false;
+        renderPage();
+        fill();
+
+        await submit("Add Liquidity");
+
+        expect(txMock).toHaveBeenCalledTimes(1);
+        expect(screen.getByLabelText("BZE Amount")).toHaveValue("2");
+        expect(screen.getByLabelText("USDC Amount")).toHaveValue("2");
+    });
+});
+
+describe("Pool details page Remove Liquidity form", () => {
+    // An odd number of base units: half of it is not a whole base unit.
+    const ODD_SHARES = "50000000000001";
+
+    it("clears the amount and the percentage after a removal, so the next 50 % is half of what is left", async () => {
+        userShares = new BigNumber(ODD_SHARES);
+        const view = renderPage();
+        openRemoveTab();
+        fireEvent.click(screen.getByRole("button", { name: "50%" }));
+        expect(screen.getByLabelText("LP Shares Amount")).toHaveValue("25.0000000000005");
+
+        await submit("Remove Liquidity");
+
+        expect(sentMsg()).toMatchObject({ lpTokens: "25000000000000" });
+        expect(screen.getByLabelText("LP Shares Amount")).toHaveValue("");
+        expect(screen.getByText("Amount to Remove").parentElement).toHaveTextContent("Amount to Remove0%");
+        expect(screen.getByRole("button", { name: "50%" })).toHaveAttribute("aria-pressed", "false");
+        expect(screen.getByRole("button", { name: "Remove Liquidity" })).toBeDisabled();
+
+        // The position is now what is left; 50 % again is half of that, not the old amount.
+        userShares = new BigNumber("25000000000001");
+        view.rerender(<PoolDetailsPage />);
+        fireEvent.click(screen.getByRole("button", { name: "50%" }));
+        await submit("Remove Liquidity");
+
+        expect(sentMsg()).toMatchObject({ lpTokens: "12500000000000" });
+    });
+
+    it("keeps the amount and the percentage when the transaction fails", async () => {
+        txResult = false;
+        userShares = new BigNumber(ODD_SHARES);
+        renderPage();
+        openRemoveTab();
+        fireEvent.click(screen.getByRole("button", { name: "50%" }));
+
+        await submit("Remove Liquidity");
+
+        expect(txMock).toHaveBeenCalledTimes(1);
+        expect(screen.getByLabelText("LP Shares Amount")).toHaveValue("25.0000000000005");
+        expect(screen.getByRole("button", { name: "50%" })).toHaveAttribute("aria-pressed", "true");
+    });
+
+    it("sends the exact LP balance in base units at 100 %, leaving no dust", async () => {
+        userShares = new BigNumber(ODD_SHARES);
+        renderPage();
+        openRemoveTab();
+        fireEvent.click(screen.getByRole("button", { name: "100%" }));
+
+        await submit("Remove Liquidity");
+
+        expect(sentMsg()).toMatchObject({ lpTokens: ODD_SHARES });
     });
 });
 

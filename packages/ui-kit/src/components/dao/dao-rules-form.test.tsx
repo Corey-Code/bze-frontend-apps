@@ -32,6 +32,7 @@ const renderForm = (over: Partial<Props> = {}) => {
                 onChange={onChange}
                 params={RECORDED_PARAMS.params}
                 voters="members"
+                stake={false}
                 denoms={['ubze']}
                 tickerOf={tickerOf}
                 decimalsOf={() => 6}
@@ -72,7 +73,7 @@ afterEach(() => {
 
 describe('DaoRulesForm', () => {
     it('offers a Stakers DAO three compact preset cards and no Custom card', () => {
-        renderForm({voters: 'voting power'})
+        renderForm({voters: 'voting power', stake: true})
         const cards = within(screen.getByRole('radiogroup', {name: 'Rules preset'})).getAllByRole('radio')
         expect(cards.map(c => c.querySelector('strong')?.textContent)).toEqual(['Small council', 'Simple majority', 'Token community'])
         expect(screen.queryByTestId('preset-custom')).toBeNull()
@@ -126,7 +127,7 @@ describe('DaoRulesForm', () => {
     })
 
     it('a preset fills every field', () => {
-        const {onChange} = renderForm({voters: 'voting power'})
+        const {onChange} = renderForm({voters: 'voting power', stake: true})
         fireEvent.click(screen.getByTestId('preset-small-council'))
         expect(onChange).toHaveBeenCalledWith('small-council', presetRules('small-council'))
         fireEvent.click(screen.getByTestId('preset-token-community'))
@@ -134,12 +135,12 @@ describe('DaoRulesForm', () => {
     })
 
     it('a Token community preset takes its deposit in the given staking token, sized by its supply', () => {
-        const {onChange} = renderForm({voters: 'voting power', depositDenom: HONEY, supplyOf: SUPPLY})
+        const {onChange} = renderForm({voters: 'voting power', stake: true, depositDenom: HONEY, supplyOf: SUPPLY})
         fireEvent.click(screen.getByTestId('preset-token-community'))
         expect(onChange).toHaveBeenCalledWith('token-community', TC)
         expect(TC).toMatchObject({depositAmount: '1000', depositDenom: HONEY})
         cleanup()
-        const bigger = renderForm({voters: 'voting power', depositDenom: HONEY, supplyOf: () => '64000000'})
+        const bigger = renderForm({voters: 'voting power', stake: true, depositDenom: HONEY, supplyOf: () => '64000000'})
         fireEvent.click(screen.getByTestId('preset-token-community'))
         expect(bigger.last()[1]).toMatchObject({depositAmount: '3000', depositDenom: HONEY})
     })
@@ -245,6 +246,35 @@ describe('DaoRulesForm', () => {
             expect(screen.queryByText('Check the rules')).toBeNull()
         })
 
+        it('a stakers DAO refuses an expedited duration shorter than the minimum expedite delay, and says why', () => {
+            // the recorded params: min_expedite_delay 1 day
+            const short = {...TC, expeditedDays: '12', expeditedUnit: 'hours' as const}
+            renderForm({rules: short, presetId: 'token-community', depositDenom: HONEY, voters: 'voting power', stake: true})
+            const errors = screen.getAllByTestId('rules-field-error')
+            expect(errors.map(e => e.textContent)).toEqual([
+                'At least 1 day: a stakers DAO settles an expedited vote early at the earliest 1 day after it is submitted, so a shorter one could never settle early.',
+            ])
+            expect(screen.getByTestId('rules-expeditedDays').contains(errors[0])).toBe(true)
+            cleanup()
+            // a member list keeps no delay
+            renderForm({rules: short, presetId: 'token-community', depositDenom: HONEY, voters: 'members', stake: false})
+            expect(screen.queryAllByTestId('rules-field-error')).toHaveLength(0)
+        })
+
+        it('changing a DAO that already has a shorter expedited duration: only a new value is checked against the delay', () => {
+            const short = {...TC, expeditedDays: '12', expeditedUnit: 'hours' as const}
+            // unchanged (also as 0.5 days): no error, the other rules can still change
+            renderForm({rules: {...short, quorumPct: '40'}, presetId: 'current', depositDenom: HONEY, voters: 'voting power', stake: true, currentRules: short})
+            expect(screen.queryAllByTestId('rules-field-error')).toHaveLength(0)
+            cleanup()
+            renderForm({rules: {...short, expeditedDays: '0.5', expeditedUnit: 'days'}, presetId: 'current', depositDenom: HONEY, voters: 'voting power', stake: true, currentRules: short})
+            expect(screen.queryAllByTestId('rules-field-error')).toHaveLength(0)
+            cleanup()
+            // another value below the delay is refused
+            renderForm({rules: {...short, expeditedDays: '6'}, presetId: 'current', depositDenom: HONEY, voters: 'voting power', stake: true, currentRules: short})
+            expect(screen.getByTestId('rules-expeditedDays').textContent).toContain('At least 1 day: a stakers DAO settles an expedited vote early')
+        })
+
         it('a problem no field explains is shown below the form', () => {
             renderForm({error: 'Something the chain refuses.'})
             expect(screen.getByText('Something the chain refuses.')).toBeTruthy()
@@ -301,7 +331,8 @@ describe('DaoRulesForm', () => {
         expect(trigger.getAttribute('role')).toBe('combobox')
         expect(trigger.textContent).toContain('Only if it passes')
         fireEvent.click(trigger)
-        const options = await screen.findAllByRole('option')
+        // the choices of the list it opens (the duration fields' unit pickers have options of their own)
+        const options = within(await screen.findByRole('listbox')).getAllByRole('option')
         expect(options.map(o => o.textContent)).toEqual(['Always', 'Only if it passes', 'Never'])
     })
 
@@ -330,5 +361,44 @@ describe('DaoRulesForm', () => {
         cleanup()
         renderForm({rules: {...SM, depositAmount: '50000', refundPolicy: 'ONLY_PASSED'}})
         expect(screen.queryByTestId('free-proposals')).toBeNull()
+    })
+})
+
+describe('duration fields: a number and a unit', () => {
+    it('the unit follows the value: hours for 1 hour, days for 7 days', () => {
+        renderForm({rules: {...SM, votingDays: '1', votingUnit: 'hours', allowExpedite: true, expeditedDays: '1', expeditedUnit: 'hours'}})
+        expect((screen.getByTestId('rules-votingDays-input') as HTMLInputElement).value).toBe('1')
+        expect((screen.getByTestId('rules-votingDays-unit') as HTMLSelectElement).value).toBe('hours')
+        expect((screen.getByTestId('rules-expeditedDays-unit') as HTMLSelectElement).value).toBe('hours')
+        cleanup()
+        renderForm()
+        expect((screen.getByTestId('rules-votingDays-input') as HTMLInputElement).value).toBe('7')
+        expect((screen.getByTestId('rules-votingDays-unit') as HTMLSelectElement).value).toBe('days')
+        expect(within(screen.getByTestId('rules-votingDays-unit')).getAllByRole('option').map(o => o.textContent)).toEqual(['hours', 'days'])
+    })
+
+    it('picking a unit keeps the number and changes what it means', () => {
+        const {last} = renderForm()
+        fireEvent.change(screen.getByTestId('rules-votingDays-unit'), {target: {value: 'hours'}})
+        expect(last()[1]).toMatchObject({votingDays: '7', votingUnit: 'hours'})
+    })
+
+    it('the same length in another unit is not an edit, and "was" uses the duration text', () => {
+        renderForm({rules: {...SM, votingDays: '168', votingUnit: 'hours'}})
+        expect(screen.queryByTestId('rules-edited')).toBeNull()
+        cleanup()
+        const current = {...SM, votingDays: '1', votingUnit: 'hours' as const}
+        renderForm({
+            presetId: 'simple-majority',
+            presets: [{id: 'current', name: 'Current rules', line: 'Today', rules: current}],
+            baselineId: 'current',
+        })
+        expect(screen.getByTestId('rules-votingDays').textContent).toContain('Edited · was 1 hour')
+    })
+
+    it('turning expedite on brings a longer expedited duration down to the voting one, unit included', () => {
+        const {last} = renderForm({rules: {...SM, votingDays: '5', votingUnit: 'hours', expeditedDays: '1', expeditedUnit: 'days'}})
+        fireEvent.click(screen.getByRole('switch', {name: 'Allow expedited proposals'}))
+        expect(last()[1]).toMatchObject({allowExpedite: true, expeditedDays: '5', expeditedUnit: 'hours'})
     })
 })

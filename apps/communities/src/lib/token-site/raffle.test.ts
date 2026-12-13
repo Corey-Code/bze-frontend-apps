@@ -203,15 +203,23 @@ describe("ticketStrip", () => {
 describe("ticketsProblem", () => {
     const price = new BigNumber("100000000"); // 100 PAGE
 
-    it("needs a whole number of tickets above 0", () => {
-        expect(ticketsProblem("", price, price, "PAGE")).toBe("Buy at least 1 ticket");
-        expect(ticketsProblem("0", price, price, "PAGE")).toBe("Buy at least 1 ticket");
-        expect(ticketsProblem("1.5", price, price, "PAGE")).toBe("Buy at least 1 ticket");
+    it("needs a whole number of entries above 0", () => {
+        expect(ticketsProblem("", price, price, "PAGE")).toBe("Enter at least 1 entry");
+        expect(ticketsProblem("0", price, price, "PAGE")).toBe("Enter at least 1 entry");
+        expect(ticketsProblem("1.5", price, price, "PAGE")).toBe("Enter at least 1 entry");
+    });
+
+    it("allows up to 50 entries per transaction, as the chain does", () => {
+        const plenty = new BigNumber("1000000000000");
+        expect(ticketsProblem("50", price, plenty, "PAGE")).toBe("");
+        expect(ticketsProblem("51", price, plenty, "PAGE")).toBe("You can add up to 50 entries per transaction.");
+        // The limit comes before the balance: more money would not make 51 go through.
+        expect(ticketsProblem("51", price, new BigNumber(0), "PAGE")).toBe("You can add up to 50 entries per transaction.");
     });
 
     it("blocks a total above what can be spent", () => {
-        expect(ticketsProblem("3", price, new BigNumber("299999999"), "PAGE")).toBe("Not enough PAGE for 3 tickets");
-        expect(ticketsProblem("1", price, new BigNumber("99999999"), "PAGE")).toBe("Not enough PAGE for 1 ticket");
+        expect(ticketsProblem("3", price, new BigNumber("299999999"), "PAGE")).toBe("Not enough PAGE for 3 entries");
+        expect(ticketsProblem("1", price, new BigNumber("99999999"), "PAGE")).toBe("Not enough PAGE for 1 entry");
         expect(ticketsProblem("3", price, new BigNumber("300000000"), "PAGE")).toBe("");
     });
 });

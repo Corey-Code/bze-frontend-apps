@@ -225,7 +225,12 @@ const AddLiquidityTab = ({baseAsset, quoteAsset, pool, calculateSharesFromAmount
         const success = await tx([msg])
 
         setIsSubmitting(false)
-        if (success && onAddLiquiditySuccess) onAddLiquiditySuccess()
+        if (!success) return
+
+        // A filled form after success invites adding the same amounts again by mistake.
+        setAddLiquidityBaseAmount('')
+        setAddLiquidityQuoteAmount('')
+        if (onAddLiquiditySuccess) onAddLiquiditySuccess()
         //eslint-disable-next-line
     }, [pool, addLiquidityBaseAmount, addLiquidityQuoteAmount, addLiquiditySlippage, expectedShares, quoteBalance, baseBalance, baseAsset, quoteAsset, address, affordability.canAfford, affordability.message])
 
@@ -416,7 +421,12 @@ const RemoveLiquidityTab = ({pool, userShares, userReserveBase, userReserveQuote
         const success = await tx([msg]);
 
         setIsSubmitting(false);
-        if (success) onRemove();
+        if (!success) return;
+
+        // The old amount may now be the whole remaining position: clear it, like the Lock form.
+        setRemoveAmount('');
+        setRemovePercentage(0);
+        onRemove();
     }, [pool, address, removeAmount, userShares, removeSlippage, minimumBaseAmount, minimumQuoteAmount, baseAsset, quoteAsset, toast, tx, onRemove, feeCheck.canAfford, feeCheck.message]);
 
     return (
@@ -1110,14 +1120,12 @@ const PoolDetailsPageContent = () => {
         if (baseAssetIsUsdc) return toBigNumber(poolBaseReservesAmount);
 
         return baseAssetTotalUsdcValue(toBigNumber(poolBaseReservesAmount))
-        //eslint-disable-next-line
-    }, [poolBaseReservesAmount])
+    }, [poolBaseReservesAmount, baseAssetIsUsdc, baseAssetTotalUsdcValue])
     const poolQuoteReservesUsdValue = useMemo(() => {
         if (quoteAssetIsUsdc) return toBigNumber(poolQuoteReservesAmount);
 
         return quoteAssetTotalUsdcValue(toBigNumber(poolQuoteReservesAmount))
-        //eslint-disable-next-line
-    }, [poolQuoteReservesAmount])
+    }, [poolQuoteReservesAmount, quoteAssetIsUsdc, quoteAssetTotalUsdcValue])
     const hasPoolData = useMemo(() => poolData !== undefined, [poolData]);
 
     const onLiquidityChanged = useCallback(() => {

@@ -11,8 +11,10 @@ import {unknownCoinOption, type CoinOption, type CoinPin} from '../../utils/coin
 import {
     DAO_RULE_NAMES,
     daoRulesPresets,
+    DaoDurationUnit,
     DaoRulesDraft,
     DaoRulesField,
+    durationFieldSeconds,
     DaoRulesPreset,
     DaoSupplyOf,
     freeProposalsWarning,
@@ -23,7 +25,7 @@ import {
     visibleRulesFields,
 } from '../../utils/dao/create';
 import {durationSeconds} from '../../utils/dao/msgs';
-import {formatPeriod} from '../../utils/dao/validate';
+import {durationText} from '../../utils/duration';
 import type {DaoConfig, DaoParams} from '../../types/dao';
 import {Select, type SelectChoice} from './dao-form-parts';
 
@@ -36,6 +38,10 @@ export interface DaoRulesFormProps {
     params: DaoParams;
     /** "members" for a member list, "voting power" for stakers. */
     voters: string;
+    /** A stakers DAO: with expedite on, the expedited duration must be at least the params' `min_expedite_delay`. */
+    stake: boolean;
+    /** The rules the DAO has today, when changing them: an unchanged expedite setting is not checked against the delay. */
+    currentRules?: DaoRulesDraft;
     /** The preset cards, in order. Default: Small council, Simple majority, and Token community for stakers (`daoRulesPresets`). */
     presets?: DaoRulesPreset[];
     /** The preset the edited marks and the "was …" notes compare with. Default: the picked one. */
@@ -82,7 +88,14 @@ const REFUNDS: SelectChoice<DaoRulesDraft['refundPolicy']>[] = [
 const labelOf = <T extends string>(choices: SelectChoice<T>[], value: T): string => choices.find((c) => c.value === value)?.label ?? value;
 
 const NUMBER = /^\d+(\.\d+)?$/;
-const daysText = (days: string): string => (NUMBER.test(days.trim()) ? `${days.trim()} day${new BigNumber(days.trim()).isEqualTo(1) ? '' : 's'}` : days);
+const UNITS: DaoDurationUnit[] = ['hours', 'days'];
+/** A duration field's unit key. */
+const unitKeyOf = (key: 'votingDays' | 'expeditedDays') => (key === 'votingDays' ? 'votingUnit' : 'expeditedUnit');
+/** A duration field as read-only text ("1 hour", "7 days"); the typed text when it is not a number. */
+const durationFieldText = (value: string, unit?: DaoDurationUnit): string => {
+    const seconds = durationFieldSeconds(value, unit);
+    return seconds === undefined ? value : durationText(seconds);
+};
 
 /** The edited dot, the label, its ⓘ, the field, "Edited · was …" under it and its error. */
 const FieldShell = ({label, htmlFor, tip, edited, was, error, children, testId}: {
@@ -133,6 +146,48 @@ const NumberBox = ({id, value, onChange, unit, prefix, invalid, testId}: {
     </Flex>
 );
 
+/** A duration: its number and, inside the box, its unit (hours or days). */
+const DurationBox = ({id, value, onChange, unit, onUnit, unitLabel, invalid, testId, unitTestId}: {
+    id: string; value: string; onChange: (v: string) => void; unit: DaoDurationUnit; onUnit: (u: DaoDurationUnit) => void; unitLabel: string; invalid?: boolean; testId?: string; unitTestId?: string;
+}) => (
+    <Flex align="center" gap="8px" h="44px" ps="12px" pe="4px" bg="hg.inset" borderWidth="1px" borderColor={invalid ? 'hg.danger' : 'hg.hairline'} borderRadius="hg.md" minW="0" _focusWithin={{borderColor: 'app.border'}}>
+        <chakra.input
+            id={id}
+            inputMode="decimal"
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+            aria-invalid={invalid || undefined}
+            flex="1"
+            minW="0"
+            border="0"
+            outline="none"
+            bg="transparent"
+            color="fg"
+            fontSize="15px"
+            fontWeight="500"
+            data-testid={testId}
+        />
+        <chakra.select
+            value={unit}
+            onChange={(e) => onUnit(e.target.value as DaoDurationUnit)}
+            aria-label={unitLabel}
+            flex="none"
+            h="36px"
+            px="8px"
+            border="0"
+            borderRadius="hg.sm"
+            bg="transparent"
+            color="fg.muted"
+            fontSize="13px"
+            cursor="pointer"
+            _focusVisible={{outline: '2px solid', outlineColor: 'app.border'}}
+            data-testid={unitTestId}
+        >
+            {UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
+        </chakra.select>
+    </Flex>
+);
+
 const Group = ({title, aside, children, testId}: {title: string; aside?: ReactNode; children: ReactNode; testId?: string}) => (
     <chakra.fieldset m="0" p="0" border="0" minW="0" display="flex" flexDirection="column" gap="12px" data-testid={testId}>
         <Flex as="legend" align="center" gap="12px" w="100%" p="0" minH="28px">
@@ -152,22 +207,22 @@ const Group = ({title, aside, children, testId}: {title: string; aside?: ReactNo
  * data itself: the host passes the coins.
  */
 export const DaoRulesForm = ({
-    presetId, rules, onChange, params, voters, presets: givenPresets, baselineId, coins, suggestedCoins, denoms, depositDenom, supplyOf, tickerOf, decimalsOf,
+    presetId, rules, onChange, params, voters, stake, currentRules, presets: givenPresets, baselineId, coins, suggestedCoins, denoms, depositDenom, supplyOf, tickerOf, decimalsOf,
     nativeDenom, error, coinPresentation = 'auto',
 }: DaoRulesFormProps) => {
     const uid = useId();
     const fid = (f: string) => `${uid}-${f}`;
-    const presets = givenPresets ?? daoRulesPresets({stake: voters !== 'members', depositDenom, supplyOf});
+    const presets = givenPresets ?? daoRulesPresets({stake, depositDenom, supplyOf});
     const picked = presets.find((p) => p.id === presetId);
     const baseline = presets.find((p) => p.id === (baselineId ?? presetId));
     const edits = baseline ? rulesEdits(rules, baseline.rules, nativeDenom) : [];
     const edited = (f: DaoRulesField) => edits.includes(f);
     const visible = visibleRulesFields(rules);
-    const allErrors = rulesFieldErrors(rules, {params, decimalsOf, nativeDenom, tickerOf});
+    const allErrors = rulesFieldErrors(rules, {params, decimalsOf, nativeDenom, tickerOf, stake, currentRules});
     const errorOf = (f: DaoRulesField): string | undefined => (visible.includes(f) ? allErrors[f] : undefined);
     const fieldErrorCount = visible.filter((f) => allErrors[f]).length;
 
-    const parsed = rulesToConfig(rules, {params, decimalsOf, nativeDenom});
+    const parsed = rulesToConfig(rules, {params, decimalsOf, nativeDenom, stake, currentRules});
     const config = 'config' in parsed ? parsed.config : undefined;
     const free = config && freeProposalsWarning(config, params.max_open_proposals) !== null ? config : undefined;
 
@@ -179,7 +234,7 @@ export const DaoRulesForm = ({
 
     let periodBounds = '1 hour to 90 days.';
     try {
-        periodBounds = `Between ${formatPeriod(durationSeconds(params.min_voting_period))} and ${formatPeriod(durationSeconds(params.max_voting_period))}.`;
+        periodBounds = `Between ${durationText(durationSeconds(params.min_voting_period))} and ${durationText(durationSeconds(params.max_voting_period))}.`;
     } catch {
         // unreadable params: the generic line stays
     }
@@ -188,12 +243,14 @@ export const DaoRulesForm = ({
     const toggleExpedite = () => {
         if (rules.allowExpedite) { set({allowExpedite: false}); return; }
         const below = (v: string, floor: string) => !NUMBER.test(v.trim()) || (NUMBER.test(floor.trim()) && new BigNumber(v.trim()).isLessThan(floor.trim()));
-        const above = (v: string, cap: string) => !NUMBER.test(v.trim()) || (NUMBER.test(cap.trim()) && new BigNumber(v.trim()).isGreaterThan(cap.trim()));
+        const expedited = durationFieldSeconds(rules.expeditedDays, rules.expeditedUnit);
+        const voting = durationFieldSeconds(rules.votingDays, rules.votingUnit);
+        const longer = expedited === undefined || (voting !== undefined && expedited > voting);
         set({
             allowExpedite: true,
             expediteQuorumPct: below(rules.expediteQuorumPct, rules.quorumPct) ? rules.quorumPct : rules.expediteQuorumPct,
             expediteThresholdPct: below(rules.expediteThresholdPct, rules.thresholdPct) ? rules.thresholdPct : rules.expediteThresholdPct,
-            expeditedDays: above(rules.expeditedDays, rules.votingDays) ? rules.votingDays : rules.expeditedDays,
+            ...(longer ? {expeditedDays: rules.votingDays, expeditedUnit: rules.votingUnit} : {}),
         });
     };
 
@@ -263,11 +320,25 @@ export const DaoRulesForm = ({
         </FieldShell>
     );
 
-    const numberField = (key: 'quorumPct' | 'thresholdPct' | 'votingDays' | 'expeditedDays' | 'expediteQuorumPct' | 'expediteThresholdPct', label: string, tip: string, unit: string, prefix?: string) => {
-        const days = key === 'votingDays' || key === 'expeditedDays';
+    const numberField = (key: 'quorumPct' | 'thresholdPct' | 'votingDays' | 'expeditedDays' | 'expediteQuorumPct' | 'expediteThresholdPct', label: string, tip: string, unit = '', prefix?: string) => {
+        const unitKey = key === 'votingDays' || key === 'expeditedDays' ? unitKeyOf(key) : undefined;
         return (
-            <FieldShell label={label} htmlFor={fid(key)} tip={tip} edited={edited(key)} was={base ? (days ? daysText(base[key]) : pct(base[key])) : undefined} error={errorOf(key)} testId={`rules-${key}`}>
-                <NumberBox id={fid(key)} value={rules[key]} onChange={(v) => set({[key]: v} as Partial<DaoRulesDraft>)} unit={unit} prefix={prefix} invalid={!!errorOf(key)} testId={`rules-${key}-input`}/>
+            <FieldShell label={label} htmlFor={fid(key)} tip={tip} edited={edited(key)} was={base ? (unitKey ? durationFieldText(base[key], base[unitKey]) : pct(base[key])) : undefined} error={errorOf(key)} testId={`rules-${key}`}>
+                {unitKey ? (
+                    <DurationBox
+                        id={fid(key)}
+                        value={rules[key]}
+                        onChange={(v) => set({[key]: v} as Partial<DaoRulesDraft>)}
+                        unit={rules[unitKey] ?? 'days'}
+                        onUnit={(u) => set({[unitKey]: u} as Partial<DaoRulesDraft>)}
+                        unitLabel={`${label} unit`}
+                        invalid={!!errorOf(key)}
+                        testId={`rules-${key}-input`}
+                        unitTestId={`rules-${key}-unit`}
+                    />
+                ) : (
+                    <NumberBox id={fid(key)} value={rules[key]} onChange={(v) => set({[key]: v} as Partial<DaoRulesDraft>)} unit={unit} prefix={prefix} invalid={!!errorOf(key)} testId={`rules-${key}-input`}/>
+                )}
             </FieldShell>
         );
     };
@@ -373,7 +444,7 @@ export const DaoRulesForm = ({
                 <SimpleGrid columns={{base: 1, md: 3}} gap="14px">
                     {numberField('quorumPct', DAO_RULE_NAMES.turnout, `Quorum: the share of all ${voters} that must vote.`, '% of all')}
                     {numberField('thresholdPct', DAO_RULE_NAMES.yes, 'Threshold: yes must be more than this share of the yes and no votes.', '% of yes + no', 'more than')}
-                    {numberField('votingDays', DAO_RULE_NAMES.votingTime, periodBounds, 'days')}
+                    {numberField('votingDays', DAO_RULE_NAMES.votingTime, periodBounds)}
                 </SimpleGrid>
             </Group>
 
@@ -411,7 +482,7 @@ export const DaoRulesForm = ({
                 {edited('allowExpedite') && base && <chakra.span fontSize="12px" color="hg.warning" data-testid="rules-was">Edited · was {base.allowExpedite ? 'on' : 'off'}</chakra.span>}
                 {rules.allowExpedite ? (
                     <SimpleGrid columns={{base: 1, md: 3}} gap="14px">
-                        {numberField('expeditedDays', DAO_RULE_NAMES.expeditedVotingTime, 'A shorter vote that settles as soon as enough of all voters agree. At most the voting duration.', 'days')}
+                        {numberField('expeditedDays', DAO_RULE_NAMES.expeditedVotingTime, 'A shorter vote that settles as soon as enough of all voters agree. At most the voting duration.')}
                         {numberField('expediteQuorumPct', DAO_RULE_NAMES.turnout, `Expedite quorum: the share of all ${voters} that must vote. At least the normal turnout.`, '% of all')}
                         {numberField('expediteThresholdPct', DAO_RULE_NAMES.yes, `Expedite threshold: yes must be more than this share of all ${voters}. At least the normal yes share.`, '% of all', 'more than')}
                     </SimpleGrid>

@@ -51,6 +51,7 @@ function client(over: Partial<ScanClient> = {}): ScanClient {
         token: vi.fn(async () => STATS),
         tokenTransfers: vi.fn(async () => ({items: [1, 2, 3, 4, 5, 6].map(burn), next_cursor: null})),
         tx: vi.fn(async (txHash: string) => txOf(txHash)),
+        txs: vi.fn(async () => ({items: [], next_cursor: null})),
         tokenEvents: vi.fn(), tokenHolders: vi.fn(), account: vi.fn(), accountActivity: vi.fn(), modules: vi.fn(),
         ...over,
     } as ScanClient;
