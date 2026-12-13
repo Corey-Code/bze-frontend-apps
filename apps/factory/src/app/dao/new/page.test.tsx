@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { ReactNode } from "react";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ChakraProvider, defaultSystem } from "@chakra-ui/react";
 
@@ -81,6 +81,7 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => {
 });
 
 import DaoNewPage from "./page";
+import { saveDaoDraft } from "@/lib/dao-draft";
 
 const wrapper = ({ children }: { children: ReactNode }) => <ChakraProvider value={defaultSystem}>{children}</ChakraProvider>;
 const renderPage = () => {
@@ -93,6 +94,7 @@ const flowMount = () => screen.getByTestId("create-dao-flow").getAttribute("data
 const chooseVoters = (name: RegExp) => userEvent.click(screen.getByRole("radio", { name }));
 
 beforeEach(() => {
+    window.localStorage.clear();
     h.query.current = new URLSearchParams();
     h.daoParams.current = { status: "ready", params: { max_sr_per_dao: "5", min_electorate_lock_days: 5 } };
     h.wallet.address = "bze1me";
@@ -115,7 +117,7 @@ describe("/dao/new without ?denom=", () => {
         expect(screen.getByText("A member list or the stakers of a token, with its own rules.")).toBeInTheDocument();
         const group = screen.getByRole("radiogroup", { name: "Who votes" });
         expect(within(group).getAllByRole("radio").map(r => r.textContent)).toEqual([
-            expect.stringContaining("Token stakers"),
+            expect.stringContaining("Stakers"),
             expect.stringContaining("A member list"),
         ]);
         expect(within(group).getAllByRole("radio").every(r => r.getAttribute("aria-checked") === "false")).toBe(true);
@@ -125,7 +127,7 @@ describe("/dao/new without ?denom=", () => {
 
     it("Token stakers asks for the token, with the three row states, and mounts no flow", async () => {
         renderPage();
-        await chooseVoters(/Token stakers/);
+        await chooseVoters(/Stakers/);
         expect(screen.getByText("A DAO voted by the people who stake a token.")).toBeInTheDocument();
         const rows = screen.getAllByTestId("picker-row");
         const byName = (t: string) => rows.find(r => r.getAttribute("aria-label")?.endsWith(t))!;
@@ -141,7 +143,7 @@ describe("/dao/new without ?denom=", () => {
 
     it("mounts the flow with the picked token's preset, and remounts it for another token", async () => {
         renderPage();
-        await chooseVoters(/Token stakers/);
+        await chooseVoters(/Stakers/);
         await userEvent.click(screen.getByRole("radio", { name: /HONEY/ }));
         expect(screen.getByTestId("create-dao-flow")).toBeInTheDocument();
         expect(lastFlow().preset).toEqual({ type: "DAO_TYPE_STAKE", electorate: { sr_ids: ["1"], dr_denom: HONEY } });
@@ -158,38 +160,40 @@ describe("/dao/new without ?denom=", () => {
         renderPage();
         await chooseVoters(/A member list/);
         expect(screen.getByText("A DAO voted by a fixed list of members, one vote each.")).toBeInTheDocument();
-        expect(screen.getByRole("button", { name: "Edit Voters" })).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Edit Type" })).toBeInTheDocument();
         expect(screen.getByText("A member list")).toBeInTheDocument();
         expect(screen.queryByTestId("staked-token-picker")).not.toBeInTheDocument();
         expect(screen.getByTestId("create-dao-flow")).toBeInTheDocument();
         expect(lastFlow().preset).toEqual({ type: "DAO_TYPE_STATIC_LIST" });
         expect(lastFlow().locked).toEqual({ type: true });
         expect(lastFlow().stepsBefore).toBe(1);
-        expect(lastFlow().stepNames).toEqual({ voters: "Members" });
+        expect(lastFlow().stepNames).toBeUndefined();
     });
 
     it("a staker flow started from the Voters question counts both questions before it", async () => {
         renderPage();
-        await chooseVoters(/Token stakers/);
+        await chooseVoters(/Stakers/);
         await userEvent.click(screen.getByRole("radio", { name: /HONEY/ }));
         expect(lastFlow().stepsBefore).toBe(2);
     });
 
     it("numbers its questions out of every step, the shared flow's included", async () => {
         renderPage();
-        expect(screen.getByText(/Step 1 of 7/)).toBeInTheDocument();
-        await chooseVoters(/Token stakers/);
+        // no total until the type is chosen: the stakers path has one step more than a member list
+        expect(screen.getByText("Step 1")).toBeInTheDocument();
+        expect(screen.queryByText(/Step 1 of/)).not.toBeInTheDocument();
+        await chooseVoters(/Stakers/);
         expect(screen.getByText(/Step 2 of 7/)).toBeInTheDocument();
     });
 
     it("switching who votes remounts the flow", async () => {
         renderPage();
-        await chooseVoters(/Token stakers/);
+        await chooseVoters(/Stakers/);
         await userEvent.click(screen.getByRole("radio", { name: /HONEY/ }));
         const stakeMount = flowMount();
         expect(lastFlow().preset).toMatchObject({ type: "DAO_TYPE_STAKE" });
 
-        await userEvent.click(screen.getByRole("button", { name: "Edit Voters" }));
+        await userEvent.click(screen.getByRole("button", { name: "Edit Type" }));
         expect(screen.getByTestId("dao-new-flow")).not.toBeVisible();
         await chooseVoters(/A member list/);
         expect(lastFlow().preset).toEqual({ type: "DAO_TYPE_STATIC_LIST" });
@@ -198,15 +202,15 @@ describe("/dao/new without ?denom=", () => {
         expect(screen.queryByTestId("staked-token-picker")).not.toBeInTheDocument();
         expect(screen.queryByText("HONEY stakers")).not.toBeInTheDocument();
 
-        await userEvent.click(screen.getByRole("button", { name: "Edit Voters" }));
-        await chooseVoters(/Token stakers/);
+        await userEvent.click(screen.getByRole("button", { name: "Edit Type" }));
+        await chooseVoters(/Stakers/);
         expect(lastFlow().preset).toMatchObject({ type: "DAO_TYPE_STAKE" });
         expect(flowMount()).not.toBe(membersMount);
     });
 
     it.each([
         ["A member list", /A member list/, false],
-        ["Token stakers", /Token stakers/, true],
+        ["Stakers", /Stakers/, true],
     ])("Edit Voters and %s again keeps the same flow, hidden only while the step is open", async (_label, name, pickToken) => {
         renderPage();
         await chooseVoters(name);
@@ -214,7 +218,7 @@ describe("/dao/new without ?denom=", () => {
         const before = flowMount();
         const mountsBefore = h.mounts.current;
 
-        await userEvent.click(screen.getByRole("button", { name: "Edit Voters" }));
+        await userEvent.click(screen.getByRole("button", { name: "Edit Type" }));
         expect(screen.getByTestId("dao-new-flow")).not.toBeVisible();
         await chooseVoters(name);
 
@@ -226,9 +230,9 @@ describe("/dao/new without ?denom=", () => {
     it("a member-list DAO gets the generic Done: Open the DAO, no hand-over, even after picking a token first", async () => {
         h.admins.current = { [HONEY]: "bze1me" };
         renderPage();
-        await chooseVoters(/Token stakers/);
+        await chooseVoters(/Stakers/);
         await userEvent.click(screen.getByRole("radio", { name: /HONEY/ }));
-        await userEvent.click(screen.getByRole("button", { name: "Edit Voters" }));
+        await userEvent.click(screen.getByRole("button", { name: "Edit Type" }));
         await chooseVoters(/A member list/);
         await userEvent.click(screen.getByRole("button", { name: "finish the flow" }));
         expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Your DAO is live.");
@@ -243,7 +247,7 @@ describe("/dao/new?type=", () => {
     it("?type=members opens on the member-list flow", () => {
         h.query.current = new URLSearchParams({ type: "members" });
         renderPage();
-        expect(screen.getByRole("button", { name: "Edit Voters" })).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Edit Type" })).toBeInTheDocument();
         expect(lastFlow().preset).toEqual({ type: "DAO_TYPE_STATIC_LIST" });
         expect(screen.queryByTestId("staked-token-picker")).not.toBeInTheDocument();
     });
@@ -251,7 +255,7 @@ describe("/dao/new?type=", () => {
     it("?type=stakers opens on the token step", () => {
         h.query.current = new URLSearchParams({ type: "stakers" });
         renderPage();
-        expect(screen.getByText("Token stakers")).toBeInTheDocument();
+        expect(screen.getByText("Stakers")).toBeInTheDocument();
         expect(screen.getByTestId("staked-token-picker")).toBeInTheDocument();
         expect(screen.queryByTestId("create-dao-flow")).not.toBeInTheDocument();
     });
@@ -285,10 +289,10 @@ describe("/dao/new?denom=", () => {
         expect(lastFlow().locked).toEqual({ type: true, stakingDenom: HONEY });
     });
 
-    it("numbers the flow after the Token step, names its step Rewards and gives it the DAO name search and the phone fold", () => {
+    it("numbers the flow after the Token step, gives it the DAO name search and the phone fold", () => {
         renderPage();
         expect(lastFlow().stepsBefore).toBe(1);
-        expect(lastFlow().stepNames).toEqual({ voters: "Rewards" });
+        expect(lastFlow().stepNames).toBeUndefined();
         expect(lastFlow().foldDone).toBe(true);
         expect(lastFlow().daoSearch).toEqual(expect.objectContaining({ search: expect.any(Function), byAddress: expect.any(Function) }));
     });
@@ -430,6 +434,64 @@ describe("/dao/new on a v8.2.x node", () => {
         h.query.current = new URLSearchParams({ type: "members" });
         renderPage();
         expect(screen.getByText("DAOs are not available on this network yet")).toBeInTheDocument();
+        expect(screen.queryByTestId("create-dao-flow")).not.toBeInTheDocument();
+    });
+});
+
+describe("/dao/new draft", () => {
+    const draft = (over: Record<string, unknown> = {}) => ({
+        type: "DAO_TYPE_STATIC_LIST", typeChosen: true, name: "Hive Council", description: "", membersText: "bze1me",
+        electorate: { sr_ids: [], dr_denom: "" }, adminChoice: "voters", adminAddress: "", presetId: "simple-majority", rules: {}, ...over,
+    });
+    const report = (d: unknown) => act(() => (lastFlow().onDraftChange as (d: unknown) => void)(d));
+
+    it("keeps no draft until the flow reports a change, then saves it and says so", async () => {
+        renderPage();
+        await chooseVoters(/A member list/);
+        expect(screen.queryByText("Draft saved in this browser")).not.toBeInTheDocument();
+        report(draft({ name: "" }));
+        expect(screen.queryByText("Draft saved in this browser")).not.toBeInTheDocument();
+        expect(window.localStorage.length).toBe(0);
+
+        report(draft());
+        expect(screen.getByText("Draft saved in this browser")).toBeInTheDocument();
+        expect(window.localStorage.length).toBe(1);
+    });
+
+    it("forgets the draft once the DAO is created", async () => {
+        renderPage();
+        await chooseVoters(/A member list/);
+        report(draft({ name: "" }));
+        report(draft());
+        expect(window.localStorage.length).toBe(1);
+        report(undefined);
+        expect(screen.queryByText("Draft saved in this browser")).not.toBeInTheDocument();
+        expect(window.localStorage.length).toBe(0);
+    });
+
+    it("a draft saved by an earlier visit comes back as the flow's draft, with its type as the answer", async () => {
+        renderPage();
+        await chooseVoters(/A member list/);
+        report(draft({ name: "" }));
+        report(draft());
+        cleanup();
+
+        renderPage();
+        expect(screen.getByText("Draft saved in this browser")).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Edit Type" })).toBeInTheDocument();
+        expect(lastFlow().draft).toMatchObject({ name: "Hive Council", type: "DAO_TYPE_STATIC_LIST" });
+    });
+
+    it("ignores a draft it cannot read, and a draft saved before a type was picked asks who votes again", () => {
+        saveDaoDraft({ type: "nonsense" } as never);
+        renderPage();
+        expect(screen.getByRole("radiogroup", { name: "Who votes" })).toBeInTheDocument();
+        expect(screen.queryByTestId("create-dao-flow")).not.toBeInTheDocument();
+        cleanup();
+
+        saveDaoDraft(draft({ typeChosen: false }) as never);
+        renderPage();
+        expect(screen.getByRole("radiogroup", { name: "Who votes" })).toBeInTheDocument();
         expect(screen.queryByTestId("create-dao-flow")).not.toBeInTheDocument();
     });
 });

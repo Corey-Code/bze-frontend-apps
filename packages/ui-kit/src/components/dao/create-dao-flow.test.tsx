@@ -66,7 +66,7 @@ const renderFlow = (props: Partial<CreateDaoFlowProps> = {}) =>
     )
 
 const next = (name = 'Continue') => fireEvent.click(screen.getByRole('button', {name: new RegExp(name)}))
-const current = () => document.querySelector('[data-state="current"]')!.getAttribute('data-testid')
+const current = () => document.querySelector('[data-state="active"]')!.getAttribute('data-testid')
 
 const {scrollTo, scrollIntoView} = Element.prototype
 afterEach(() => {
@@ -198,6 +198,7 @@ describe('CreateDaoFlow with a locked type and staking token', () => {
 const toReview = async (props: Partial<CreateDaoFlowProps> = {}) => {
     renderFlow({preset: {name: 'Hive Council', members: [CREATOR, addr(2)]}, ...props})
     await screen.findByTestId('create-dao-flow')
+    fireEvent.click(screen.getByTestId('type-static'))
     next() // type
     next() // name
     next() // voters
@@ -250,7 +251,7 @@ describe('the review', () => {
         }
         renderFlow({preset: {name: 'Hive Council', members: [CREATOR, addr(2)]}, draft: saved})
         await screen.findByTestId('create-dao-flow')
-        fireEvent.click(screen.getByTestId('type-static').querySelector('input')!)
+        fireEvent.click(screen.getByTestId('type-static'))
         next() // type
         next() // name
         next() // voters
@@ -324,7 +325,7 @@ describe('the SubDAO mode', () => {
     /** Type (Stakers) → Name → Voters (None yet) → Rules → Review. */
     const stakersToReview = async () => {
         await screen.findByTestId('create-dao-flow')
-        fireEvent.click(screen.getByTestId('type-stake').querySelector('input')!)
+        fireEvent.click(screen.getByTestId('type-stake'))
         next(); fillName(); next()
         expect(current()).toBe('step-voters')
         next()
@@ -349,7 +350,7 @@ describe('the SubDAO mode', () => {
         const mode = subDao()
         renderSub(mode, {}, services({getSources}))
         await screen.findByTestId('create-dao-flow')
-        fireEvent.click(screen.getByTestId('type-stake').querySelector('input')!)
+        fireEvent.click(screen.getByTestId('type-stake'))
         next(); fillName(); next()
         expect(screen.getByTestId('voters-later').textContent).toContain('None yet, Hive Council runs it')
         expect(screen.getByTestId('voters-later').textContent).toContain('Default')
@@ -380,7 +381,7 @@ describe('the SubDAO mode', () => {
         const mode = subDao()
         renderSub(mode)
         await screen.findByTestId('create-dao-flow')
-        fireEvent.click(screen.getByTestId('type-stake').querySelector('input')!)
+        fireEvent.click(screen.getByTestId('type-stake'))
         next(); fillName(); next()
         fireEvent.click(screen.getByTestId('voters-now').querySelector('input')!)
         await screen.findByTestId('source-picker')
@@ -402,7 +403,7 @@ describe('the SubDAO mode', () => {
     it('"Pick staking rewards now" needs at least one reward', async () => {
         renderSub(subDao())
         await screen.findByTestId('create-dao-flow')
-        fireEvent.click(screen.getByTestId('type-stake').querySelector('input')!)
+        fireEvent.click(screen.getByTestId('type-stake'))
         next(); fillName(); next()
         fireEvent.click(screen.getByTestId('voters-now').querySelector('input')!)
         await screen.findByTestId('source-picker')
@@ -412,8 +413,10 @@ describe('the SubDAO mode', () => {
     it('a member list starts empty (the parent is not a member) and needs at least one member', async () => {
         renderSub(subDao())
         await screen.findByTestId('create-dao-flow')
+        fireEvent.click(screen.getByTestId('type-static'))
         next(); fillName(); next()
         expect(current()).toBe('step-voters')
+        expect(screen.getByTestId('step-voters').textContent).toContain('Step 3 of 5 · Members')
         expect((screen.getByLabelText('Members') as HTMLTextAreaElement).value).toBe('')
         expect(screen.queryByTestId('voters-later')).toBeNull()
         expect(screen.getByTestId('step-error').textContent).toBe('Add at least one member.')
@@ -472,7 +475,7 @@ describe('the SubDAO mode', () => {
 describe('the wizard steps (Factory flow)', () => {
     const stakePreset = {type: 'DAO_TYPE_STAKE' as const, name: 'HONEY Holders', electorate: {sr_ids: ['1'], dr_denom: HONEY}}
     const stakeLocked = {type: true, stakingDenom: HONEY}
-    const heading = () => document.querySelector('[data-state="current"]')!.textContent ?? ''
+    const heading = () => document.querySelector('[data-state="active"]')!.textContent ?? ''
 
     it('numbers one list after the host steps, and names the Voters step as the host says', async () => {
         renderFlow({preset: stakePreset, locked: stakeLocked, stepsBefore: 2, stepNames: {voters: 'Rewards'}})
@@ -581,6 +584,47 @@ describe('the wizard steps (Factory flow)', () => {
         expect(type).toContain('Everyone who stakes in the rewards you pick. Voting power = stake.')
         expect(type).toContain("This can't change later.")
         expect(type).not.toContain('Members are added and removed')
+    })
+
+    it('preselects nothing: Continue waits for a pick, Stakers first, then the member list', async () => {
+        renderFlow({preset: {name: 'Hive Council', members: [CREATOR]}})
+        await screen.findByTestId('create-dao-flow')
+        const cards = within(screen.getByRole('radiogroup', {name: 'Who votes'})).getAllByRole('radio')
+        expect(cards.map(c => c.textContent)).toEqual([
+            'StakersEveryone who stakes in the rewards you pick. Voting power = stake.',
+            'A member listA fixed list of addresses, one vote each. For a team or a council.',
+        ])
+        expect(cards.map(c => c.getAttribute('aria-checked'))).toEqual(['false', 'false'])
+        expect((screen.getByRole('button', {name: 'Continue'}) as HTMLButtonElement).disabled).toBe(true)
+
+        fireEvent.click(screen.getByTestId('type-static'))
+        expect(screen.getByTestId('type-static').getAttribute('aria-checked')).toBe('true')
+        expect((screen.getByRole('button', {name: 'Continue'}) as HTMLButtonElement).disabled).toBe(false)
+    })
+
+    it('a draft saved before any type was picked comes back with none picked, and one with a pick keeps it', async () => {
+        const base = initialDraft({creator: CREATOR, preset: {members: [CREATOR]}})
+        renderFlow({preset: {name: 'Hive Council', members: [CREATOR]}, draft: {...base, typeChosen: false}})
+        await screen.findByTestId('create-dao-flow')
+        expect((screen.getByRole('button', {name: 'Continue'}) as HTMLButtonElement).disabled).toBe(true)
+        cleanup()
+
+        renderFlow({preset: {name: 'Hive Council', members: [CREATOR]}, draft: {...base, typeChosen: true}})
+        await screen.findByTestId('create-dao-flow')
+        expect(screen.getByTestId('type-static').getAttribute('aria-checked')).toBe('true')
+    })
+
+    it('names the people step Members for a member list and Voters for Stakers', async () => {
+        renderFlow({preset: {name: 'Hive Council', members: [CREATOR]}, locked: {type: true}})
+        await screen.findByTestId('create-dao-flow')
+        next()
+        expect(heading()).toContain('Members')
+        cleanup()
+        renderFlow({preset: stakePreset, locked: stakeLocked})
+        await screen.findByTestId('create-dao-flow')
+        next()
+        await screen.findByTestId('source-picker')
+        expect(heading()).toContain('Voters')
     })
 
     it('puts the members rule in a tip, not in a notice', async () => {

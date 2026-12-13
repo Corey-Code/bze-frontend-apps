@@ -71,6 +71,7 @@ import {hgVariant} from '../../theme/variants';
 import {Notice, PageState} from '../hive-glow/status';
 import {Shimmer} from '../hive-glow/cards';
 import {InfoTip} from '../info-tip';
+import {DaoVotersChoice, WizardBackButton, WizardStep} from '../wizard-steps';
 import {Choice, Field, TextArea, TextInput} from './dao-form-parts';
 import {DaoRulesForm} from './dao-rules-form';
 import {DaoNameField, type DaoNameSearch} from './dao-name-field';
@@ -210,38 +211,13 @@ export const CreateDaoFlow = (props: CreateDaoFlowProps) => {
     return <WalletWizard {...props} onCreated={onCreated} services={services} params={params.data} creator={address}/>;
 };
 
-const StepCard = ({id, n, total, title, state, summary, onEdit, folded, children}: {
-    id: string; n: number; total: number; title: string; state: 'done' | 'current' | 'todo'; summary?: ReactNode; onEdit?: () => void;
-    /** A done step hidden on a phone, because the "n steps done" row stands for it. */
-    folded?: boolean; children?: ReactNode;
-}) => {
-    if (state === 'current') {
-        return (
-            <chakra.section aria-label={title} display="flex" flexDirection="column" gap="18px" p={{base: '20px', md: '28px'}} borderRadius="hg.lg" borderWidth="1px" borderColor="app.border" bg="hg.card" data-testid={`step-${id}`} data-state="current">
-                <chakra.span fontSize="12px" fontWeight="700" letterSpacing="0.08em" textTransform="uppercase" color="app.fg">Step {n} of {total} · {title}</chakra.span>
-                {children}
-            </chakra.section>
-        );
-    }
-    return (
-        <Flex align="center" gap="16px" p="14px 16px" display={folded ? {base: 'none', md: 'flex'} : 'flex'} borderRadius="hg.md" borderWidth="1px" borderStyle={state === 'todo' ? 'dashed' : 'solid'} borderColor="hg.hairline" bg={state === 'done' ? 'hg.card' : 'transparent'} data-testid={`step-${id}`} data-state={state} data-folded={folded ? 'true' : undefined}>
-            <chakra.span flex="none" w="24px" h="24px" borderRadius="999px" borderWidth="1px" borderColor="hg.hairline" display="inline-flex" alignItems="center" justifyContent="center" fontSize="12px" fontWeight="600" color="fg.muted">{state === 'done' ? '✓' : n}</chakra.span>
-            <Flex direction="column" gap="2px" flex="1" minW="0">
-                <chakra.span fontSize="12px" fontWeight="600" color="fg.muted">{title}</chakra.span>
-                {state === 'done' && <chakra.span fontSize="15px" overflow="hidden" textOverflow="ellipsis">{summary}</chakra.span>}
-            </Flex>
-            {state === 'done' && onEdit && <Button size="sm" variant="ghost" onClick={onEdit} aria-label={`Edit ${title}`}>Edit</Button>}
-        </Flex>
-    );
-};
-
 const Nav = ({onBack, backLabel = 'Back', onNext, nextLabel = 'Continue', error, disabled}: {
     onBack?: () => void; backLabel?: string; onNext: () => void; nextLabel?: string; error?: string; disabled?: boolean;
 }) => (
     <Flex direction="column" gap="10px" pt="8px" borderTopWidth="1px" borderColor="hg.hairline">
         {error && <chakra.span fontSize="13px" color="hg.danger" role="alert" data-testid="step-error">{error}</chakra.span>}
         <Flex justify="space-between" align="center" gap="12px" wrap="wrap">
-            {onBack ? <Button variant="ghost" onClick={onBack}>← {backLabel}</Button> : <span/>}
+            {onBack ? <WizardBackButton onClick={onBack}>{backLabel}</WizardBackButton> : <span/>}
             <Button variant={hgVariant('primary')} onClick={onNext} disabled={disabled || !!error}>{nextLabel}</Button>
         </Flex>
     </Flex>
@@ -453,14 +429,18 @@ const Wizard = ({preset, locked, draft: savedDraft, onDraftChange, services, par
     const steps = subDao ? CREATE_SUBDAO_STEPS : CREATE_DAO_STEPS;
     // a step the host fixed is not drawn, nor counted: one numbered list, the host's steps first
     const shownSteps = steps.filter(s => !(s === 'type' && locked?.type));
-    const titleOf = (s: CreateDaoStep) => stepNames?.[s] ?? STEP_TITLES[s];
+    // the people step is "Voters" for stakers and "Members" for a member list, wherever the flow runs
+    const titleOf = (s: CreateDaoStep) => stepNames?.[s] ?? (s === 'voters' && draft.type !== 'DAO_TYPE_STAKE' ? 'Members' : STEP_TITLES[s]);
     const [expanded, setExpanded] = useState(false);
     const csvInput = useRef<HTMLInputElement>(null);
     const validate = subDao ? validateSubDaoStep : validateCreateDaoStep;
     const [draft, setDraft] = useState<CreateDaoDraft>(() => {
         const ctx = {decimalsOf: denomDecimals, nativeDenom, supplyOf};
         const base = subDao ? initialSubDaoDraft({parent: creator, ctx}) : initialDraft({creator, preset, locked, ctx});
-        return restoreDraft(savedDraft, base, locked, preset);
+        const restored = restoreDraft(savedDraft, base, locked, preset);
+        // nothing is preselected: the type counts as chosen once the host fixed it, or the saved draft had it chosen
+        const typeChosen = !!locked?.type || preset?.type !== undefined || (savedDraft ? savedDraft.typeChosen !== false : false);
+        return {...restored, typeChosen};
     });
     const [step, setStep] = useState<CreateDaoStep>(subDao?.startAt === 'review' && savedDraft ? 'review' : locked?.type ? 'name' : 'type');
     // a SubDAO that starts with no voters reads no rewards until they are wanted
@@ -509,10 +489,20 @@ const Wizard = ({preset, locked, draft: savedDraft, onDraftChange, services, par
     };
     const next = () => goTo(steps[idx + 1]);
     const back = () => goTo(steps[Math.max(idx - 1, locked?.type ? 1 : 0)]);
-    const stateOf = (s: CreateDaoStep) => (s === step ? 'current' : steps.indexOf(s) < idx ? 'done' : 'todo') as 'done' | 'current' | 'todo';
+    const stateOf = (s: CreateDaoStep) => (s === step ? 'active' : steps.indexOf(s) < idx ? 'done' : 'todo') as 'done' | 'active' | 'todo';
 
     const chooseType = (type: CreateDaoDraft['type']) => {
-        if (type === draft.type) return;
+        if (type === draft.type) {
+            // the type the draft starts with is no answer until it is picked
+            if (!draft.typeChosen) {
+                patch({typeChosen: true});
+                if (type === 'DAO_TYPE_STAKE' && sources.status === 'idle' && !(subDao && draft.votersLater)) {
+                    setSources({status: 'loading'});
+                    setAttempt(a => a + 1);
+                }
+            }
+            return;
+        }
         const keepPreset = isRulesEdited(draft.presetId, draft.rules, {depositDenom: stakingDenomOf(draft, ctx), nativeDenom, supplyOf});
         const presetId = type === 'DAO_TYPE_STAKE' ? 'token-community' : 'simple-majority';
         const rules = presetRules(presetId, type === 'DAO_TYPE_STAKE' ? lockedStakingDenom : undefined, supplyOf);
@@ -520,6 +510,7 @@ const Wizard = ({preset, locked, draft: savedDraft, onDraftChange, services, par
         const dropPreset = keepPreset && type !== 'DAO_TYPE_STAKE' && draft.presetId === 'token-community';
         patch({
             type,
+            typeChosen: true,
             ...(dropPreset ? {presetId: 'custom' as const, presetDepositDenom: null} : keepPreset ? {} : {
                 presetId,
                 rules,
@@ -579,7 +570,7 @@ const Wizard = ({preset, locked, draft: savedDraft, onDraftChange, services, par
         simpleCount > 0 ? `${simpleCount} simple reward${simpleCount === 1 ? '' : 's'}` : '',
     ].filter(Boolean).join(' + ') || 'None picked';
     const summaries: Record<CreateDaoStep, string> = {
-        type: stake ? 'Stakers' : 'Member list',
+        type: stake ? 'Stakers' : 'A member list',
         name: draft.name,
         voters: noVoters
             ? 'None yet'
@@ -628,29 +619,22 @@ const Wizard = ({preset, locked, draft: savedDraft, onDraftChange, services, par
             {shownSteps.map((s, i) => {
                 const state = stateOf(s);
                 const folding = foldedCount >= 2 && !expanded && state === 'done';
-                const common = {id: s, n: i + 1 + stepsBefore, total: shownSteps.length + stepsBefore, title: titleOf(s), state, summary: summaries[s], onEdit: done ? undefined : () => goTo(s), folded: folding};
+                const common = {testId: `step-${s}`, number: i + 1 + stepsBefore, total: shownSteps.length + stepsBefore, title: titleOf(s), state, summary: summaries[s], onEdit: done ? undefined : () => goTo(s), folded: folding};
                 if (s === 'type') {
                     return (
-                        <StepCard key={s} {...common}>
-                            <chakra.h2 m="0" fontSize="22px" fontWeight="700">Who votes in your DAO?</chakra.h2>
-                            <Flex direction="column" gap="10px" role="radiogroup" aria-label="DAO type">
-                                <Choice type="radio" name="dao-type" testId="type-static" checked={!stake} onChange={() => chooseType('DAO_TYPE_STATIC_LIST')} title="Member list">
-                                    A fixed list of addresses, one vote each. For a team or a council.
-                                </Choice>
-                                <Choice type="radio" name="dao-type" testId="type-stake" checked={stake} onChange={() => chooseType('DAO_TYPE_STAKE')} title="Stakers">
-                                    Everyone who stakes in the rewards you pick. Voting power = stake.
-                                </Choice>
-                            </Flex>
-                            <chakra.span fontSize="12px" color="hg.text.faint">This can't change later.</chakra.span>
-                            <Nav onNext={next}/>
-                        </StepCard>
+                        <WizardStep key={s} {...common} question="Who votes in your DAO?">
+                            <DaoVotersChoice
+                                value={!draft.typeChosen ? undefined : stake ? 'stakers' : 'members'}
+                                onChange={(v) => chooseType(v === 'stakers' ? 'DAO_TYPE_STAKE' : 'DAO_TYPE_STATIC_LIST')}
+                            />
+                            <Nav onNext={next} disabled={!draft.typeChosen}/>
+                        </WizardStep>
                     );
                 }
                 if (s === 'name') {
                     const nameError = errorOf('name');
                     return (
-                        <StepCard key={s} {...common}>
-                            <chakra.h2 m="0" fontSize="22px" fontWeight="700">What is it called?</chakra.h2>
+                        <WizardStep key={s} {...common} question="What is it called?">
                             <Field label="Name" hint={<span data-testid="name-count">{`${[...draft.name].length} / 64 characters`}</span>}>
                                 <TextInput value={draft.name} onChange={(e) => patch({name: e.target.value})} placeholder="Hive Council"/>
                             </Field>
@@ -659,14 +643,13 @@ const Wizard = ({preset, locked, draft: savedDraft, onDraftChange, services, par
                             </Field>
                             <chakra.span fontSize="12px" color="hg.text.faint">Both can change later by proposal.</chakra.span>
                             <Nav onBack={locked?.type ? undefined : back} onNext={next} error={nameError}/>
-                        </StepCard>
+                        </WizardStep>
                     );
                 }
                 if (s === 'voters') {
                     const votersError = errorOf('voters');
                     return (
-                        <StepCard key={s} {...common}>
-                            <chakra.h2 m="0" fontSize="22px" fontWeight="700">{stake ? 'Whose stake votes?' : 'Who are the members?'}</chakra.h2>
+                        <WizardStep key={s} {...common} question={stake ? 'Whose stake votes?' : 'Who are the members?'}>
                             {stake && subDao && (
                                 <Flex direction="column" gap="10px" role="radiogroup" aria-label="Voters">
                                     <Choice type="radio" name="subdao-voters" testId="voters-later" checked={noVoters} onChange={() => patch({votersLater: true})} title={`None yet, ${parentName} runs it`} badge="Default">
@@ -722,15 +705,14 @@ const Wizard = ({preset, locked, draft: savedDraft, onDraftChange, services, par
                                 </>
                             )}
                             <Nav onBack={back} onNext={next} error={votersError}/>
-                        </StepCard>
+                        </WizardStep>
                     );
                 }
                 if (s === 'admin') {
                     const live = validateCreateDaoStep('admin', {...draft, adminChoice: 'voters'}, ctx);
                     const adminError = errorOf('admin');
                     return (
-                        <StepCard key={s} {...common}>
-                            <chakra.h2 m="0" fontSize="22px" fontWeight="700">Who can change the DAO without a vote?</chakra.h2>
+                        <WizardStep key={s} {...common} question="Who can change the DAO without a vote?">
                             <Flex direction="column" gap="10px" role="radiogroup" aria-label="Admin">
                                 <Choice type="radio" name="dao-admin" testId="admin-voters" checked={draft.adminChoice === 'voters'} disabled={!!live} onChange={() => patch({adminChoice: 'voters'})} title="Nobody: its voters decide" badge="Most DAOs">
                                     Every change goes through a proposal and a vote.
@@ -761,13 +743,12 @@ const Wizard = ({preset, locked, draft: savedDraft, onDraftChange, services, par
                                 </Flex>
                             )}
                             <Nav onBack={back} onNext={next} error={adminError}/>
-                        </StepCard>
+                        </WizardStep>
                     );
                 }
                 if (s === 'rules') {
                     return (
-                        <StepCard key={s} {...common}>
-                            <chakra.h2 m="0" fontSize="22px" fontWeight="700">How are decisions made?</chakra.h2>
+                        <WizardStep key={s} {...common} question="How are decisions made?">
                             <DaoRulesForm
                                 presetId={draft.presetId}
                                 rules={draft.rules}
@@ -790,7 +771,7 @@ const Wizard = ({preset, locked, draft: savedDraft, onDraftChange, services, par
                                 nextLabel="Continue to review →"
                                 error={errorOf('rules') && rulesFixCount > 0 ? `Fix ${rulesFixCount} field${rulesFixCount === 1 ? '' : 's'} to continue.` : errorOf('rules')}
                             />
-                        </StepCard>
+                        </WizardStep>
                     );
                 }
                 // review
@@ -817,8 +798,7 @@ const Wizard = ({preset, locked, draft: savedDraft, onDraftChange, services, par
                     ...(config ? ([['Proposal cost', money.cost], ['Proposal deposit', money.deposit]] as [string, ReactNode][]) : []),
                 ];
                 return (
-                    <StepCard key={s} {...common}>
-                        <chakra.h2 m="0" fontSize="22px" fontWeight="700">Review</chakra.h2>
+                    <WizardStep key={s} {...common} question="Review">
                         <chakra.dl m="0" display="flex" flexDirection="column" data-testid="review">
                             {rowsText.map(([k, v]) => (
                                 <Flex key={k} gap="16px" py="10px" borderTopWidth="1px" borderColor="hg.hairline" fontSize="14px">
@@ -831,7 +811,7 @@ const Wizard = ({preset, locked, draft: savedDraft, onDraftChange, services, par
                         {freeWarning && !subDao && <Notice status="warning" title="Free proposals">{freeWarning}</Notice>}
                         <chakra.span fontSize="12px" color="hg.text.faint">Permanent: the DAO, its address and its type can't be deleted. The rest can change by proposal.</chakra.span>
                         {end.footer}
-                    </StepCard>
+                    </WizardStep>
                 );
             })}
         </Flex>
