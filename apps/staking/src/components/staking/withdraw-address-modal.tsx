@@ -19,6 +19,7 @@ import {cosmos} from '@bze/bzejs';
 import {LuWallet} from 'react-icons/lu';
 import {ProgressLine, StakingDialog} from '@/components/ui/staking/dialog';
 import {checkWithdrawAddress, withdrawTarget} from '@/lib/withdraw-address';
+import {showTxSuccess} from '@/lib/tx-toast';
 
 interface WithdrawAddressModalProps {
     isOpen: boolean;
@@ -90,12 +91,17 @@ export function WithdrawAddressModal({isOpen, onClose, onSuccess}: WithdrawAddre
             const {setWithdrawAddress} = cosmos.distribution.v1beta1.MessageComposer.withTypeUrl;
             const message = setWithdrawAddress({delegatorAddress: address, withdrawAddress: check.address});
             // A refused address (a module account) fails the simulation: stop before signing.
-            const success = await tx([message], {abortOnSimulationError: true});
-            if (success) {
-                toast.success(
+            const success = await tx([message], {
+                abortOnSimulationError: true,
+                successToast: false,
+                onSuccess: (res) => showTxSuccess(
+                    toast,
+                    res,
                     'Rewards address updated',
                     check.address === address ? 'Rewards are paid to this wallet again.' : `Rewards are now paid to ${check.address}.`,
-                );
+                ),
+            });
+            if (success) {
                 onSuccess();
             }
         } catch (e) {
