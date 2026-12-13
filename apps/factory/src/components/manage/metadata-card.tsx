@@ -273,11 +273,12 @@ export function MetadataCard({
                 {mode === 'view' && savedTxHash && (
                     <HStack gap="6px" fontSize="14px" color="hg.success.text" flexWrap="wrap" data-testid="metadata-saved">
                         <LuCircleCheck size={14} />
-                        <Text as="span" fontWeight="600">Saved on-chain</Text>
-                        <Text as="span" aria-hidden>·</Text>
-                        <Link href={getExplorerTxURL(savedTxHash)} target="_blank" rel="noopener noreferrer" color="hg.link" fontWeight="600">
-                            View transaction
-                        </Link>
+                        <Text as="span" fontWeight="600">
+                            {'Saved on-chain · '}
+                            <Link href={getExplorerTxURL(savedTxHash)} target="_blank" rel="noopener noreferrer" color="hg.link">
+                                View transaction
+                            </Link>
+                        </Text>
                     </HStack>
                 )}
             </VStack>

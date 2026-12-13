@@ -55,6 +55,22 @@ describe("Name and description row", () => {
         expect(row.getByRole("button", { name: "Edit" })).toBeInTheDocument();
     });
 
+    it("admin: the saved line stays until the card is closed", async () => {
+        m.tx.mockImplementation(async (_msgs, opts) => { opts?.onSuccess?.({ txhash: "HASH1", height: 10 }); return true; });
+        const row = show("admin");
+        await userEvent.click(row.getByRole("button", { name: "Edit" }));
+        const description = row.getByRole("textbox", { name: "Description" });
+        await userEvent.clear(description);
+        await userEvent.type(description, "Sweeter");
+        await userEvent.click(row.getByRole("button", { name: "Review changes" }));
+        await userEvent.click(row.getByRole("button", { name: "Save on-chain" }));
+        expect(row.getByTestId("metadata-saved")).toHaveTextContent("Saved on-chain · View transaction");
+
+        await userEvent.click(row.getByRole("button", { name: "Close" }));
+        await userEvent.click(row.getByRole("button", { name: "Edit" }));
+        expect(row.queryByTestId("metadata-saved")).not.toBeInTheDocument();
+    });
+
     it.each(["not-admin", "renounced", "checking", "unknown"] as const)("%s: View opens the card read-only", async (access) => {
         const row = show(access);
         expect(row.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
