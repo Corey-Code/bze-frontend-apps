@@ -9,6 +9,7 @@ import {
     amountToUAmount,
     getChainName,
     isLpDenom,
+    plural,
     prettyAmount,
     uAmountToBigNumberAmount,
     useAsset,
@@ -19,6 +20,7 @@ import { useChain } from '@interchain-kit/react'
 import { AssetPicker } from '@/components/ui/asset-picker'
 import { SimpleRewardDone, type SimpleRewardDoneInput } from '@/components/reward-wizard/simple-reward-done'
 import { validateAmount } from '@/components/token-wizard/validation'
+import { useDaoParams } from '@/hooks/useDaoParams'
 import { useFeePayment } from '@/hooks/useFeePayment'
 import { useNavigationWithParams } from '@/hooks/useNavigation'
 import { type WizardTxDone, useWizardTx, useWizardTxBroadcast } from '@/hooks/useWizardTx'
@@ -59,6 +61,36 @@ const STEP_KEYS = [...FORM_STEPS, 'review'] as const
 
 const TX_KIND = 'create-staking-reward'
 
+/** The `?lock=` a link hands over (the DAO pages pass the chain's minimum), else no lock. */
+function initialLock(query: string | null): string {
+    const value = query?.trim() ?? ''
+    return /^\d+$/.test(value) && Number(value) <= MAX_LOCK_DAYS ? String(Number(value)) : '0'
+}
+
+/**
+ * The note under the lock field: the lock can't be changed later, and a DAO votes only with rewards
+ * locked for at least the chain's `min_electorate_lock_days` (`minLock`, unknown while loading or on a
+ * node without the DAO module). It never blocks.
+ */
+function LockNote({ lockDays, minLock }: { lockDays: number; minLock?: number }) {
+    if (minLock === undefined) {
+        return <Text fontSize="13px" color="hg.text.muted" data-testid="lock-note">The lock can&apos;t be changed later.</Text>
+    }
+    const min = `${minLock.toLocaleString('en-US')} ${plural(minLock, 'day', 'days')}`
+    if (lockDays < minLock) {
+        return (
+            <Text fontSize="13px" color="hg.warning.text" fontWeight="600" role="status" data-testid="lock-note">
+                {`With a lock under ${min}, stakers of this reward won't be able to vote in a DAO. The lock can't be changed later.`}
+            </Text>
+        )
+    }
+    return (
+        <Text fontSize="13px" color="hg.text.muted" data-testid="lock-note">
+            {`Stakers of this reward can vote in a DAO: it needs a lock of at least ${min}. The lock can't be changed later.`}
+        </Text>
+    )
+}
+
 function FieldWithError({
     label,
     helper,
@@ -98,6 +130,8 @@ function RewardNewContent() {
     const { getQueryParam } = useNavigationWithParams()
     const { address } = useChain(getChainName())
     const { fees, isLoading: isFeeLoading } = useCreationFees()
+    const daoParams = useDaoParams()
+    const minLock = daoParams.status === 'ready' ? Number(daoParams.params.min_electorate_lock_days) : undefined
 
     // The pool Done screen and the Choose screen chain here with the staked token preselected: step 1 is answered.
     const [stakingDenom, setStakingDenom] = useState(() => getQueryParam('staking') ?? '')
@@ -108,7 +142,8 @@ function RewardNewContent() {
     })
     const [prizePerDay, setPrizePerDay] = useState('')
     const [duration, setDuration] = useState('')
-    const [lock, setLock] = useState('0')
+    // The DAO pages' link prefills the chain's minimum lock; the user can still change it.
+    const [lock, setLock] = useState(() => initialLock(getQueryParam('lock')))
     const [minStake, setMinStake] = useState('')
     const [answered, setAnswered] = useState<FormStep[]>(() => (getQueryParam('staking') ? ['stake'] : []))
     const [done, setDone] = useState<{ input: SimpleRewardDoneInput; hash: string } | undefined>(undefined)
@@ -325,6 +360,7 @@ function RewardNewContent() {
                         onChange={setLock}
                         inputMode="numeric"
                     />
+                    {lockError === '' && <LockNote lockDays={Number(lock.trim())} minLock={minLock} />}
                     <FieldWithError
                         label={`Minimum stake (optional${stakeTicker ? `, ${stakeTicker}` : ''})`}
                         error={minStakeError}

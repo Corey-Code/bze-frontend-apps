@@ -100,7 +100,7 @@ export function CreateDaoItem({ asset, back, params, staking, denomReward, daoAd
                     <VStack align="start" gap="4px">
                         <Text>{`No reward of ${ticker} can vote yet. ${why}`}</Text>
                         {!stakableAbove && <Link asChild color="hg.link" fontWeight="600"><NextLink href={withReturn(compoundedNewHref(asset.denom), back)}>{`Make ${ticker} stakable`}</NextLink></Link>}
-                        <Link asChild color="hg.link" fontWeight="600"><NextLink href={withReturn(simpleRewardHref({ staking: asset.denom }), back)}>{`Create a simple reward with at least ${electorate.minLock} days of lock`}</NextLink></Link>
+                        <Link asChild color="hg.link" fontWeight="600"><NextLink href={withReturn(simpleRewardHref({ staking: asset.denom, lock: electorate.minLock }), back)}>{`Create a simple reward with at least ${electorate.minLock} days of lock`}</NextLink></Link>
                     </VStack>
                 )}
             />
