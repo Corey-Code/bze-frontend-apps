@@ -26,10 +26,11 @@ import {PriceChange} from "@/components/ui/assets/price-change";
 import {KindTag} from "@/components/ui/staking/staking-card-parts";
 
 const AssetHeader = ({ asset }: { asset: Asset }) => {
-    const { price, change, isLoading: priceLoading } = useAssetPrice(asset.denom)
+    const { price, change, hasChange, hasPrice, isLoading: priceLoading } = useAssetPrice(asset.denom)
     const {toast} = useToast()
 
-    const formattedPrice = useMemo(() => formatUsdAmount(price), [price])
+    // No price → "—" and no change figure; no order-book market → no change figure either.
+    const formattedPrice = useMemo(() => hasPrice ? `$${formatUsdAmount(price)}` : '—', [price, hasPrice])
 
     const copyAssetLink = useCallback(async () => {
         try {
@@ -74,12 +75,14 @@ const AssetHeader = ({ asset }: { asset: Asset }) => {
                         <Flex direction="column" align="flex-end" gap="2px">
                             <Skeleton asChild loading={priceLoading}>
                                 <HighlightText fontWeight="700" fontSize="20px">
-                                    ${formattedPrice}
+                                    {formattedPrice}
                                 </HighlightText>
                             </Skeleton>
-                            <Skeleton asChild loading={priceLoading}>
-                                <PriceChange change={change} fontSize="13px"/>
-                            </Skeleton>
+                            {hasPrice && hasChange && (
+                                <Skeleton asChild loading={priceLoading}>
+                                    <PriceChange change={change} fontSize="13px"/>
+                                </Skeleton>
+                            )}
                         </Flex>
                         <AppLink app="explorer" href={getExplorerTokenURL(asset.denom)}>Explorer</AppLink>
                         <IconButton
