@@ -42,7 +42,7 @@ vi.mock("@bze/bze-ui-kit", async (importOriginal) => {
         useAssets: () => ({denomDecimals: () => 6, denomTicker: (denom: string) => TICKERS[denom] ?? denom}),
         useBZETx: () => ({tx, progressTrack: ""}),
         useMaxSpendable: (denom: string, spec: unknown, options?: unknown) => useMaxSpendable(denom, spec, options),
-        useGasFeeEstimate: () => ({estimate: GAS_FEE, displayAmount: new BigNumber("0.02"), ticker: "BZE", isLoading: false}),
+        useGasFeeEstimate: () => ({estimate: {...GAS_FEE, amount: new BigNumber(GAS_FEE.amount)}, displayAmount: new BigNumber("0.02"), ticker: "BZE", isLoading: false}),
         useTradingFees: () => ({fees: {takerFee: TAKER_FEE}, isLoading: false}),
         useFeeEstimate: (fee: unknown, options: unknown) => useFeeEstimate(fee, options),
         // The real balance check (kit.canAffordTx) over the mocked balances and fees.
