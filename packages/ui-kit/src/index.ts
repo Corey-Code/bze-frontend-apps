@@ -482,6 +482,12 @@ export type { AppsMenuProps } from './components/app-identity/apps-menu';
 export { BridgeForm } from './components/sidebar/bridge-form';
 export { BuyForm } from './components/sidebar/buy-form';
 
+// === Date-time, duration and plural text ===
+export { dateTimeText } from './utils/datetime';
+export type { DateTimeTextOptions } from './utils/datetime';
+export { durationText, parseDurationSeconds, protoDurationText, shortDurationText } from './utils/duration';
+export { plural } from './utils/plural';
+
 // === Hive Glow theme ===
 export * from './theme';
 export * from './components/hive-glow';
