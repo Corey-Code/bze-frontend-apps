@@ -76,3 +76,29 @@ export function proposerStatus(input: EligibilityInput): ProposerStatus {
         ? {kind: 'maybe', reason: 'You have stake in this DAO. It counts only if you joined or added to it before the block your proposal lands in; the chain checks that before anything is signed.'}
         : {kind: 'not-a-voter', cause: 'no-stake', message: noStakeText(null)};
 }
+
+/** A certain block on proposing (R3): what the New proposal button and the composer's top say instead. */
+export interface ProposeBlock {
+    cause: NotAVoterCause | BlockedCause;
+    /** The short reason, e.g. "Only members can propose". */
+    title: string;
+    /** What it means for this wallet: the status's own message (no stake: `noStakeText`). */
+    message: string;
+}
+
+const BLOCK_TITLE: Record<NotAVoterCause | BlockedCause, string> = {
+    'not-member': 'Only members can propose',
+    'no-stake': 'Only stakers can propose',
+    'no-voters': 'Nobody can vote here yet',
+    full: 'Every proposal slot is in use',
+};
+
+/**
+ * The block a status is certain of (not a member, no stake in a closed DAO, no voters, slots full), or null when
+ * the wallet may propose, might (some stake: the chain decides) or the status is not known yet.
+ */
+export function proposeBlock(status: ProposerStatus | null, stakeTicker: string | null = null): ProposeBlock | null {
+    if (status?.kind !== 'not-a-voter' && status?.kind !== 'blocked') return null;
+    const message = status.kind === 'not-a-voter' && status.cause === 'no-stake' ? noStakeText(stakeTicker) : status.message;
+    return {cause: status.cause, title: BLOCK_TITLE[status.cause], message};
+}

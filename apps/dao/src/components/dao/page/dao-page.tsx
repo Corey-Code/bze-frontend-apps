@@ -95,7 +95,7 @@ const Body = ({deps, proposalDeps, subDaoDeps, nominationDeps, view, wallet}: De
                     </Flex>
                 </chakra.div>
             )}
-            {tab === 'proposals' && <ProposalsTab deps={proposalDeps} daoId={dao.id} nameOf={nameOf} newProposal={actions.newProposal} />}
+            {tab === 'proposals' && <ProposalsTab deps={proposalDeps} daoId={dao.id} nameOf={nameOf} newProposal={actions.newProposal} eligibility={{deps, view, wallet}} />}
             {tab === 'history' && <HistoryTab deps={deps} daoId={dao.id} daoAddress={dao.address} nameOf={nameOf} creator={detail?.creator} />}
         </DaoShell>
     );

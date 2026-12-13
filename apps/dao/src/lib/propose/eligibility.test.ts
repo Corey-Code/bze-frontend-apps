@@ -3,7 +3,7 @@ import type {DaoVotingPowerResponse} from "@bze/bze-ui-kit";
 import type {Part} from "@/lib/dao-view-loader";
 import type {StakeSource} from "@/lib/dao-voters";
 import {CONFIG, DAO, OTHER, PARAMS, STAKE_DAO, THIRD, WALLET} from "@/test/composer-fixtures";
-import {noStakeText, proposerStatus, type EligibilityInput} from "./eligibility";
+import {noStakeText, proposeBlock, proposerStatus, type EligibilityInput} from "./eligibility";
 
 const power = (current: string): Part<DaoVotingPowerResponse | null> => ({ok: true, value: {current, proposals: []}});
 const source = (staked: string, own = "0"): StakeSource => ({kind: "sr", id: "17", stakingDenom: "ubze", lockDays: 7, staked, own});
@@ -80,5 +80,25 @@ describe("proposerStatus", () => {
 
     it("another wallet that is a member passes", () => {
         expect(proposerStatus(base({wallet: OTHER}))).toMatchObject({kind: "allowed"});
+    });
+});
+
+describe("proposeBlock", () => {
+    const stake = (over: Partial<EligibilityInput> = {}) => base({dao: STAKE_DAO, sources: {ok: true, value: [source("1000")]}, ...over});
+
+    it("names each certain block with its short reason and the status's message", () => {
+        expect(proposeBlock(proposerStatus(base({wallet: THIRD})))).toEqual({
+            cause: "not-member", title: "Only members can propose", message: "Proposals here are for members. Ask a member to propose adding you.",
+        });
+        expect(proposeBlock(proposerStatus(stake({power: power("0")})), "HONEY")).toEqual({cause: "no-stake", title: "Only stakers can propose", message: noStakeText("HONEY")});
+        expect(proposeBlock(proposerStatus(base({dao: {...DAO, members: []}})))).toMatchObject({cause: "no-voters", title: "Nobody can vote here yet", message: expect.stringContaining("(1119)")});
+        expect(proposeBlock(proposerStatus(base({openCount: 10})))).toMatchObject({cause: "full", title: "Every proposal slot is in use", message: expect.stringContaining("(1120)")});
+    });
+
+    it("is null when the wallet may propose, might (some stake), or the status is not known", () => {
+        expect(proposeBlock(proposerStatus(base()))).toBeNull();
+        expect(proposeBlock(proposerStatus(stake({power: power("500")})))).toBeNull();
+        expect(proposeBlock(proposerStatus(stake({power: {ok: false}})))).toBeNull();
+        expect(proposeBlock(null)).toBeNull();
     });
 });

@@ -10,6 +10,7 @@ import {useProposalsUrl} from '@/hooks/useDaoTabUrl';
 import {useAsync} from '@/hooks/useAsync';
 import {useNow} from '@/hooks/useNow';
 import {usePagedList} from '@/hooks/usePagedList';
+import {useProposerStatus} from '@/hooks/useProposerStatus';
 import {loadRowCloseTimes, rowNeedsCloseTime} from '@/lib/close-times';
 import {boardAddress} from '@/lib/dao-shell';
 import {formatDay, formatRelative} from '@/lib/format';
@@ -19,6 +20,8 @@ import {
     type ProposalFilter, type ProposalPage,
 } from '@/lib/proposal-list';
 import type {ProposalDeps} from '@/lib/proposal-loader';
+import type {DaoView, DaoViewDeps} from '@/lib/dao-view-loader';
+import {proposeBlock} from '@/lib/propose/eligibility';
 import type {ProposalRow} from '@/lib/proposal-model';
 import {Pill} from './bits';
 
@@ -223,14 +226,50 @@ const ProposalCards = ({rows, loading, nowMs, nameOf, closed}: Omit<RowsProps, '
     </Flex>
 );
 
+/** What the New proposal button checks: the composer's eligibility for this wallet (R3). */
+export interface ProposerEligibility {
+    deps: DaoViewDeps;
+    view: Pick<DaoView, 'dao' | 'params' | 'openProposals' | 'sources'>;
+    wallet: string | null;
+}
+
+const NewProposalLink = ({daoId}: {daoId: string}) => (
+    <Button asChild variant={hgVariant('primary')} h="40px" px="18px" gap="8px" fontSize="14px" borderRadius="12px">
+        <NextLink href={`/dao/${daoId}/propose`} data-testid="new-proposal"><LuPlus size={16} aria-hidden />New proposal</NextLink>
+    </Button>
+);
+
+/** The button, disabled with the reason under it when the wallet certainly cannot propose; active otherwise ("maybe" included). */
+const CheckedNewProposal = ({daoId, eligibility}: {daoId: string; eligibility: ProposerEligibility}) => {
+    const block = proposeBlock(useProposerStatus(eligibility.deps, eligibility.view, eligibility.wallet));
+    if (!block) return <NewProposalLink daoId={daoId} />;
+    return (
+        <Flex direction="column" align={{base: 'stretch', md: 'flex-end'}} gap="6px" maxW={{md: '360px'}} flexBasis={{base: '100%', md: 'auto'}}>
+            <Button variant={hgVariant('primary')} h="40px" px="18px" gap="8px" fontSize="14px" borderRadius="12px" disabled data-testid="new-proposal">
+                <LuPlus size={16} aria-hidden />New proposal
+            </Button>
+            <chakra.p m="0" fontSize="13px" lineHeight="1.5" color="fg.muted" textAlign={{base: 'start', md: 'end'}} data-testid="new-proposal-blocked" data-cause={block.cause}>
+                <chakra.strong color="fg">{block.title}</chakra.strong>{`. ${block.message}`}
+            </chakra.p>
+        </Flex>
+    );
+};
+
 /**
  * A DAO's proposals in one table (cards on a phone) with a status filter: All · Active · Passed · Rejected ·
  * Expired · Cancelled, each with its count from Scan's `status_counts`. Under All the active ones come first
  * (Scan's order with `page`), tinted, with a rule after the last. Numbered pages while Scan answers totals,
  * Prev / Next otherwise; the status and the page live in the URL next to `tab=proposals`. With Scan down only
- * Active lists (the chain's live proposals). `newProposal` shows the link to the composer (`actionsFor(...).newProposal`).
+ * Active lists (the chain's live proposals). `newProposal` shows the link to the composer (`actionsFor(...).newProposal`);
+ * with `eligibility` that button is disabled, with the reason, for a wallet that certainly cannot propose.
  */
-export const ProposalsTab = ({deps, daoId, nameOf, newProposal = false}: {deps: ProposalDeps; daoId: string; nameOf: NameOf; newProposal?: boolean}) => {
+export const ProposalsTab = ({deps, daoId, nameOf, newProposal = false, eligibility}: {
+    deps: ProposalDeps;
+    daoId: string;
+    nameOf: NameOf;
+    newProposal?: boolean;
+    eligibility?: ProposerEligibility;
+}) => {
     const nowMs = useNow();
     const {query, pushPage, replacePage, setFilter} = useProposalsUrl(daoId);
     const {filter} = query;
@@ -293,11 +332,7 @@ export const ProposalsTab = ({deps, daoId, nameOf, newProposal = false}: {deps: 
                     <Box flexBasis={{base: '100%', md: 'auto'}}>
                         <StatusFilter value={filter} counts={counts} onChange={(value) => value !== filter && setFilter(value)} />
                     </Box>
-                    {newProposal && (
-                        <Button asChild variant={hgVariant('primary')} h="40px" px="18px" gap="8px" fontSize="14px" borderRadius="12px">
-                            <NextLink href={`/dao/${daoId}/propose`} data-testid="new-proposal"><LuPlus size={16} aria-hidden />New proposal</NextLink>
-                        </Button>
-                    )}
+                    {newProposal && (eligibility ? <CheckedNewProposal daoId={daoId} eligibility={eligibility} /> : <NewProposalLink daoId={daoId} />)}
                 </Flex>
 
                 {list.source === 'chain' && !needsScan && (

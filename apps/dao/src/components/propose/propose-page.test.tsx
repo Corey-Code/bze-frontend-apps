@@ -113,6 +113,38 @@ describe("the composer's top", () => {
     });
 });
 
+describe("a wallet that cannot propose (R3)", () => {
+    it("opened by link, a non-member of a member list is told at the top, above the form", async () => {
+        nav.address = FOURTH;
+        window.history.replaceState(null, "", "/dao/4/propose?shortcut=join");
+        try {
+            renderPage(pageDao());
+            const notice = await screen.findByTestId("propose-blocked");
+            expect(notice).toHaveAttribute("data-cause", "not-member");
+            expect(notice).toHaveTextContent("Only members can propose");
+            expect(notice).toHaveTextContent("Ask a member to propose adding you.");
+            expect(notice.compareDocumentPosition(screen.getByTestId("proposal-card")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+            expect(notice.compareDocumentPosition(screen.getByTestId("submit-panel")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        } finally {
+            window.history.replaceState(null, "", "/");
+        }
+    });
+
+    it("a DAO with every proposal slot in use says so at the top, members too", async () => {
+        const full = Array.from({length: Number(PARAMS.max_open_proposals)}, (_, i) => ({id: String(i + 1)}));
+        renderPage(pageDao(), {open: full});
+        const notice = await screen.findByTestId("propose-blocked");
+        expect(notice).toHaveAttribute("data-cause", "full");
+        expect(notice).toHaveTextContent("Every proposal slot is in use");
+    });
+
+    it("a member who can propose gets no notice at the top", async () => {
+        renderPage(pageDao());
+        await screen.findByTestId("add-action");
+        expect(screen.queryByTestId("propose-blocked")).toBeNull();
+    });
+});
+
 describe("the join / leave shortcuts", () => {
     it("Leave: offered to a member who is not the last one, and fills in the wallet's removal", async () => {
         renderPage(pageDao());
