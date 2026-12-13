@@ -17,7 +17,7 @@ import {BurnRaffle, BurnSection} from "./burn";
 import {EarnSection} from "./earn";
 import {Hero} from "./hero";
 import {KeyNumbers} from "./key-numbers";
-import {PHONE_ACTION_BAR_SPACE, PhoneActionBar} from "./phone-action-bar";
+import {PhoneActionBar, phoneActionBarSpace} from "./phone-action-bar";
 import {SiteFooter} from "./site-footer";
 import {StakeSection} from "./stake";
 import {SiteHeader} from "./site-header";
@@ -70,7 +70,7 @@ export function TokenSite({denom}: { denom: string }) {
         <TokenSiteTheme kit={kit}>
             <TokenFeeModeProvider denom={resolved.denom}>
                 <TokenWalletProvider>
-                    <Box position="relative" pb={{base: PHONE_ACTION_BAR_SPACE, md: "0"}}>
+                    <Box position="relative" pb={{base: phoneActionBarSpace(), md: "0"}}>
                         <Box
                             aria-hidden="true"
                             data-testid="token-site-glow"

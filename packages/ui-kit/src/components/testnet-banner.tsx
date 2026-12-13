@@ -2,7 +2,7 @@
 
 import { Box, chakra } from "@chakra-ui/react"
 import { isTestnetChain } from "../constants/chain"
-import { HIVE_GLOW_LAYOUT } from "../theme/hive-glow-tokens"
+import { TESTNET_RIBBON_HEIGHT } from "../constants/testnet_ribbon"
 
 /**
  * The testnet ribbon (SurfTestnet): 28 px fixed to the bottom, dark red ground, a red
@@ -22,7 +22,7 @@ export const TestnetBanner = () => {
             bottom="0"
             left="0"
             right="0"
-            h={`${HIVE_GLOW_LAYOUT.testnetRibbon}px`}
+            h={`${TESTNET_RIBBON_HEIGHT}px`}
             display="flex"
             alignItems="center"
             justifyContent="center"
