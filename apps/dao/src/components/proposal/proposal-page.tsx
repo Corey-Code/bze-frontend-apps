@@ -1,6 +1,6 @@
 'use client';
 
-import type {ReactNode} from 'react';
+import {useState, type ReactNode} from 'react';
 import NextLink from 'next/link';
 import {Box, chakra, Flex} from '@chakra-ui/react';
 import {LuArrowLeft, LuClock} from 'react-icons/lu';
@@ -49,6 +49,8 @@ interface BodyProps {
     refresh: () => Promise<'ok' | 'gone' | 'failed'>;
     /** Changes after every in-place refresh: the wallet's own reads and the votes list follow it. */
     version: number;
+    /** Counts the 60 s polls that answered: the wallet's own vote and power are re-read with each. */
+    polls: number;
     peek: () => ProposalPageData | null;
     onConnect: () => void;
 }
@@ -110,12 +112,14 @@ const Header = ({data, nowMs}: {data: ProposalPageData; nowMs: number}) => {
     );
 };
 
-const Body = ({deps, data, wallet, nowMs, onRetryScan, refresh, version, peek, onConnect}: BodyProps) => {
+const Body = ({deps, data, wallet, nowMs, onRetryScan, refresh, version, polls, peek, onConnect}: BodyProps) => {
     const {model} = data;
     const coins = useCoinFormat();
     const formatWeight = useWeightFormat(data.weightDenom);
-    // read once for the actions and Your vote; re-read after every transaction
-    const mine = useAsync(wallet ? `${model.id}:${wallet}:${model.status}:${version}` : null, () => loadMyVote(deps, model, wallet as string));
+    // read for the actions and Your vote; re-read after every transaction, and in the background with every poll and
+    // when a vote dialog opens, so an exit during the vote (the chain cuts the ballot) does not leave a stale weight
+    const [voteOpens, setVoteOpens] = useState(0);
+    const mine = useAsync(wallet ? `${model.id}:${wallet}:${model.status}:${version}` : null, () => loadMyVote(deps, model, wallet as string), polls + voteOpens);
     const dao = data.dao.ok ? data.dao.value : null;
     const actions = describeMessages(model.msgs, {daoAddress: dao?.address ?? null, before: model.config, formatCoin: coins.format});
     // the DAOs the actions name by number (a SubDAO, a nominating DAO) are named from the chain; the DAO itself is already known
@@ -132,7 +136,7 @@ const Body = ({deps, data, wallet, nowMs, onRetryScan, refresh, version, peek, o
     const staleAccepts: ReadonlyMap<string, StaleAccept> = staleRead.data ?? new Map();
     const firstStale = accepts.find((daoId) => staleAccepts.has(daoId));
     const noRetry = firstStale ? staleRetryText(daoOf(firstStale)?.name ?? 'the DAO', staleAccepts.get(firstStale)!) : '';
-    const proposalActions = useProposalActions({deps, data, wallet, nowMs, mine, refresh, fingerprint: () => proposalFingerprint(peek()?.model), retryOff: noRetry ? RETRY_OFF : undefined});
+    const proposalActions = useProposalActions({deps, data, wallet, nowMs, mine, refresh, fingerprint: () => proposalFingerprint(peek()?.model), retryOff: noRetry ? RETRY_OFF : undefined, onVoteOpen: () => setVoteOpens((n) => n + 1)});
     const live: ProposalActions | null = DAO_FEATURES.proposalActions ? proposalActions : null;
     // what the actions take from the treasury, against what it holds now: read only when a settle or a retry is next
     const kind = settleKind(model, nowMs);
@@ -204,7 +208,7 @@ const Body = ({deps, data, wallet, nowMs, onRetryScan, refresh, version, peek, o
 /** The page of one proposal (E2): header, then the main column (what next, summary, actions, tally, votes) and the aside (your vote, timeline, money). */
 export const ProposalPage = ({id, deps = liveProposalDeps, onConnect = clickHeaderConnect}: {id: string; deps?: ProposalDeps; onConnect?: () => void}) => {
     const {address} = useChain(getChainName());
-    const {load, data, reload, refresh, version, peek} = useProposalPage(deps, id);
+    const {load, data, reload, refresh, version, polls, peek} = useProposalPage(deps, id);
     const nowMs = useNow();
     const state = load.data;
 
@@ -235,7 +239,7 @@ export const ProposalPage = ({id, deps = liveProposalDeps, onConnect = clickHead
                         action={<chakra.a asChild color="hg.link" fontWeight="600"><NextLink href="/">Back to the DAOs</NextLink></chakra.a>}
                     />
                 )}
-                {data && <Body deps={deps} data={data} wallet={address ?? null} nowMs={nowMs} onRetryScan={reload} refresh={refresh} version={version} peek={peek} onConnect={onConnect} />}
+                {data && <Body deps={deps} data={data} wallet={address ?? null} nowMs={nowMs} onRetryScan={reload} refresh={refresh} version={version} polls={polls} peek={peek} onConnect={onConnect} />}
             </PageContainer>
         </Box>
     );

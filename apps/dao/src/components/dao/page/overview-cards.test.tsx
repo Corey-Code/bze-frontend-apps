@@ -1,6 +1,6 @@
 import type {ReactNode} from "react";
 import {describe, expect, it, vi} from "vitest";
-import {render, screen, within} from "@testing-library/react";
+import {render, screen, waitFor, within} from "@testing-library/react";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
 import BigNumber from "bignumber.js";
 import type {DaoVotingPowerResponse} from "@bze/bze-ui-kit";
@@ -154,8 +154,8 @@ describe("Your voting power", () => {
         expect(p21).toHaveTextContent("#21 Fund the liquidity push30,000 of 42,000");
         expect(within(p21).getByRole("link", {hidden: true})).toHaveAttribute("href", "/proposal/21");
         expect(p22).toHaveTextContent("#22 Rename42,000");
-        expect(screen.getByTestId("power-note")).toHaveTextContent("On #21 only part of your stake counts: you joined or added to it after #21 started.");
-        expect(screen.getByTestId("power-phone-note")).toHaveTextContent("On #21 only 30,000 counts: you joined or added to your stake after it started.");
+        expect(screen.getByTestId("power-note")).toHaveTextContent("On #21 only part of your stake counts: the rest was added after it started.");
+        expect(screen.getByTestId("power-phone-note")).toHaveTextContent("On #21 only 30,000 counts: the rest was added after it started.");
         const votes = await screen.findAllByTestId("my-vote");
         expect(votes[0]).toHaveTextContent("#19 Buy back HONEYYes");
         expect(votes[1]).toHaveTextContent("#17 Raise the depositNo");
@@ -169,9 +169,9 @@ describe("Your voting power", () => {
         const note = await screen.findByTestId("power-zero-weight");
         expect(note).toHaveAttribute("role", "note");
         expect(note).toHaveTextContent("Eligible weight 0 on #21");
-        expect(note).toHaveTextContent("You joined or added to your stake after this proposal started, so it doesn't count on it. It counts on every proposal submitted from now on.");
+        expect(note).toHaveTextContent("You joined after this proposal started, so your stake doesn't count on it. It counts on every proposal submitted from now on.");
         expect(screen.queryByTestId("power-note")).toBeNull();
-        expect(screen.getByTestId("power-phone-note")).toHaveTextContent("On #21 your stake doesn't count: you joined or added to it after it started.");
+        expect(screen.getByTestId("power-phone-note")).toHaveTextContent("On #21 your stake doesn't count: you joined after it started.");
     });
 
     it("no note when the stake counts in full", async () => {
@@ -191,10 +191,39 @@ describe("Your voting power", () => {
             dao={pageDao()} wallet={WALLET} sources={{ok: true, value: []}} openProposals={open} />);
         expect(await screen.findByTestId("power-headline")).toHaveTextContent("1 vote");
         expect(screen.getByTestId("power-role")).toHaveTextContent("Member");
-        await screen.findAllByTestId("my-vote");
-        const [p24, p25] = screen.getAllByTestId("power-proposal");
+        await waitFor(() => expect(screen.getAllByTestId("power-proposal")[1]).toHaveTextContent("Yes"));
+        const [p24] = screen.getAllByTestId("power-proposal");
         expect(within(p24).getByTestId("power-not-voted")).toHaveTextContent("Not voted");
-        expect(p25).toHaveTextContent("Yes");
+        // R24: the vote on #25 shows on its open-proposal row only; nothing else is left, so "Your votes here" is hidden
+        expect(screen.queryByTestId("my-vote")).toBeNull();
+        expect(screen.queryByText("Your votes here")).toBeNull();
+        expect(screen.queryByTestId("no-votes")).toBeNull();
+    });
+
+    it("R24: 'Your votes here' leaves out the proposals listed under 'On open proposals' and keeps the rest", async () => {
+        const open = {ok: true as const, value: [{id: "25", title: "Pay the audit"}] as never};
+        wrap(<MyPower
+            deps={powerDeps({current: "1", proposals: [{proposal_id: "25", eligible_weight: "1", shares: []}]}, [vote(25, "YES", "Pay the audit"), vote(19, "NO", "Buy back HONEY")])}
+            dao={pageDao()} wallet={WALLET} sources={{ok: true, value: []}} openProposals={open} />);
+        const votes = await screen.findAllByTestId("my-vote");
+        expect(votes).toHaveLength(1);
+        expect(votes[0]).toHaveTextContent("#19 Buy back HONEYNo");
+        expect(screen.getByText("Your votes here")).toBeInTheDocument();
+    });
+
+    it("R22: an open proposal past its voting end is tagged 'voting ended, not settled yet' and stays listed", async () => {
+        const nowMs = Date.UTC(2026, 11, 13);
+        const open = {ok: true as const, value: [
+            {id: "24", title: "Add a member", voting_end: String(nowMs / 1000 - 60)},
+            {id: "25", title: "Pay the audit", voting_end: String(nowMs / 1000 + 3600)},
+        ] as never};
+        wrap(<MyPower
+            deps={powerDeps({current: "1", proposals: [{proposal_id: "24", eligible_weight: "1", shares: []}, {proposal_id: "25", eligible_weight: "1", shares: []}]})}
+            dao={pageDao()} wallet={WALLET} sources={{ok: true, value: []}} openProposals={open} nowMs={nowMs} />);
+        await waitFor(() => expect(screen.getAllByTestId("power-proposal")).toHaveLength(2));
+        const [p24, p25] = screen.getAllByTestId("power-proposal");
+        expect(within(p24).getByTestId("power-voting-ended")).toHaveTextContent("voting ended, not settled yet");
+        expect(within(p25).queryByTestId("power-voting-ended")).toBeNull();
     });
 
     it("Scan down: the open proposals never claim 'Not voted', and the votes offer a retry", async () => {

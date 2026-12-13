@@ -9,6 +9,7 @@ import {describeVotingPower, type PowerOnProposal} from '@/lib/dao-power';
 import {loadMyVotes, loadVotingPower, type DaoViewDeps, type Part} from '@/lib/dao-view-loader';
 import {stakingDenomFor, type StakeSource} from '@/lib/dao-voters';
 import {useAsync} from '@/hooks/useAsync';
+import {useNow} from '@/hooks/useNow';
 import {Dl, Eyebrow, Note, Pill, Rule, type PillTone} from './bits';
 import {ScanRetry} from './panel';
 import {useCoinFormat} from './use-coin-format';
@@ -48,35 +49,51 @@ const ProposalLink = ({id, label}: {id: string; label: string}) => (
     </chakra.a>
 );
 
-/** The connected wallet's voting power in this DAO, what counts on each open proposal, and its votes here. */
-export const MyPower = ({deps, dao, wallet, sources, openProposals}: {
+/** Whether a proposal's `voting_end` (unix seconds) has passed; false when it is missing or unreadable. */
+const votingEndPassed = (votingEnd: string | undefined, nowMs: number): boolean =>
+    !!votingEnd && /^\d+$/.test(votingEnd) && Number(votingEnd) * 1000 <= nowMs;
+
+/**
+ * The connected wallet's voting power in this DAO, what counts on each open proposal, and its votes here (the
+ * proposals already listed under the open ones are left out). `nowMs` tells which open proposals have passed
+ * their voting end (the current time by default).
+ */
+export const MyPower = ({deps, dao, wallet, sources, openProposals, nowMs}: {
     deps: DaoViewDeps;
     dao: Dao;
     wallet: string;
     sources: Part<StakeSource[]>;
     openProposals: Part<DaoProposal[]>;
+    nowMs?: number;
 }) => {
+    const clock = useNow();
+    const now = nowMs ?? clock;
     const coins = useCoinFormat();
     const [retry, setRetry] = useState(0);
     const power = useAsync(`${dao.id}:${wallet}`, () => loadVotingPower(deps, dao.id, wallet));
     const votes = useAsync(`${dao.id}:${wallet}:${retry}`, () => loadMyVotes(deps, dao.id, wallet));
     const stakingDenom = stakingDenomFor(sources.ok ? sources.value : [], openProposals.ok ? openProposals.value.map((p) => p.pinned_electorate) : []);
     const titles = new Map((openProposals.ok ? openProposals.value : []).map((p) => [p.id, p.title]));
+    const votingEnds = new Map((openProposals.ok ? openProposals.value : []).map((p) => [p.id, p.voting_end]));
 
     const votedOn = (id: string): string | null | undefined => {
         if (!votes.data) return undefined;
         return votes.data.items.find((v) => String(v.proposal.id) === id)?.option ?? null;
     };
-    const view = power.data ? describeVotingPower(dao.type, power.data, (id) => titles.get(id), votedOn) : null;
+    const view = power.data ? describeVotingPower(dao.type, power.data, (id) => titles.get(id), votedOn, (id) => votingEndPassed(votingEnds.get(id), now)) : null;
     const amount = (base: string) => (stakingDenom ? coins.amountOf(stakingDenom, base) : base);
+    // R24: a vote on a proposal already listed under "On open proposals" is not listed again; nothing left hides the list
+    const listed = new Set(view?.lines.map((l) => l.proposalId) ?? []);
+    const otherVotes = votes.data ? votes.data.items.filter((v) => !listed.has(String(v.proposal.id))) : [];
+    const showVotes = !(votes.data && votes.data.items.length > 0 && otherVotes.length === 0);
 
     // I2's one line under the amount on a phone: the first proposal where not all of the stake counts
     const partialLine = view?.lines.find((l) => l.value.kind === 'weight' && l.value.of !== null);
     const phoneNote = !view ? null
         : partialLine && partialLine.value.kind === 'weight'
-            ? `On #${partialLine.proposalId} only ${amount(partialLine.value.amount)} counts: you joined or added to your stake after it started.`
+            ? `On #${partialLine.proposalId} only ${amount(partialLine.value.amount)} counts: the rest was added after it started.`
             : view.zeroWeight[0]
-                ? `On #${view.zeroWeight[0].proposalId} your stake doesn't count: you joined or added to it after it started.`
+                ? `On #${view.zeroWeight[0].proposalId} your stake doesn't count: you joined after it started.`
                 : view.notes[0] ?? null;
 
     const valueOf = (value: PowerOnProposal): ReactNode => {
@@ -121,7 +138,9 @@ export const MyPower = ({deps, dao, wallet, sources, openProposals}: {
                     <Dl rows={view.lines.map((line) => ({
                         key: line.proposalId,
                         testId: 'power-proposal',
-                        label: <ProposalLink id={line.proposalId} label={line.label} />,
+                        label: line.votingEnded
+                            ? <><ProposalLink id={line.proposalId} label={line.label} />{' '}<chakra.span fontSize="12px" color="hg.text.faint" whiteSpace="nowrap" data-testid="power-voting-ended">voting ended, not settled yet</chakra.span></>
+                            : <ProposalLink id={line.proposalId} label={line.label} />,
                         value: valueOf(line.value),
                     }))} />
                     {view.notes.map((note) => (
@@ -129,32 +148,36 @@ export const MyPower = ({deps, dao, wallet, sources, openProposals}: {
                     ))}
                     {view.zeroWeight.map((line) => (
                         <Note key={line.proposalId} tone="blue" title={`Eligible weight 0 on #${line.proposalId}`} testId="power-zero-weight">
-                            You joined or added to your stake after this proposal started, so it doesn&apos;t count on it. It counts on every proposal submitted from now on.
+                            You joined after this proposal started, so your stake doesn&apos;t count on it. It counts on every proposal submitted from now on.
                         </Note>
                     ))}
                 </>
             )}
 
-            <Rule />
-            <Eyebrow>Your votes here</Eyebrow>
-            {votes.loading && <Shimmer h="40px" borderRadius="12px" aria-hidden />}
-            {!votes.loading && !!votes.error && <ScanRetry what="Your votes" onRetry={() => setRetry((n) => n + 1)} />}
-            {votes.data && votes.data.items.length === 0 && (
-                <chakra.p m="0" fontSize="13px" color="hg.text.faint" data-testid="no-votes">You haven&apos;t voted here yet.</chakra.p>
+            {showVotes && (
+                <>
+                    <Rule />
+                    <Eyebrow>Your votes here</Eyebrow>
+                    {votes.loading && <Shimmer h="40px" borderRadius="12px" aria-hidden />}
+                    {!votes.loading && !!votes.error && <ScanRetry what="Your votes" onRetry={() => setRetry((n) => n + 1)} />}
+                    {votes.data && votes.data.items.length === 0 && (
+                        <chakra.p m="0" fontSize="13px" color="hg.text.faint" data-testid="no-votes">You haven&apos;t voted here yet.</chakra.p>
+                    )}
+                    {otherVotes.length > 0 && (
+                        <Dl rows={otherVotes.map((v) => {
+                            const id = String(v.proposal.id);
+                            const o = optionOf(v.option);
+                            return {
+                                key: id,
+                                testId: 'my-vote',
+                                label: <ProposalLink id={id} label={`#${id} ${v.proposal.title ?? `Proposal #${id}`}`} />,
+                                value: <Pill tone={o.tone}>{o.label}</Pill>,
+                            };
+                        })} />
+                    )}
+                    {votes.data?.truncated && <chakra.span fontSize="12px" color="hg.text.faint">Only your latest votes were searched.</chakra.span>}
+                </>
             )}
-            {votes.data && votes.data.items.length > 0 && (
-                <Dl rows={votes.data.items.map((v) => {
-                    const id = String(v.proposal.id);
-                    const o = optionOf(v.option);
-                    return {
-                        key: id,
-                        testId: 'my-vote',
-                        label: <ProposalLink id={id} label={`#${id} ${v.proposal.title ?? `Proposal #${id}`}`} />,
-                        value: <Pill tone={o.tone}>{o.label}</Pill>,
-                    };
-                })} />
-            )}
-            {votes.data?.truncated && <chakra.span fontSize="12px" color="hg.text.faint">Only your latest votes were searched.</chakra.span>}
             </Flex>
         </FeaturedCard>
     );
