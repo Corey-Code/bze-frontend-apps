@@ -62,7 +62,7 @@ function Compounded({ asset, back, dr }: Pick<GroupProps, 'asset' | 'back'> & { 
         )
     }
     // The token page leaves Airdrop out: its Grow actions have one.
-    return <CompoundedRewardItem dr={denomReward} schedules={schedules} airdrop={false} link={href => withReturn(href, back)} />
+    return <CompoundedRewardItem dr={denomReward} schedules={schedules} airdrop={false} link={href => withReturn(href, back)} stacked />
 }
 
 /**
@@ -102,6 +102,7 @@ export function RewardsGroup({ asset, back, daoAdmin }: GroupProps & { daoAdmin?
                             reward={r}
                             link={href => withReturn(href, back)}
                             showStaked={r.staking_denom !== asset.denom}
+                            stacked
                         />
                     ))
                 )}

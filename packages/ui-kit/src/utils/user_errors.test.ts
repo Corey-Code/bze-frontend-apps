@@ -156,3 +156,70 @@ describe('prettyError — DAOs (x/dao)', () => {
         expect(prettyError('broadcast failed with code 7')).toMatch(/fee token/)
     })
 })
+
+// Failures that never reach the chain: the wallet, the connection, our own encoders.
+describe('prettyError — wallet and connection', () => {
+    it.each([
+        ['Request rejected', /You declined the request in your wallet/],
+                ['User rejected the request.', /You declined the request in your wallet/],
+        ['Failed to retrieve account from signer', /wallet account changed/],
+        ['Signer address does not match', /wallet account changed/],
+        ['signers mismatch', /wallet account changed/],
+        ['This site is not connected.', /not connected to this site/],
+        ['Keplr is locked', /locked or disconnected/],
+        ['The request was rejected.', /You declined the request in your wallet/],
+        ['No encoder found for type /bze.dao.v1.MsgFoo', /can't send this kind of action/],
+        ['account sequence mismatch, expected 12, got 11: incorrect account sequence', /too soon after another transaction/],
+        ['Failed to fetch', /connection to the network dropped/],
+        ['TypeError: NetworkError when attempting to fetch resource.', /connection to the network dropped/],
+    ])('maps %s', (raw, expected) => {
+        expect(prettyError(raw)).toMatch(expected)
+    })
+
+    // Only a broadcast timeout (a hash, the wait gave up) says the transaction may have landed; that lives in the panels.
+    it('does not claim the transaction may have gone through when the connection drops', () => {
+        expect(prettyError('Failed to fetch')).not.toMatch(/gone through|check your transactions/i)
+    })
+
+    it('shows an unknown error with its own text', () => {
+        expect(prettyError('something odd happened')).toBe('something odd happened')
+    })
+
+    it('keeps the chain keys ahead of the wallet texts', () => {
+        // holds a chain key (order not found) and wallet phrases (the request was rejected, failed to fetch)
+        const raw = 'failed to execute message; message index: 0: order not found: the request was rejected, failed to fetch'
+        expect(prettyError(raw)).toMatch(/merged into a newer order/)
+    })
+
+    it('passes a chain log that only mentions "locked" or "not connected" through unchanged', () => {
+        const locked = 'failed to execute message; message index: 0: funds are locked until day 5'
+        const notConnected = 'channel channel-9 is not connected to the counterparty'
+        expect(prettyError(locked)).toBe(locked)
+        expect(prettyError(notConnected)).toBe(notConnected)
+    })
+})
+
+// B2/X3: a refused broadcast now hands prettyError the chain's raw log (code 18, ValidateBasic).
+describe('prettyError — broadcast refusals', () => {
+    it('maps the raffle limit refusal (code 18) to the existing sentence', () => {
+        expect(prettyError('can not buy more than 50 tickets: invalid request')).toBe('You can only contribute up to 50 times per transaction.')
+        expect(prettyError('failed to execute message; message index: 0: can not buy more than 50 tickets')).toBe('You can only contribute up to 50 times per transaction.')
+    })
+
+    it('still maps every key when the chain log is the whole text (the old text was "broadcast failed with code N")', () => {
+        expect(prettyError('broadcast failed with code 7')).toMatch(/fee token may not have enough liquidity/)
+    })
+})
+
+describe('prettyError — redelegation (x/staking)', () => {
+    const REGISTERED = 'redelegation to this validator already in progress; first redelegation to this validator must complete before next redelegation'
+    const TEXT = "Stake that was just moved to this validator can't be moved again until the earlier move completes."
+
+    it('maps the chain refusal of a move out of stake that is still being moved in', () => {
+        expect(prettyError(`failed to execute message; message index: 0: ${REGISTERED}`)).toBe(TEXT)
+    })
+
+    it('maps the same refusal when the fee simulation reports it', () => {
+        expect(prettyError(`ABCI query failed (code 32): failed to execute message; message index: 0: ${REGISTERED}`)).toBe(TEXT)
+    })
+})

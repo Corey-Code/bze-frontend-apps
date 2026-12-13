@@ -2,22 +2,27 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { ReactNode } from "react";
 import { render, screen } from "@testing-library/react";
 import { ChakraProvider, defaultSystem } from "@chakra-ui/react";
-import { getExplorerBaseURL, type Asset, type BlockedIbcInbound } from "@bze/bze-ui-kit";
+import BigNumber from "bignumber.js";
+import { getCommunitiesApp, getExplorerBaseURL, getFactoryApp, type Asset, type BlockedIbcInbound } from "@bze/bze-ui-kit";
 
 // The details page reads the asset, its price, the toast helper and the chain's IBC
 // inbound block list from ui-kit. Those hooks are fed directly; the notice lookup
 // (getLegacyAssetNotice + LEGACY_ASSET_NOTICES) and the notice box stay real.
-const { useAssetMock, useBlockedIbcInboundMock } = vi.hoisted(() => ({
+const { useAssetMock, useBlockedIbcInboundMock, useAssetPriceMock } = vi.hoisted(() => ({
     useAssetMock: vi.fn(),
     useBlockedIbcInboundMock: vi.fn(),
+    useAssetPriceMock: vi.fn(),
 }));
+
+// A priced token with an order-book market, unless a test says otherwise.
+const PRICED_WITH_MARKET = { price: new BigNumber(2), change: 1.5, hasChange: true, hasPrice: true, isLoading: false };
 
 vi.mock("@bze/bze-ui-kit", async (importActual) => {
     const actual = await importActual<typeof import("@bze/bze-ui-kit")>();
     return {
         ...actual,
         useAsset: () => useAssetMock(),
-        useAssetPrice: () => ({ price: 1, change: 0, isLoading: false }),
+        useAssetPrice: () => useAssetPriceMock(),
         useToast: () => ({ toast: { success: vi.fn(), error: vi.fn() } }),
         useBlockedIbcInbound: () => useBlockedIbcInboundMock(),
     };
@@ -62,6 +67,10 @@ function renderPage() {
         ),
     });
 }
+
+beforeEach(() => {
+    useAssetPriceMock.mockReset().mockReturnValue(PRICED_WITH_MARKET);
+});
 
 describe("asset details page — legacy asset notice", () => {
     beforeEach(() => {
@@ -174,5 +183,69 @@ describe("asset details page — logo", () => {
         expect(getComputedStyle(ring).display).toBe("flex");
         expect(getComputedStyle(ring).alignItems).toBe("center");
         expect(getComputedStyle(ring).justifyContent).toBe("center");
+    });
+});
+
+describe("asset details page — price and 24h change", () => {
+    beforeEach(() => {
+        useAssetMock.mockReset().mockReturnValue({ asset: BZE, isLoading: false });
+        useBlockedIbcInboundMock.mockReset().mockReturnValue([]);
+    });
+
+    it("shows the price and the change of a token with a market", () => {
+        renderPage();
+
+        expect(screen.getByText("$2")).toBeInTheDocument();
+        expect(screen.getByTestId("price-change")).toHaveTextContent("+1.5%");
+    });
+
+    it("shows \"—\" and no change for a token without a price", () => {
+        useAssetPriceMock.mockReturnValue({ price: new BigNumber(0), change: 0, hasChange: false, hasPrice: false, isLoading: false });
+
+        renderPage();
+
+        expect(screen.getByText("—")).toBeInTheDocument();
+        expect(screen.queryByText("$0")).not.toBeInTheDocument();
+        expect(screen.queryByTestId("price-change")).not.toBeInTheDocument();
+    });
+
+    it("shows the price but no change figure when no market has the token", () => {
+        useAssetPriceMock.mockReturnValue({ ...PRICED_WITH_MARKET, change: 0, hasChange: false });
+
+        renderPage();
+
+        expect(screen.getByText("$2")).toBeInTheDocument();
+        expect(screen.queryByTestId("price-change")).not.toBeInTheDocument();
+    });
+});
+
+describe("asset details page — Communities and Factory links", () => {
+    beforeEach(() => {
+        useAssetMock.mockReset();
+        useBlockedIbcInboundMock.mockReset().mockReturnValue([]);
+    });
+
+    it("links a Factory token to its Communities site and its Factory page, next to the Explorer", () => {
+        useAssetMock.mockReturnValue({ asset: { ...BZE, type: "Factory", denom: "factory/bze1abc/uhoney" }, isLoading: false });
+
+        renderPage();
+
+        const encoded = "factory%2Fbze1abc%2Fuhoney";
+        expect(screen.getByRole("link", { name: /Communities/ })).toHaveAttribute("href", `${getCommunitiesApp().href}/token?denom=${encoded}`);
+        expect(screen.getByRole("link", { name: /Factory/ })).toHaveAttribute("href", `${getFactoryApp().href}/tokens/token?denom=${encoded}`);
+        expect(screen.getByRole("link", { name: /Explorer/ })).toBeInTheDocument();
+    });
+
+    it.each([
+        ["native", BZE],
+        ["IBC", USDC_N],
+    ])("keeps only the Explorer link for a %s asset", (_kind, asset) => {
+        useAssetMock.mockReturnValue({ asset, isLoading: false });
+
+        renderPage();
+
+        expect(screen.getByRole("link", { name: /Explorer/ })).toBeInTheDocument();
+        expect(screen.queryByRole("link", { name: /Communities/ })).not.toBeInTheDocument();
+        expect(screen.queryByRole("link", { name: /Factory/ })).not.toBeInTheDocument();
     });
 });

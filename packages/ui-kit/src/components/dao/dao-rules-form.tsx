@@ -9,12 +9,14 @@ import {CoinPicker} from '../coin-picker';
 import {prettyAmount} from '../../utils/amount';
 import {unknownCoinOption, type CoinOption, type CoinPin} from '../../utils/coin-options';
 import {
+    DAO_RULE_NAMES,
     daoRulesPresets,
     DaoDurationUnit,
     DaoRulesDraft,
     DaoRulesField,
     durationFieldSeconds,
     DaoRulesPreset,
+    DaoSupplyOf,
     freeProposalsWarning,
     rulesAmountSet,
     rulesEdits,
@@ -24,7 +26,7 @@ import {
 } from '../../utils/dao/create';
 import {durationSeconds} from '../../utils/dao/msgs';
 import {durationText} from '../../utils/duration';
-import type {DaoParams} from '../../types/dao';
+import type {DaoConfig, DaoParams} from '../../types/dao';
 import {Select, type SelectChoice} from './dao-form-parts';
 
 export interface DaoRulesFormProps {
@@ -40,7 +42,7 @@ export interface DaoRulesFormProps {
     stake: boolean;
     /** The rules the DAO has today, when changing them: an unchanged expedite setting is not checked against the delay. */
     currentRules?: DaoRulesDraft;
-    /** The preset cards, in order. Default: Small council, Simple majority, Token community (`daoRulesPresets`). */
+    /** The preset cards, in order. Default: Small council, Simple majority, and Token community for stakers (`daoRulesPresets`). */
     presets?: DaoRulesPreset[];
     /** The preset the edited marks and the "was …" notes compare with. Default: the picked one. */
     baselineId?: string;
@@ -52,6 +54,8 @@ export interface DaoRulesFormProps {
     denoms?: string[];
     /** The token a Token community deposit is paid in (the staking token), and the deposit's default coin. */
     depositDenom?: string;
+    /** A token's total supply: the default Token community preset's deposit follows the `depositDenom` supply. */
+    supplyOf?: DaoSupplyOf;
     tickerOf: (denom: string) => string;
     /** A coin's exponent; null while its details are unknown (an amount in it is then refused). */
     decimalsOf: (denom: string) => number | null;
@@ -62,9 +66,15 @@ export interface DaoRulesFormProps {
     coinPresentation?: 'auto' | 'popover' | 'sheet';
 }
 
-/** The short Free proposals warning: one sentence with the real number of slots. */
-const freeProposalsLine = (maxOpen?: string): string =>
-    `Proposals are free: anyone who can submit can fill ${maxOpen ? `all ${maxOpen} proposal slots` : 'every proposal slot'}.`;
+/** The short Free proposals warning: one sentence with the real number of slots, and why a deposit does not stop it. */
+const freeProposalsLine = (config: DaoConfig, maxOpen?: string): string => {
+    const slots = maxOpen ? `all ${maxOpen} proposal slots` : 'every proposal slot';
+    // free only with no cost: a deposit then means one that always comes back
+    const refundedDeposit = !!config.proposal_deposit && /[1-9]/.test(config.proposal_deposit.amount);
+    return refundedDeposit
+        ? `Proposals cost nothing here: the deposit always comes back, so anyone who can submit can fill ${slots}.`
+        : `Proposals are free: anyone who can submit can fill ${slots}.`;
+};
 
 const DESTINATIONS: SelectChoice<DaoRulesDraft['costDestination']>[] = [
     {value: 'BURN', label: 'Burned'},
@@ -197,12 +207,12 @@ const Group = ({title, aside, children, testId}: {title: string; aside?: ReactNo
  * data itself: the host passes the coins.
  */
 export const DaoRulesForm = ({
-    presetId, rules, onChange, params, voters, stake, currentRules, presets: givenPresets, baselineId, coins, suggestedCoins, denoms, depositDenom, tickerOf, decimalsOf,
+    presetId, rules, onChange, params, voters, stake, currentRules, presets: givenPresets, baselineId, coins, suggestedCoins, denoms, depositDenom, supplyOf, tickerOf, decimalsOf,
     nativeDenom, error, coinPresentation = 'auto',
 }: DaoRulesFormProps) => {
     const uid = useId();
     const fid = (f: string) => `${uid}-${f}`;
-    const presets = givenPresets ?? daoRulesPresets(depositDenom);
+    const presets = givenPresets ?? daoRulesPresets({stake, depositDenom, supplyOf});
     const picked = presets.find((p) => p.id === presetId);
     const baseline = presets.find((p) => p.id === (baselineId ?? presetId));
     const edits = baseline ? rulesEdits(rules, baseline.rules, nativeDenom) : [];
@@ -214,7 +224,7 @@ export const DaoRulesForm = ({
 
     const parsed = rulesToConfig(rules, {params, decimalsOf, nativeDenom, stake, currentRules});
     const config = 'config' in parsed ? parsed.config : undefined;
-    const free = config ? freeProposalsWarning(config, params.max_open_proposals) !== null : false;
+    const free = config && freeProposalsWarning(config, params.max_open_proposals) !== null ? config : undefined;
 
     const set = (patch: Partial<DaoRulesDraft>) => onChange(presetId, {...rules, ...patch});
     const pct = (v: string) => `${v.trim()} %`;
@@ -361,7 +371,7 @@ export const DaoRulesForm = ({
                     <chakra.span fontSize="14px" fontWeight="600">Start from a preset</chakra.span>
                     <chakra.span fontSize="12px" color="hg.text.faint">Fills every field below</chakra.span>
                 </Flex>
-                <SimpleGrid columns={{base: 1, md: Math.min(presets.length, 4)}} gap="10px" role="radiogroup" aria-label="Rules preset">
+                <SimpleGrid columns={{base: 1, md: presets.length === 4 ? 2 : presets.length}} gap="10px" role="radiogroup" aria-label="Rules preset">
                     {presets.map((p) => {
                         const checked = picked?.id === p.id;
                         const cardEdited = checked && rulesEdits(rules, p.rules, nativeDenom).length > 0;
@@ -432,9 +442,9 @@ export const DaoRulesForm = ({
 
             <Group title="Voting" testId="rules-group-voting">
                 <SimpleGrid columns={{base: 1, md: 3}} gap="14px">
-                    {numberField('quorumPct', 'Turnout needed', `Quorum: the share of all ${voters} that must vote.`, '% of all')}
-                    {numberField('thresholdPct', 'Yes needed', 'Threshold: yes must be more than this share of the yes and no votes.', '% of yes + no', 'more than')}
-                    {numberField('votingDays', 'Voting duration', periodBounds)}
+                    {numberField('quorumPct', DAO_RULE_NAMES.turnout, `Quorum: the share of all ${voters} that must vote.`, '% of all')}
+                    {numberField('thresholdPct', DAO_RULE_NAMES.yes, 'Threshold: yes must be more than this share of the yes and no votes.', '% of yes + no', 'more than')}
+                    {numberField('votingDays', DAO_RULE_NAMES.votingTime, periodBounds)}
                 </SimpleGrid>
             </Group>
 
@@ -472,9 +482,9 @@ export const DaoRulesForm = ({
                 {edited('allowExpedite') && base && <chakra.span fontSize="12px" color="hg.warning" data-testid="rules-was">Edited · was {base.allowExpedite ? 'on' : 'off'}</chakra.span>}
                 {rules.allowExpedite ? (
                     <SimpleGrid columns={{base: 1, md: 3}} gap="14px">
-                        {numberField('expeditedDays', 'Expedited duration', 'A shorter vote that settles as soon as enough of all voters agree. At most the voting duration.')}
-                        {numberField('expediteQuorumPct', 'Turnout needed', `Expedite quorum: the share of all ${voters} that must vote. At least the normal turnout.`, '% of all')}
-                        {numberField('expediteThresholdPct', 'Yes needed', `Expedite threshold: yes must be more than this share of all ${voters}. At least the normal yes share.`, '% of all', 'more than')}
+                        {numberField('expeditedDays', DAO_RULE_NAMES.expeditedVotingTime, 'A shorter vote that settles as soon as enough of all voters agree. At most the voting duration.')}
+                        {numberField('expediteQuorumPct', DAO_RULE_NAMES.turnout, `Expedite quorum: the share of all ${voters} that must vote. At least the normal turnout.`, '% of all')}
+                        {numberField('expediteThresholdPct', DAO_RULE_NAMES.yes, `Expedite threshold: yes must be more than this share of all ${voters}. At least the normal yes share.`, '% of all', 'more than')}
                     </SimpleGrid>
                 ) : (
                     <chakra.span fontSize="13px" color="hg.text.faint" data-testid="rules-expedite-off">Off: every proposal runs the full voting duration.</chakra.span>
@@ -509,7 +519,7 @@ export const DaoRulesForm = ({
             </Group>
 
             {error && fieldErrorCount === 0 && <Notice status="danger" title="Check the rules">{error}</Notice>}
-            {free && <Notice status="warning"><chakra.span data-testid="free-proposals">{freeProposalsLine(params.max_open_proposals)}</chakra.span></Notice>}
+            {free && <Notice status="warning"><chakra.span data-testid="free-proposals">{freeProposalsLine(free, params.max_open_proposals)}</chakra.span></Notice>}
         </Flex>
     );
 };

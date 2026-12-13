@@ -13,6 +13,7 @@ import {
     HgCard,
     HomeHero,
     Shimmer,
+    durationText,
 } from '@bze/bze-ui-kit';
 import BigNumber from 'bignumber.js';
 import type {ReactNode} from 'react';
@@ -140,6 +141,7 @@ export function StakingOverview({stakingData, isLoading, callout, actions}: Over
     const totalStakedHuman = uAmountToBigNumberAmount(stakingData.totalStaked.amount, decimals);
     const totalStakedUsd = bzePrice ? totalStakedHuman.multipliedBy(bzePrice) : new BigNumber(0);
     const dailyDistHuman = uAmountToBigNumberAmount(stakingData.averageDailyDistribution.amount, decimals);
+    const unbondingPeriod = stakingData.unlockSeconds !== undefined ? durationText(stakingData.unlockSeconds) : undefined;
 
     const userStaked = stakingData.currentStaking
         ? uAmountToBigNumberAmount(stakingData.currentStaking.staked.amount, decimals)
@@ -161,7 +163,7 @@ export function StakingOverview({stakingData, isLoading, callout, actions}: Over
         {
             icon: <LuCoins size={16} />,
             label: 'Network Staked',
-            value: prettyAmount(totalStakedHuman),
+            value: `${prettyAmount(totalStakedHuman)} ${ticker}`,
             hint: usd(totalStakedUsd),
         },
     ];
@@ -175,7 +177,7 @@ export function StakingOverview({stakingData, isLoading, callout, actions}: Over
                 label: 'Your Stake',
                 value: `${prettyAmount(userStaked)} ${ticker}`,
                 hint: usd(userStakedUsd),
-                note: `Unbonding period: ${stakingData.unlockDuration} days`,
+                note: unbondingPeriod ? `Unbonding period: ${unbondingPeriod}` : undefined,
             },
             {
                 icon: <LuGift size={16} />,
@@ -189,7 +191,7 @@ export function StakingOverview({stakingData, isLoading, callout, actions}: Over
             {
                 icon: <LuClock size={16} />,
                 label: 'Unbonding Period',
-                value: `${stakingData.unlockDuration} days`,
+                value: unbondingPeriod ?? '—',
                 hint: 'Time to unstake tokens',
             },
             {

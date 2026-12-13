@@ -100,9 +100,9 @@ export const TxPanel = ({state, progress, status, executionError, onRecheck}: Pr
             const stopped = state.kind === 'cleanup' && state.batches ? `The clean-up stopped after ${state.batches} ${state.batches === 1 ? 'batch' : 'batches'}` : null;
             if (state.stage === 'sign') {
                 return (
-                    <Panel tone="neutral" icon={<LuX size={22} />} eyebrow="Not sent" title={stopped ?? 'You declined in the wallet'} testId="action-error" kind="declined">
-                        <span>Nothing was sent. Your choices are still here.</span>
-                        <chakra.span fontSize="13px" color="hg.text.faint">{state.error}</chakra.span>
+                    <Panel tone="neutral" icon={<LuX size={22} />} eyebrow="Stopped" title={stopped ?? 'Not sent'} testId="action-error" kind="declined">
+                        <span>{state.error}</span>
+                        <chakra.span fontSize="13px" color="hg.text.faint">Your choices are still here.</chakra.span>
                     </Panel>
                 );
             }
@@ -115,7 +115,7 @@ export const TxPanel = ({state, progress, status, executionError, onRecheck}: Pr
                 );
             }
             return (
-                <Panel tone="danger" icon={<LuTriangleAlert size={22} />} eyebrow={state.stage === 'chain' ? 'Refused' : 'Not sent'} title={stopped ?? (state.stage === 'chain' ? 'The chain refused it' : 'Nothing was sent')} testId="action-error" kind={state.stage === 'chain' ? 'chain' : 'other'}>
+                <Panel tone="danger" icon={<LuTriangleAlert size={22} />} eyebrow={state.stage === 'chain' ? 'Refused' : 'Stopped'} title={stopped ?? (state.stage === 'chain' ? 'The chain refused it' : 'Not sent')} testId="action-error" kind={state.stage === 'chain' ? 'chain' : 'other'}>
                     <span>{state.error}</span>
                     <chakra.span fontSize="13px" color="hg.text.faint">Your choices are still here.</chakra.span>
                 </Panel>

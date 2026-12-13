@@ -2,12 +2,14 @@ import BigNumber from "bignumber.js";
 import {
     type Asset,
     type DenomReward,
+    type DenomRewardSchedule,
     type LiquidityPoolData,
     type MarketData,
     createMarketId,
     uAmountToBigNumberAmount,
 } from "@bze/bze-ui-kit";
 
+import {holdersPoolPrizes} from "./token-site/holders-pool";
 import type {DirectoryFacts} from "./token-directory";
 
 // Turns the chain data the directory loads into the per-token facts its filters, sort and cards
@@ -52,6 +54,11 @@ export const isActiveStakingReward = (sr: StakingRewardLike): boolean => Number(
 export interface DirectorySources {
     tokens: Asset[];
     denomRewards: DenomReward[];
+    /**
+     * The schedules of each holders pool, by staking denom. A pool missing here or mapped to
+     * `undefined` (its schedules could not be read) counts as paying.
+     */
+    poolSchedules?: ReadonlyMap<string, DenomRewardSchedule[] | undefined>;
     stakingRewards: StakingRewardLike[];
     pools: Iterable<{ base: string; quote: string }>;
     poolsData: Iterable<LiquidityPoolData>;
@@ -60,7 +67,15 @@ export interface DirectorySources {
 }
 
 export function buildDirectoryFacts(sources: DirectorySources): DirectoryFacts {
-    const holdersPool = new Set(sources.denomRewards.map((dr) => dr.staking_denom));
+    // A holders pool counts only while it pays something, as the token page decides it.
+    const holdersPool = new Set(
+        sources.denomRewards
+            .map((dr) => dr.staking_denom)
+            .filter((denom) => {
+                const schedules = sources.poolSchedules?.get(denom);
+                return schedules === undefined || holdersPoolPrizes(schedules).length > 0;
+            }),
+    );
     const rewardPrograms = new Set(
         sources.stakingRewards.filter(isActiveStakingReward).map((sr) => sr.staking_denom),
     );

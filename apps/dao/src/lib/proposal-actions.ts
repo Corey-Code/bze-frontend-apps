@@ -244,7 +244,8 @@ export function proposalActions(input: ActionInput): ProposalActionsView {
     const blocked = blockedReason(wallet, input.gas);
     const vote = voteView(input, blocked);
     const cancelable = model.status === 'VOTING' && !model.votingEnded && !model.archived && !!wallet && sameAddress(wallet, model.proposer);
-    const cleanable = !model.archived && FINISHED_STATUSES.includes(model.status);
+    // clean-up is housekeeping: without a wallet it is not offered at all
+    const cleanable = !model.archived && FINISHED_STATUSES.includes(model.status) && !!wallet;
     return {
         vote,
         voteAndSettle: voteAndSettleView(input, vote, blocked),

@@ -16,6 +16,7 @@ import {
     getExplorerBaseURL,
     useToast,
 } from '@bze/bze-ui-kit'
+import { TokenDisc } from '@/components/ui/token-disc'
 import { TrustBadge } from '@/components/ui/trust-badge'
 import { StatBox } from '@/components/workspace/stat-box'
 import { TOKENS_PATH } from '@/lib/tokens-directory'
@@ -29,6 +30,8 @@ export interface HeaderStats {
     /** Undefined without a wallet: the stat is left out. */
     held?: React.ReactNode;
     staked: React.ReactNode;
+    /** A line under the staked total (whether the token has a compounded reward). */
+    stakedHint?: React.ReactNode;
 }
 
 /**
@@ -70,7 +73,7 @@ export function TokenHeader({ asset, admin, mintable, isAdminLoading, badge, sta
 
                     <HStack gap="16px" align="start">
                         <Box flexShrink={0} borderRadius="full" boxShadow="0 0 0 2px {colors.app.border}">
-                            <TokenLogo src={asset.logo} symbol={asset.ticker} size="14" circular={true} />
+                            <TokenLogo src={asset.logo} symbol={asset.ticker} size="14" circular={true} customFallback={<TokenDisc ticker={asset.ticker} size={56} />} />
                         </Box>
                         <VStack align="start" gap="6px" minW={0} flex="1">
                             <HStack gap="10px" flexWrap="wrap">
@@ -119,7 +122,7 @@ export function TokenHeader({ asset, admin, mintable, isAdminLoading, badge, sta
                     >
                         <StatBox minW="0" label="Supply" value={stats.supply} />
                         {stats.held !== undefined && <StatBox minW="0" label="You hold" value={stats.held} />}
-                        <StatBox minW="0" label="Staked" value={stats.staked} />
+                        <StatBox minW="0" label="Staked" value={stats.staked} hint={stats.stakedHint} />
                     </Grid>
                 </VStack>
             </PageContainer>

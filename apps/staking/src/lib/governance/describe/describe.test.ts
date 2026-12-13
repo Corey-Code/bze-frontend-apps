@@ -127,25 +127,45 @@ describe("describeProposal", () => {
             expect(msg("/bze.guardian.v1.MsgResumeAutomation")).toEqual(sentence(["Resume fee conversion and burning"]));
         });
 
-        it("reads the emergency messages, marked as emergencies", () => {
-            expect(msg("/bze.guardian.v1.MsgBlockDenom", { denom: "uatone" })).toEqual(sentence(["Emergency: stop ", { denom: "uatone" }, " from crossing chains"], [], true));
-            expect(msg("/bze.guardian.v1.MsgCloseChannel", { channel_id: "channel-3" })).toEqual(sentence(["Emergency: close transfers on channel-3"], [], true));
-            expect(msg("/bze.guardian.v1.MsgPauseAutomation")).toEqual(sentence(["Emergency: pause fee conversion and burning"], [], true));
+        it("reads the emergency messages, marked as emergencies, without an \"Emergency:\" prefix (the box title says it)", () => {
+            expect(msg("/bze.guardian.v1.MsgBlockDenom", { denom: "uatone" })).toEqual(sentence(["Stop ", { denom: "uatone" }, " from crossing chains"], [], true));
+            expect(msg("/bze.guardian.v1.MsgCloseChannel", { channel_id: "channel-3" })).toEqual(sentence(["Close transfers on channel-3"], [], true));
+            expect(msg("/bze.guardian.v1.MsgPauseAutomation")).toEqual(sentence(["Pause fee conversion and burning"], [], true));
             expect(msg("/bze.guardian.v1.MsgTightenRateLimit", { denom: "uatone", channel_id: "channel-3", max_percent_send: "1", max_percent_recv: "3" }))
-                .toEqual(sentence(["Emergency: lower the IBC limit of ", { denom: "uatone" }, " on channel-3", " to 1% out / 3% in"], [], true));
+                .toEqual(sentence(["Lower the IBC limit of ", { denom: "uatone" }, " on channel-3", " to 1% out / 3% in"], [], true));
             expect(msg("/bze.guardian.v1.MsgDisableMessages", { msg_type_urls: ["/bze.tradebin.MsgCreateOrder", "/bze.tradebin.MsgMultiSwap"] }))
-                .toEqual(sentence(["Emergency: switch off these actions: Create order, Multi swap"], [], true));
+                .toEqual(sentence(["Switch off these actions: DEX create order, DEX multi swap"], [], true));
             expect(msg("/bze.guardian.v1.MsgHaltTradingDenoms", { denoms: ["ubze", "uatone", "uusdc"] }))
-                .toEqual(sentence(["Emergency: halt trading of ", { denom: "ubze" }, ", ", { denom: "uatone" }, " and ", { denom: "uusdc" }], [], true));
+                .toEqual(sentence(["Halt trading of ", { denom: "ubze" }, ", ", { denom: "uatone" }, " and ", { denom: "uusdc" }], [], true));
             expect(msg("/bze.guardian.v1.MsgHaltChain", { reason: "state corruption" }))
-                .toEqual(sentence(["Emergency: stop the chain at the next block"], [["Reason given: state corruption"]], true));
+                .toEqual(sentence(["Stop the chain at the next block"], [["Reason given: state corruption"]], true));
         });
 
         it("reads a circuit breaker reset, an empty list meaning every action", () => {
             expect(msg("/cosmos.circuit.v1.MsgResetCircuitBreaker", { msg_type_urls: ["/bze.tradebin.MsgCreateOrder", "/bze.tradebin.MsgMultiSwap"] }))
-                .toEqual(sentence(["Switch these actions back on: Create order, Multi swap"]));
+                .toEqual(sentence(["Switch these actions back on: DEX create order, DEX multi swap"]));
             expect(msg("/cosmos.circuit.v1.MsgResetCircuitBreaker", { msg_type_urls: [] }))
                 .toEqual(sentence(["Switch every paused action back on"]));
+        });
+
+        it("names each switched-off action with its module, so none reads the same", () => {
+            expect(msg("/bze.guardian.v1.MsgDisableMessages", {
+                msg_type_urls: ["/bze.dao.v1.MsgVote", "/cosmos.gov.v1.MsgVote", "/ibc.applications.transfer.v1.MsgTransfer"],
+            })).toEqual(sentence(["Switch off these actions: DAO vote, governance vote, IBC transfer"], [], true));
+            expect(msg("/cosmos.circuit.v1.MsgResetCircuitBreaker", { msg_type_urls: ["/bze.rewards.v1.MsgJoinStaking", "/bze.tokenfactory.MsgBurn"] }))
+                .toEqual(sentence(["Switch these actions back on: rewards join staking, token factory burn"]));
+        });
+
+        it("names each action once when two type URLs read the same", () => {
+            expect(msg("/bze.guardian.v1.MsgDisableMessages", { msg_type_urls: ["/cosmos.gov.v1.MsgVote", "/cosmos.gov.v1beta1.MsgVote", "/bze.dao.v1.MsgVote"] }))
+                .toEqual(sentence(["Switch off these actions: governance vote, DAO vote"], [], true));
+            expect(msg("/cosmos.circuit.v1.MsgResetCircuitBreaker", { msg_type_urls: ["/cosmos.gov.v1.MsgVote", "/cosmos.gov.v1beta1.MsgVote"] }))
+                .toEqual(sentence(["Switch these actions back on: governance vote"]));
+        });
+
+        it("falls back to an unknown module's own name plus the action", () => {
+            expect(msg("/cosmos.circuit.v1.MsgResetCircuitBreaker", { msg_type_urls: ["/acme.widgets.v1.MsgVote", "/cosmos.gov.v1.MsgVote"] }))
+                .toEqual(sentence(["Switch these actions back on: widgets vote, governance vote"]));
         });
 
         it("reads a token handed to a new admin", () => {
@@ -174,7 +194,7 @@ describe("describeProposal", () => {
         it("survives malformed bodies with fallback words", () => {
             expect(msg("/ratelimit.v1.MsgAddRateLimit", {})).toEqual(sentence(["Add an IBC limit for ", "a token", " on ", "a channel"]));
             expect(msg("/bze.guardian.v1.MsgUnblockDenom")).toEqual(sentence(["Allow ", "a token", " to cross chains again"]));
-            expect(msg("/bze.guardian.v1.MsgBlockDenom")).toEqual(sentence(["Emergency: stop ", "a token", " from crossing chains"], [], true));
+            expect(msg("/bze.guardian.v1.MsgBlockDenom")).toEqual(sentence(["Stop ", "a token", " from crossing chains"], [], true));
             expect(msg("/bze.tokenfactory.MsgSetDenomAdmin")).toEqual(sentence(["Give control of ", "a token", " to ", "an unknown account"]));
             expect(msg("/bze.tradebin.MsgUpdatePools", { updates: "nope" })).toEqual(sentence(["Change the fees of 0 pools"]));
             expect(msg("/bze.tradebin.MsgUpdatePools", { updates: [{ pool_id: "ubze_uusdc", fee: "abc" }] })).toEqual(sentence(["Change the fees of 1 pool"], [

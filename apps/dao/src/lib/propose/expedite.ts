@@ -29,7 +29,7 @@ export function expeditedExplanation(dao: Pick<Dao, 'type' | 'config'>, minExped
 
     if (stake && seconds !== null && delay !== null && seconds < delay) {
         return {
-            full: `${lead}. It ends before a stakers' DAO can settle it early (at the earliest ${formatDuration(delay)} after submission), so the normal turnout and yes share decide it.`,
+            full: `${lead}. It ends before a stakers' DAO can settle it early (at the earliest ${formatDuration(delay)} after submission), so the normal turnout and yes decide it.`,
             short: words ? `${words}.` : `${notShorter ? 'Vote' : 'Shorter vote'} (${period}).`,
         };
     }

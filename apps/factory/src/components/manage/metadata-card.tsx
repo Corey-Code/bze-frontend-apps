@@ -7,14 +7,15 @@ import {
     Field,
     HStack,
     Input,
+    Link,
     Text,
     Textarea,
     VStack,
 } from '@chakra-ui/react'
 import { bze } from '@bze/bzejs'
 import type { MetadataSDKType } from '@bze/bzejs/cosmos/bank/v1beta1/bank'
-import { LuArrowRight, LuLock, LuWallet } from 'react-icons/lu'
-import { Asset, HgCard, IconTile, Shimmer, getChainName, hgVariant } from '@bze/bze-ui-kit'
+import { LuArrowRight, LuCircleCheck, LuLock, LuWallet } from 'react-icons/lu'
+import { Asset, HgCard, IconTile, Shimmer, getChainName, getExplorerTxURL, hgVariant } from '@bze/bze-ui-kit'
 import { useChain } from '@interchain-kit/react'
 import { useFactoryTx } from '@/hooks/useFactoryTx'
 import { softButton } from '@/components/ui/soft-button'
@@ -75,6 +76,8 @@ function DiffRow({ label, oldValue, newValue }: MetadataChange) {
  * "What wallets show": the token's on-chain name and description next to the fixed ticker and
  * token ID. The admin edits the two mutable fields in place, reviews an old → new diff and signs
  * one MsgSetDenomMetadata; everyone else reads, and a renounced token says it's frozen.
+ * `startInEdit` opens the admin's form at once (once the metadata has loaded). After a save the
+ * card says so, with the transaction, until it is closed or edited again.
  */
 export function MetadataCard({
     asset,
@@ -82,12 +85,14 @@ export function MetadataCard({
     isLoading,
     access,
     onSaved,
+    startInEdit = false,
 }: {
     asset: Asset;
     metadata: MetadataSDKType | undefined;
     isLoading: boolean;
     access: AdminState;
     onSaved: () => void;
+    startInEdit?: boolean;
 }) {
     const { address } = useChain(getChainName())
     const { tx } = useFactoryTx()
@@ -96,6 +101,7 @@ export function MetadataCard({
     const [form, setForm] = useState<MetadataForm>({ name: '', description: '' })
     const [touched, setTouched] = useState<{ [K in keyof MetadataForm]?: boolean }>({})
     const [isSubmitting, setIsSubmitting] = useState(false)
+    const [savedTxHash, setSavedTxHash] = useState<string | undefined>(undefined)
 
     const isAdmin = access === 'admin'
     const current: MetadataForm = { name: metadata?.name ?? asset.name, description: metadata?.description ?? '' }
@@ -110,7 +116,16 @@ export function MetadataCard({
     const startEditing = () => {
         setForm(current)
         setTouched({})
+        setSavedTxHash(undefined)
         setMode('edit')
+    }
+
+    // Opened from the admin's "Edit": go straight to the form, once, with the loaded values
+    // (state adjusted during render, so the first painted frame is already the form).
+    const [autoEditPending, setAutoEditPending] = useState(startInEdit)
+    if (autoEditPending && !isLoading && isAdmin) {
+        setAutoEditPending(false)
+        startEditing()
     }
 
     const submit = async () => {
@@ -124,7 +139,8 @@ export function MetadataCard({
         setIsSubmitting(true)
         try {
             await tx([msg], {
-                onSuccess: () => {
+                onSuccess: (res) => {
+                    setSavedTxHash(res?.txhash || undefined)
                     setMode('view')
                     onSaved()
                 },
@@ -252,6 +268,18 @@ export function MetadataCard({
                             </VStack>
                         )}
                     </VStack>
+                )}
+
+                {mode === 'view' && savedTxHash && (
+                    <HStack gap="6px" fontSize="14px" color="hg.success.text" flexWrap="wrap" data-testid="metadata-saved">
+                        <LuCircleCheck size={14} />
+                        <Text as="span" fontWeight="600">
+                            {'Saved on-chain · '}
+                            <Link href={getExplorerTxURL(savedTxHash)} target="_blank" rel="noopener noreferrer" color="hg.link">
+                                View transaction
+                            </Link>
+                        </Text>
+                    </HStack>
                 )}
             </VStack>
         </HgCard>

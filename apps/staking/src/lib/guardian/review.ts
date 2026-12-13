@@ -19,9 +19,19 @@ const partsText = (parts: Part[], resolve?: DenomResolver): string =>
 
 type Messages = Parameters<typeof describeProposal>[0]["messages"];
 
+/**
+ * A sentence action's title in one line. The proposal page puts an emergency
+ * sentence under an "Emergency action" title; this card has none, so the
+ * sentence says it: `Emergency: close transfers on channel-0`.
+ */
+function sentenceText(action: Extract<Action, {type: "sentence"}>, resolve?: DenomResolver): string {
+    const text = partsText(action.title, resolve);
+    return action.emergency && text !== "" ? `Emergency: ${text[0].toLowerCase()}${text.slice(1)}` : text;
+}
+
 /** One action in a line: its sentence, or the type URL when no describer knows it. */
 const actionLine = (action: Action, typeUrl: string, resolve?: DenomResolver): string =>
-    action.type === "sentence" ? partsText(action.title, resolve) : typeUrl;
+    action.type === "sentence" ? sentenceText(action, resolve) : typeUrl;
 
 /** A gov proposal: its title, then each message it runs and the deposit. */
 function reviewProposal(json: Record<string, unknown>, resolve?: DenomResolver): Pick<MsgReview, "sentence" | "details"> {
@@ -44,7 +54,7 @@ export function reviewMsg(msg: EncodeObject, resolve?: DenomResolver): MsgReview
     if (msg.typeUrl === GOV_SUBMIT_PROPOSAL) return {typeUrl: msg.typeUrl, json, ...reviewProposal(json, resolve)};
     const [action] = describeProposal({messages: [{"@type": msg.typeUrl, ...json}]} as Parameters<typeof describeProposal>[0]);
     const described = action?.type === "sentence"
-        ? {sentence: partsText(action.title, resolve), details: action.details.map((d) => partsText(d, resolve))}
+        ? {sentence: sentenceText(action, resolve), details: action.details.map((d) => partsText(d, resolve))}
         : {sentence: msg.typeUrl, details: []};
     return {typeUrl: msg.typeUrl, json, ...described};
 }
