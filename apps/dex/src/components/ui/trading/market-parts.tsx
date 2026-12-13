@@ -103,7 +103,6 @@ export const OrderBookRow = ({side, price, amount, depth, onClick}: {
     </chakra.button>
 );
 
-/** The centred grey line of an empty list. */
 /** Order book rows until the book has loaded. */
 export const OrderBookLoading = () => (
     <Flex direction="column" gap="6px" py="8px" px="8px" aria-busy="true" data-testid="order-book-loading">
@@ -128,6 +127,7 @@ export const LoadingTableRow = ({colSpan}: { colSpan: number }) => (
     </chakra.tr>
 );
 
+/** The centred grey line of an empty list. */
 export const EmptyState = ({children}: { children: ReactNode }) => (
     <chakra.p m="0" py="18px" textAlign="center" fontSize="13px" color="hg.text.faint">{children}</chakra.p>
 );

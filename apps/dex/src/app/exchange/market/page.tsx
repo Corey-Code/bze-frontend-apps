@@ -790,6 +790,13 @@ const TradingPageContent = () => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [connectionType, marketId]);
 
+    // Without a market id nothing is fetched: every list counts as loaded (and empty).
+    const noMarket = !marketId || marketId === '';
+    const bookLoaded = noMarket || activeOrders !== undefined;
+    const marketHistoryLoaded = noMarket || historyLoaded;
+    const myHistoryReady = noMarket || myHistoryLoaded;
+    const myOrdersReady = noMarket || myOrdersLoaded;
+
     const maxAskAmount = useMemo(
         () => BigNumber.max(0, ...(activeOrders?.sellOrders ?? []).map(o => o.amount)),
         [activeOrders]
@@ -894,8 +901,8 @@ const TradingPageContent = () => {
                                 onClick={() => onOrderBookClick(ask.price, ORDER_TYPE_SELL, i)}
                             />
                         ))}
-                        {!activeOrders && <OrderBookLoading />}
-                        {activeOrders && activeOrders.sellOrders.length === 0 && (
+                        {!bookLoaded && <OrderBookLoading />}
+                        {bookLoaded && (activeOrders?.sellOrders.length ?? 0) === 0 && (
                             <EmptyState>No sell orders</EmptyState>
                         )}
 
@@ -927,8 +934,8 @@ const TradingPageContent = () => {
                                 onClick={() => onOrderBookClick(bid.price, ORDER_TYPE_BUY, i)}
                             />
                         ))}
-                        {!activeOrders && <OrderBookLoading />}
-                        {activeOrders && activeOrders.buyOrders.length === 0 && (
+                        {!bookLoaded && <OrderBookLoading />}
+                        {bookLoaded && (activeOrders?.buyOrders.length ?? 0) === 0 && (
                             <EmptyState>No buy orders</EmptyState>
                         )}
                     </Panel>
@@ -1099,8 +1106,8 @@ const TradingPageContent = () => {
                                             </Cell>
                                         </chakra.tr>
                                     ))}
-                                    {historyTab === 'market' && !historyLoaded && <LoadingTableRow colSpan={3} />}
-                                    {historyTab === 'market' && historyLoaded && historyOrders.length === 0 && (
+                                    {historyTab === 'market' && !marketHistoryLoaded && <LoadingTableRow colSpan={3} />}
+                                    {historyTab === 'market' && marketHistoryLoaded && historyOrders.length === 0 && (
                                         <EmptyTableRow colSpan={3} message={'No market history'} />
                                     )}
                                     {historyTab === 'my' && myHistory.map((trade, i) => (
@@ -1110,8 +1117,8 @@ const TradingPageContent = () => {
                                             <Cell mono right color="hg.text.faint">{formattedDateFromTimestamp(trade.executed_at)}</Cell>
                                         </chakra.tr>
                                     ))}
-                                    {historyTab === 'my' && !myHistoryLoaded && <LoadingTableRow colSpan={3} />}
-                                    {historyTab === 'my' && myHistoryLoaded && myHistory.length === 0 && (
+                                    {historyTab === 'my' && !myHistoryReady && <LoadingTableRow colSpan={3} />}
+                                    {historyTab === 'my' && myHistoryReady && myHistory.length === 0 && (
                                         <EmptyTableRow colSpan={3} message={'No history'}/>
                                     )}
                                 </DataTable>
@@ -1141,7 +1148,7 @@ const TradingPageContent = () => {
 
                             {cancelPaused && <PausedActionNotice />}
 
-                            {!myOrdersLoaded ? (
+                            {!myOrdersReady ? (
                                 <OrderBookLoading />
                             ) : myOrders.length === 0 ? (
                                 <EmptyState>No active orders</EmptyState>

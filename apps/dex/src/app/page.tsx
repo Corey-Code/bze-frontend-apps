@@ -142,6 +142,7 @@ const AssetSelector = memo(({
             setIsOpen(details.open);
             if (!details.open) {
               setSearchTerm('');
+              setHighlighted(null);
             }
           }}
           onValueChange={(details) => {
@@ -836,11 +837,10 @@ export default function SwapPage() {
     () => tradeablePools.reduce((sum, pool) => sum.plus(poolsData?.get(pool.id)?.usdVolume ?? 0), toBigNumber(0)),
     [tradeablePools, poolsData]
   );
-  // The pools' USD volumes are worked out once the prices are in, after the pools themselves
-  // load: until a pool's data is priced, the sum would read "$0".
-  // Without a BZE price no pool gets priced: the sum is then shown as it is.
+  // The pools' USD volumes are worked out from the prices: wait for the prices and for every
+  // tradeable pool's data. A pool whose sides have no price still counts (its volume is $0).
   const volumeLoading = isLoading || bzePriceLoading ||
-    (hasBzePrice && tradeablePools.length > 0 && !tradeablePools.some(pool => poolsData?.get(pool.id)?.isComplete));
+    tradeablePools.some(pool => !poolsData?.get(pool.id));
   const topPools = useMemo(
     () => sortPools(tradeablePools, poolsData ?? new Map(), 'totalLiquidity', 'desc').slice(0, 3),
     [tradeablePools, poolsData]

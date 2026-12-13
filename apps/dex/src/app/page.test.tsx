@@ -334,6 +334,21 @@ describe("Swap page asset picker keyboard", () => {
         expect(fromTrigger()).toHaveTextContent("BZE");
     });
 
+    it("forgets the last search's highlight when it closes: Enter after reopening keeps the coin", async () => {
+        const { user, search } = await openFromPicker();
+
+        await user.type(search, "VDL");
+        // Closed by its trigger, nothing picked.
+        await user.click(fromTrigger());
+        expect(fromTrigger()).toHaveTextContent("BZE");
+
+        await user.click(fromTrigger());
+        await screen.findByRole("textbox", { name: "Search assets" });
+        await user.keyboard("{Enter}");
+
+        expect(fromTrigger()).not.toHaveTextContent("VDL");
+    });
+
     it("types a space into the search instead of picking a row", async () => {
         const { user, search } = await openFromPicker();
 
@@ -911,10 +926,9 @@ describe("Swap home while it loads", () => {
         expect(screen.queryByTestId("list-loading")).not.toBeInTheDocument();
     });
 
-    it("keeps the 24h volume shimmering until the pools' data is priced, then shows the sum", () => {
+    it("keeps the 24h volume shimmering until the pools' data is in, then shows the sum", () => {
         setupBzeUsdc();
         mocks.bzePrice = 0.0002;
-        mocks.poolsData = new Map([["1", poolData(0, false)]]);
         const { rerender } = renderSwap();
 
         expect(volumeCard()).toHaveAttribute("aria-busy", "true");
@@ -927,8 +941,9 @@ describe("Swap home while it loads", () => {
         expect(volumeCard()).toHaveTextContent(`$${shortNumberFormat(new BigNumber(1234))}`);
     });
 
-    it("shows the 24h volume as it is when there is no BZE price to price the pools with", () => {
+    it("ends the shimmer when the pools' data is in but no pool could be priced", () => {
         setupBzeUsdc();
+        mocks.bzePrice = 0.0002;
         mocks.poolsData = new Map([["1", poolData(0, false)]]);
         renderSwap();
 
