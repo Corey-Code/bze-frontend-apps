@@ -38,7 +38,9 @@ import {
     getBurnerApp, AppLink,
     HaltedBadge, HaltedNotice, useHaltedDenoms,
     hgVariant, HgCard, FeaturedCard, HeroGlow, Notice, StatusPill, DaoSourceNotice, daoStakingRewardSource,
+    NotFoundCard,
 } from "@bze/bze-ui-kit";
+import NextLink from "next/link";
 import BigNumber from "bignumber.js";
 import {bze} from "@bze/bzejs";
 import {useChain} from "@interchain-kit/react";
@@ -1064,12 +1066,15 @@ const UserPosition = ({
     )
 }
 
+const NOT_FOUND_DESCRIPTION = "We couldn't find one for this link. It may be on mainnet or testnet only.";
+
 const PoolDetailsPageContent = () => {
     const [activeTab, setActiveTab] = useState<'add' | 'remove' | 'lock'>('add');
 
     const {toPoolsPage, idParam} = useNavigationWithParams()
 
     const {
+        isLoading: isLoadingPools,
         pool,
         poolData,
         userShares,
@@ -1159,6 +1164,24 @@ const PoolDetailsPageContent = () => {
     const validatorPageUrl = useMemo(() => getValidatorPageUrl(), []);
 
     const pair = `${baseAsset?.ticker ?? ''}/${quoteAsset?.ticker ?? ''}`
+
+    // An id that names no pool: once the pools have loaded, show the shared card and no forms.
+    if (!isLoadingPools && !pool) {
+        return (
+            <Box position="relative" minH="100vh">
+                <HeroGlow strength="inner" h="420px"/>
+                <Box position="relative" zIndex="1" w="full" maxW="1000px" mx="auto" px={{base: '16px', md: '24px'}} pt="32px" pb="80px">
+                    <NotFoundCard
+                        title="Pool not found"
+                        description={NOT_FOUND_DESCRIPTION}
+                        actionLabel="Browse all pools"
+                        href="/pools"
+                        linkAs={NextLink}
+                    />
+                </Box>
+            </Box>
+        );
+    }
 
     return (
         <Box position="relative" minH="100vh">

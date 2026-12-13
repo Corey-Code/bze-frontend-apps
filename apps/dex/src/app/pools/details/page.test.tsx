@@ -14,6 +14,8 @@ const ASSETS: Record<string, { ticker: string; decimals: number }> = {
 
 let rewardsMap: Map<string, StakingRewardSDKType>;
 let addressData: { active: Map<string, unknown>; unlocking: Map<string, unknown[]> } | undefined;
+// Whether the pool id in the link names a pool, and whether the pools are still loading.
+let poolLookup: { found: boolean; isLoading: boolean };
 
 vi.mock("@interchain-kit/react", () => ({ useChain: () => ({ address: "bze1test" }) }));
 vi.mock("@/hooks/useNavigation", () => ({ useNavigationWithParams: () => ({ toPoolsPage: vi.fn(), idParam: "1" }) }));
@@ -26,7 +28,8 @@ vi.mock("@/hooks/useLockedLiquidity", () => ({
 vi.mock("@bze/bze-ui-kit", async (importActual) => ({
     ...(await importActual<typeof import("@bze/bze-ui-kit")>()),
     useLiquidityPool: () => ({
-        pool: { id: "1", base: "ubze", quote: "uusdc", lp_denom: LP, fee: "0.003", fee_dest: {}, reserve_base: "1000000", reserve_quote: "1000000" },
+        isLoading: poolLookup.isLoading,
+        pool: poolLookup.found ? { id: "1", base: "ubze", quote: "uusdc", lp_denom: LP, fee: "0.003", fee_dest: {}, reserve_base: "1000000", reserve_quote: "1000000" } : undefined,
         poolData: undefined,
         userShares: new BigNumber(50_000_000),
         userSharesPercentage: "1",
@@ -63,6 +66,7 @@ const realFetch = globalThis.fetch;
 const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
 
 beforeEach(() => {
+    poolLookup = { found: true, isLoading: false };
     rewardId = String(++counter);
     rewardsMap = new Map([[rewardId, reward(rewardId)]]);
     addressData = undefined;
@@ -139,5 +143,34 @@ describe("Pool details page DAO notice", () => {
         await settle();
         expect(screen.getByRole("button", { name: "Unlock" })).toBeInTheDocument();
         expect(screen.queryByTestId(NOTICE)).toBeNull();
+    });
+});
+
+describe("Pool details page for an unknown pool", () => {
+    it("shows the not found card and no forms once the pools have loaded", () => {
+        poolLookup = { found: false, isLoading: false };
+        renderPage();
+
+        expect(screen.getByTestId("not-found-card")).toBeInTheDocument();
+        expect(screen.getByText("Pool not found")).toBeInTheDocument();
+        expect(screen.getByText("We couldn't find one for this link. It may be on mainnet or testnet only.")).toBeInTheDocument();
+        expect(screen.getByRole("link", { name: /Browse all pools/ })).toHaveAttribute("href", "/pools");
+        expect(screen.queryByRole("tab")).toBeNull();
+        expect(screen.queryByText("Pool Details")).toBeNull();
+    });
+
+    it("shows no card while the pools are still loading", () => {
+        poolLookup = { found: false, isLoading: true };
+        renderPage();
+
+        expect(screen.queryByTestId("not-found-card")).toBeNull();
+        expect(screen.queryByText("Pool not found")).toBeNull();
+    });
+
+    it("shows the pool, not the card, when the id names a pool", () => {
+        renderPage();
+
+        expect(screen.queryByTestId("not-found-card")).toBeNull();
+        expect(screen.getByRole("tab", { name: /Boost/ })).toBeInTheDocument();
     });
 });

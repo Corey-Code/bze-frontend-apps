@@ -10,7 +10,7 @@ import type { Asset } from "@bze/bze-ui-kit";
 const { mocks, HALTED, MARKET, MARKET_ID } = vi.hoisted(() => {
     const HALTED = "factory/bze1creator/uhalt";
     return {
-        mocks: { halted: new Set<string>(), tx: vi.fn(), myOrders: [] as unknown[], balance: "0", paused: [] as string[], sell: [] as unknown[], info: vi.fn(), clickable: vi.fn(), fetchOrders: vi.fn(), marketHistory: [] as unknown[], myHistory: [] as unknown[] },
+        mocks: { market: { base: HALTED, quote: "ubze" } as { base: string; quote: string } | undefined, marketsLoading: false, halted: new Set<string>(), tx: vi.fn(), myOrders: [] as unknown[], balance: "0", paused: [] as string[], sell: [] as unknown[], info: vi.fn(), clickable: vi.fn(), fetchOrders: vi.fn(), marketHistory: [] as unknown[], myHistory: [] as unknown[] },
         HALTED,
         MARKET: { base: HALTED, quote: "ubze" },
         MARKET_ID: `${HALTED}/ubze`,
@@ -36,7 +36,7 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => {
     const gasFee = { denom: "ubze", amount: new BigNumber(0), displayAmount: new BigNumber(0), ticker: "BZE", isNative: true, isLoading: false };
     return {
         ...actual,
-        useMarket: () => ({ market: MARKET, marketId: MARKET_ID, marketData: undefined }),
+        useMarket: () => ({ market: mocks.market, marketId: MARKET_ID, marketData: undefined, isLoading: mocks.marketsLoading }),
         useAsset: (denom: string) => ({ asset: assets[denom], isLoading: false }),
         useBalance: (denom: string) => ({ balance: { denom, amount: new BigNumber(0) } }),
         useBalances: () => ({ getBalanceByDenom: (denom: string) => ({ denom, amount: new BigNumber(mocks.balance) }) }),
@@ -85,6 +85,8 @@ function renderPage() {
 }
 
 beforeEach(() => {
+    mocks.market = MARKET;
+    mocks.marketsLoading = false;
     mocks.halted = new Set();
     mocks.paused = [];
     mocks.tx.mockReset();
@@ -475,5 +477,36 @@ describe("trade history times", () => {
         fireEvent.click(screen.getByRole("tab", { name: "My History" }));
 
         expect(await screen.findByText("3 Dec 2025, 23:31")).toBeInTheDocument();
+    });
+});
+
+describe("trading page for an unknown market", () => {
+    it("shows the not found card and no forms once the markets have loaded", () => {
+        mocks.market = undefined;
+        renderPage();
+
+        expect(screen.getByTestId("not-found-card")).toBeInTheDocument();
+        expect(screen.getByText("Market not found")).toBeInTheDocument();
+        expect(screen.getByText("We couldn't find one for this link. It may be on mainnet or testnet only.")).toBeInTheDocument();
+        expect(screen.getByRole("link", { name: /Browse all markets/ })).toHaveAttribute("href", "/exchange");
+        expect(screen.queryByRole("button", { name: /^Buy/ })).toBeNull();
+        expect(screen.queryByRole("button", { name: /^Sell/ })).toBeNull();
+        expect(screen.queryByRole("region", { name: "Market" })).toBeNull();
+    });
+
+    it("shows no card while the markets are still loading", () => {
+        mocks.market = undefined;
+        mocks.marketsLoading = true;
+        renderPage();
+
+        expect(screen.queryByTestId("not-found-card")).toBeNull();
+        expect(screen.queryByText("Market not found")).toBeNull();
+    });
+
+    it("shows the market, not the card, when the id names a market", async () => {
+        renderPage();
+
+        expect(await screen.findByRole("button", { name: "Buy HALT" })).toBeInTheDocument();
+        expect(screen.queryByTestId("not-found-card")).toBeNull();
     });
 });

@@ -13,7 +13,7 @@ import {
 import { LuTrendingUp, LuTrendingDown, LuActivity, LuArrowLeft, LuX, LuInfo } from 'react-icons/lu';
 import {useNavigationWithParams} from "@/hooks/useNavigation";
 import {
-    useMarket, useAsset,
+    useMarket, useAsset, NotFoundCard,
     amountToBigNumberUAmount, prettyAmount, getMaxFillsPerOrder, getTxEventsByHash, getTxResponseEvents, type TxSuccessResponse, priceToBigNumberUPrice, toBigNumber, uAmountToAmount, uAmountToBigNumberAmount, uPriceToPrice, uPriceToMsgPrice,
     getAddressFullMarketOrders, getMarketBuyOrders, getMarketHistory, getMarketSellOrders,
     ActiveOrders, ORDER_TYPE_BUY, ORDER_TYPE_SELL,
@@ -34,6 +34,7 @@ import {
     HaltedBadge, HaltedNotice, useHaltedDenoms, usePausedMessages, PausedActionNotice,
     TxStatus, getExplorerTxURL, openExternalLink,
 } from "@bze/bze-ui-kit";
+import NextLink from "next/link";
 import {useChain} from "@interchain-kit/react";
 import {AggregatedOrderSDKType, HistoryOrderSDKType, OrderSDKType} from "@bze/bzejs/bze/tradebin/store";
 import {bze} from "@bze/bzejs";
@@ -151,7 +152,7 @@ const TradingPageContent = () => {
 
     const {idParam, toExchangePage} = useNavigationWithParams();
 
-    const {marketData, market, marketId} = useMarket(idParam ?? '')
+    const {marketData, market, marketId, isLoading: isLoadingMarkets} = useMarket(idParam ?? '')
     const {asset: baseAsset} = useAsset(market?.base ?? '')
     const {asset: quoteAsset} = useAsset(market?.quote ?? '')
     // A governance-halted market keeps its order book, history and "Your Orders" (cancel works);
@@ -771,6 +772,21 @@ const TradingPageContent = () => {
         () => BigNumber.max(0, ...(activeOrders?.buyOrders ?? []).map(o => o.amount)),
         [activeOrders]
     );
+
+    // An id that names no market: once the markets have loaded, show the shared card and no forms.
+    if (!isLoadingMarkets && !market) {
+        return (
+            <Box maxW="1000px" mx="auto" px={{ base: '16px', md: '20px' }} pt="20px" pb="64px">
+                <NotFoundCard
+                    title="Market not found"
+                    description="We couldn't find one for this link. It may be on mainnet or testnet only."
+                    actionLabel="Browse all markets"
+                    href="/exchange"
+                    linkAs={NextLink}
+                />
+            </Box>
+        );
+    }
 
     return (
         <Box maxW="1400px" mx="auto" px={{ base: '16px', md: '20px' }} pt="20px" pb="64px">
