@@ -130,7 +130,7 @@ describe("Pool details page DAO notice", () => {
 
         fireEvent.click(await screen.findByRole("radio", { name: new RegExp(`Reward #${rewardId}`) }));
 
-        expect(await screen.findByTestId(NOTICE)).toHaveTextContent("Stake you add now won't count on its 2 open proposals");
+        expect(await screen.findByTestId(NOTICE)).toHaveTextContent("This reward's stake votes in DAO Club. Stake you add now won't count on its 2 open proposals");
         expect(scan.sources).toEqual([`sr/${rewardId}`]);
     });
 

@@ -434,7 +434,7 @@ export const RewardsStakingActionModal = ({
                             </Group>
                             <Field.ErrorText>{formError}</Field.ErrorText>
                         </Field.Root>
-                        <DaoSourceNotice source={stakingReward ? daoStakingRewardSource(stakingReward.reward_id) : undefined} action="stake"/>
+                        <DaoSourceNotice source={stakingReward ? daoStakingRewardSource(stakingReward.reward_id) : undefined} action="stake" noun="reward"/>
                         {stakeAmount && (
                             <>
                                 <Flex direction="column" gap="3px" px="14px" py="12px" borderRadius="12px" bg="hg.success/8" borderWidth="1px" borderColor="hg.success/30">
@@ -479,7 +479,7 @@ export const RewardsStakingActionModal = ({
                             Your funds will be locked for {stakingReward?.lock || 0} days. You will
                             receive them after the lock period ends.
                         </Notice>
-                        <DaoSourceNotice source={stakingReward ? daoStakingRewardSource(stakingReward.reward_id) : undefined} action="exit"/>
+                        <DaoSourceNotice source={stakingReward ? daoStakingRewardSource(stakingReward.reward_id) : undefined} action="exit" noun="reward"/>
                         <DialogFigure label="Amount to Unstake"><chakra.strong fontSize="18px">{yourStake}</chakra.strong></DialogFigure>
                         {unstakePaused && <PausedActionNotice />}
                         <Button

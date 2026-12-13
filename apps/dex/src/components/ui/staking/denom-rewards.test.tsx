@@ -249,7 +249,7 @@ describe("Denom Reward DAO notice", () => {
         renderWith(<DenomRewardStakePanel item={item} />);
 
         expect(await screen.findByTestId("dao-source-notice")).toHaveTextContent(
-            "Stake you add now won't count on its 2 open proposals; the stake you already have here still counts, before or after you vote.",
+            "This program's stake votes in DAO Club. Stake you add now won't count on its 2 open proposals; the stake you already have here still counts, before or after you vote.",
         );
         expect(sourcesAsked).toEqual([`dr/${denom}`]);
     });
@@ -269,6 +269,13 @@ describe("Denom Reward DAO notice", () => {
         expect(await screen.findByTestId("dao-source-notice")).toHaveTextContent(
             "Leaving now lowers your votes on 2 open proposals of DAO Club, and joining again won't bring them back.",
         );
+    });
+
+    it("calls it a compounded reward in the DEX dialog", async () => {
+        daoWithOpenProposals(1);
+        renderWith(<DenomRewardActionModal item={freshItem().item} action="stake" onClose={vi.fn()} onDone={vi.fn()} />);
+
+        expect(await screen.findByTestId("dao-source-notice")).toHaveTextContent("This compounded reward's stake votes in DAO Club.");
     });
 
     it("shows nothing on a reward no DAO uses", async () => {
