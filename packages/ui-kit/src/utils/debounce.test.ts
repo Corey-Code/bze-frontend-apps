@@ -87,8 +87,12 @@ describe("addDebounce", () => {
 
         it("starts a new burst after cancelDebounce", () => {
             const callback = vi.fn();
-            addDebounce("max-cancel", 2000, callback, {maxWait: 5000});
-            vi.advanceTimersByTime(4000);
+            // A burst kept open for 4 s (a call every second), so its cap is 1 s away.
+            for (let i = 0; i < 4; i++) {
+                addDebounce("max-cancel", 2000, callback, {maxWait: 5000});
+                vi.advanceTimersByTime(1000);
+            }
+            expect(callback).not.toHaveBeenCalled();
             cancelDebounce("max-cancel");
             addDebounce("max-cancel", 2000, callback, {maxWait: 5000});
             vi.advanceTimersByTime(1999);
