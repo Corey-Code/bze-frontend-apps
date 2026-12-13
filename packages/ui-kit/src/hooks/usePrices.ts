@@ -11,7 +11,9 @@ export function useAssetPrice(denom: string) {
     const usdDenom = useMemo(() => getUSDCDenom(), []);
     const bzeDenom = useMemo(() => getChainNativeAssetDenom(), [])
 
-    const change = useMemo(() => {
+    // The 24h change of the token's order-book market (USDC first, then BZE). Without such a
+    // market there is no figure: `change` stays 0 for older callers and `hasChange` is false.
+    const marketChange = useMemo(() => {
         const marketData = marketsDataMap.get(createMarketId(denom, usdDenom))
         if (marketData) {
             return marketData.change
@@ -22,8 +24,11 @@ export function useAssetPrice(denom: string) {
             return marketData2.change
         }
 
-        return 0
+        return undefined
     }, [marketsDataMap, denom, usdDenom, bzeDenom]);
+
+    const change = marketChange ?? 0
+    const hasChange = marketChange !== undefined
 
     const price = useMemo(() => {
         const zeroBN = toBigNumber(0)
@@ -48,6 +53,7 @@ export function useAssetPrice(denom: string) {
     return {
         price,
         change,
+        hasChange,
         totalUsdValue,
         uAmountUsdValue,
         isLoading: isLoadingPrices,

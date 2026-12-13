@@ -13,6 +13,8 @@ const useAsset = vi.fn();
 const getDenomBranding = vi.fn();
 const getFactoryDenomAuthority = vi.fn();
 const useDenomConfig = vi.fn();
+const PRICED_WITH_MARKET = {price: new BigNumber("0.0412"), change: -1.5, hasChange: true, hasPrice: true};
+const useAssetPrice = vi.fn();
 let pools: { base: string; quote: string }[] = [];
 const preferredFeeDenom = "ubze";
 const updatePreferredFeeDenom = vi.fn();
@@ -22,7 +24,7 @@ vi.mock("@bze/bze-ui-kit", async (importOriginal) => ({
     getDenomBranding: (denom: string) => getDenomBranding(denom),
     getFactoryDenomAuthority: (denom: string) => getFactoryDenomAuthority(denom),
     useDenomConfig: (denom: string) => useDenomConfig(denom),
-    useAssetPrice: () => ({price: new BigNumber("0.0412"), change: -1.5, hasPrice: true}),
+    useAssetPrice: (denom: string) => useAssetPrice(denom),
     useBalance: (denom: string) => ({balance: {denom, amount: new BigNumber(0)}}),
     useFeeTokens: () => ({isLoading: false, nativeDenom: "ubze", isValidFeeDenom: () => true}),
     useSettings: () => ({feeDenom: preferredFeeDenom, updatePreferredFeeDenom}),
@@ -100,6 +102,7 @@ beforeEach(() => {
     getFactoryDenomAuthority.mockReset().mockResolvedValue({admin: "", mintable: false});
     useDenomParam.mockReset();
     updatePreferredFeeDenom.mockReset();
+    useAssetPrice.mockReset().mockReturnValue(PRICED_WITH_MARKET);
 });
 
 // Kits are cached per denom for a few minutes, so every test uses its own denom.
@@ -168,6 +171,17 @@ describe("Communities token page", () => {
         expect(screen.queryByText(/directory/i)).not.toBeInTheDocument();
         expect(screen.queryByText(/BZE/)).not.toBeInTheDocument();
         expect(screen.queryByText("Runs on BeeZee")).not.toBeInTheDocument();
+    });
+
+    it("shows the price but no 24h change when no order-book market has the token", async () => {
+        useAssetPrice.mockReturnValue({price: new BigNumber("0.0412"), change: 0, hasChange: false, hasPrice: true});
+        getDenomBranding.mockResolvedValue(KIT);
+        renderPage("factory/bze1owner/unomarket");
+
+        await screen.findByRole("heading", {level: 1, name: "Brand Token"});
+        expect(screen.getByText("$0.0412")).toBeInTheDocument();
+        expect(screen.queryByTestId("token-site-change")).not.toBeInTheDocument();
+        expect(screen.queryByText(/today/)).not.toBeInTheDocument();
     });
 
     it("pays network fees in an eligible token on its page and in BZE again once the page is left", async () => {
