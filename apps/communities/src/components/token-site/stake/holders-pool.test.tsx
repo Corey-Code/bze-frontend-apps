@@ -130,7 +130,7 @@ describe("HoldersPool", () => {
 
         expect(screen.getByTestId("holders-pool-empty")).toHaveTextContent("No holders pool yet");
         const link = screen.getByRole("link", {name: "Start a holders pool"});
-        expect(link).toHaveAttribute("href", "https://factory.example/manage/token?denom=factory%2Fbze1owner%2Fupage");
+        expect(link).toHaveAttribute("href", "https://factory.example/denom-reward/new?denom=factory%2Fbze1owner%2Fupage");
         expect(link).toHaveAttribute("target", "_blank");
         expect(getDenomRewardSchedules).not.toHaveBeenCalled();
     });
