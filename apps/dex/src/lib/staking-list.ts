@@ -162,8 +162,8 @@ function nativeRow(data: NativeStakingData, denom: string, lk: StakingLookups): 
         daily: [{denom, amount: data.averageDailyDistribution.amount.toFixed(0)}],
         totalStaked: total.toFixed(0),
         totalStakedUsd: lk.usdValue(denom, total),
-        // a testnet's unbonding can be minutes, which the whole-day `unlockDuration` rounds to 0
-        lockDays: data.unlockSeconds !== undefined ? data.unlockSeconds / DAY_SECONDS : Number(data.unlockDuration) || 0,
+        // a testnet's unbonding can be minutes: keep the fraction of a day
+        lockDays: (data.unlockSeconds ?? 0) / DAY_SECONDS,
         minStake: '0',
         position,
         searchTerms: [lk.ticker(denom)],

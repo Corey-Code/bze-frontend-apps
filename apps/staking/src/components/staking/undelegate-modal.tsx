@@ -17,6 +17,7 @@ import {
     getChainName,
     hgVariant,
     Notice,
+    durationText,
 } from '@bze/bze-ui-kit';
 import {useChain} from '@interchain-kit/react';
 import {WalletState} from '@interchain-kit/core';
@@ -33,11 +34,11 @@ interface UndelegateModalProps {
     validator: ValidatorSDKType | null;
     delegatedAmount: BigNumber;
     onSuccess: () => void;
-    // Unbonding period in days, read from the chain's staking params.
-    unbondingDays?: string;
+    // Unbonding period in seconds, read from the chain's staking params.
+    unbondingSeconds?: number;
 }
 
-export function UndelegateModal({isOpen, onClose, validator, delegatedAmount, onSuccess, unbondingDays}: UndelegateModalProps) {
+export function UndelegateModal({isOpen, onClose, validator, delegatedAmount, onSuccess, unbondingSeconds}: UndelegateModalProps) {
     const {nativeAsset} = useAssets();
     const {address, status, connect} = useChain(getChainName());
     const isConnected = status === WalletState.Connected;
@@ -108,9 +109,9 @@ export function UndelegateModal({isOpen, onClose, validator, delegatedAmount, on
             title={`Unstake from ${validator?.description?.moniker ?? ''}`}
         >
             <Notice status="warning">
-                {unbondingDays ? (
+                {unbondingSeconds !== undefined ? (
                     <>
-                        Unstaked tokens are locked for <chakra.strong color="fg">{unbondingDays} days</chakra.strong> (the unbonding period) and earn no rewards during that time.
+                        Unstaked tokens are locked for <chakra.strong color="fg">{durationText(unbondingSeconds)}</chakra.strong> (the unbonding period) and earn no rewards during that time.
                     </>
                 ) : (
                     'Unstaked tokens will be locked for the unbonding period before becoming available.'

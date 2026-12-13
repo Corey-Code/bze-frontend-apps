@@ -121,7 +121,7 @@ export {
 } from './utils/market';
 export { sanitizeNumberInput, sanitizeIntegerInput, toPercentage } from './utils/number';
 export {
-    calcNativeStakingApr, parseUnbondingDays,
+    calcNativeStakingApr,
     calculateRewardsStakingApr, calculateRewardsStakingPendingRewards
 } from './utils/staking';
 export { stringTruncateFromCenter, removeLeadingZeros } from './utils/strings';
