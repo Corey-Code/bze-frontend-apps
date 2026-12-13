@@ -84,6 +84,7 @@ function renderConsole(dao: Dao, over: {wallet?: string | null; relations?: Rela
 
 const landed = () => txMock.mockImplementation(async (_msgs, o) => { o.onBroadcast("H1"); o.onSuccess({height: 5, txhash: "H1", code: 0}); return true; });
 const administered = full({admin: WALLET});
+const LEDGER = "DAO transactions are signed in direct mode, which a Ledger can't approve yet. Use a software wallet.";
 
 beforeEach(() => {
     txMock.mockReset();
@@ -98,11 +99,19 @@ describe("who gets the console", () => {
         expect(screen.queryByTestId("execute-panel")).toBeNull();
         expect(screen.queryByTestId("nominate-panel")).toBeNull();
         for (const id of ["accept-checking", "accept-card", "stale-card", "accept-submit"]) expect(screen.queryByTestId(id)).toBeNull();
+        // nothing to sign, so no Ledger note
+        expect(screen.queryByTestId("ledger-note")).toBeNull();
+    });
+
+    it("a wallet that is not connected gets no Ledger note either", () => {
+        renderConsole(administered, {wallet: null});
+        expect(screen.queryByTestId("ledger-note")).toBeNull();
     });
 
     it("the voters of a self-owned DAO have none: it has no admin", () => {
         renderConsole(full({admin: DAO_ADDRESS}), {wallet: DAO_ADDRESS});
         expect(screen.getByTestId("no-console")).toHaveTextContent("governed by its voters");
+        expect(screen.queryByTestId("ledger-note")).toBeNull();
     });
 
     it("the admin sees every operation", () => {
@@ -116,6 +125,8 @@ describe("who gets the console", () => {
         const ids = [...document.querySelectorAll("[data-testid=execute-panel], [data-testid=hand-over-card], [data-testid=handover-panel]")].map((e) => e.getAttribute("data-testid"));
         expect(ids).toEqual(["execute-panel", "hand-over-card", "handover-panel"]);
         expect(screen.queryByText("← Founders")).toBeNull();
+        // the admin signs here, so the one Ledger note of the app
+        expect(screen.getByTestId("ledger-note").textContent).toBe(LEDGER);
     });
 
     it("the hero of a stake DAO names its stakers", () => {
@@ -407,6 +418,7 @@ describe("accept a nomination", () => {
         expect(card).not.toHaveTextContent("DAO #");
         expect(screen.queryByTestId("stale-card")).toBeNull();
         expect(screen.queryByTestId("execute-panel")).toBeNull();
+        expect(screen.getByTestId("ledger-note").textContent).toBe(LEDGER);
     });
 
     it("has none of the old texts: who nominated, what the nominee takes over, the warning, Not now, the back link", async () => {
