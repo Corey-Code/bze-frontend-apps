@@ -10,6 +10,8 @@ import { getChainNativeAssetDenom } from '../constants/assets';
 export function SettingsProvider({ children }: { children: React.ReactNode }) {
     const [settings, setSettingsState] = useState<AppSettings>(DEFAULT_SETTINGS);
     const [isLoaded, setIsLoaded] = useState(false);
+    // Held in memory only: a page-level fee denom that never touches the saved settings.
+    const [feeDenomOverride, setFeeDenomOverride] = useState<string | undefined>(undefined);
 
     useEffect(() => {
         setSettingsState(getSettings());
@@ -61,13 +63,15 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
         settings,
         isLoaded,
         feeDenom,
+        feeDenomOverride,
+        setFeeDenomOverride,
         saveSettings,
         updateEndpoints,
         updatePreferredFeeDenom,
         resetToDefaults,
         getEndpoints,
         defaultSettings,
-    }), [settings, isLoaded, feeDenom, saveSettings, updateEndpoints, updatePreferredFeeDenom, resetToDefaults, getEndpoints, defaultSettings]);
+    }), [settings, isLoaded, feeDenom, feeDenomOverride, saveSettings, updateEndpoints, updatePreferredFeeDenom, resetToDefaults, getEndpoints, defaultSettings]);
 
     return (
         <SettingsContext.Provider value={value}>

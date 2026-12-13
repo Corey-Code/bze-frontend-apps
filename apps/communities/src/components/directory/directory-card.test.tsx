@@ -101,6 +101,18 @@ describe("DirectoryCard", () => {
         expect(card).toHaveTextContent("97.66M");
     });
 
+    it("never cuts the price: its column takes the room it needs, the other values keep the ellipsis", () => {
+        renderCard({price: new BigNumber("0.000123")});
+
+        expect(rulesFor(screen.getByTestId("directory-card-stats"))).toMatch(/grid-template-columns:\s*auto 1fr 1fr/);
+        const price = screen.getByTestId("directory-card-price");
+        expect(price).toHaveTextContent("$0.000123");
+        expect(rulesFor(price)).toMatch(/white-space:\s*nowrap/);
+        expect(rulesFor(price)).not.toMatch(/text-overflow:\s*ellipsis/);
+        expect(rulesFor(screen.getByTestId("directory-card-supply"))).toMatch(/text-overflow:\s*ellipsis/);
+        expect(rulesFor(screen.getByTestId("directory-card-change"))).toMatch(/text-overflow:\s*ellipsis/);
+    });
+
     it("shows dashes without a price or a market", () => {
         renderCard({price: new BigNumber(0), change: undefined});
         expect(screen.getAllByText("—")).toHaveLength(2);

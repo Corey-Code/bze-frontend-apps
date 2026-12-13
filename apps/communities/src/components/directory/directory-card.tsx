@@ -1,5 +1,5 @@
 import {useMemo} from "react";
-import {Box, Flex, HStack, Link, SimpleGrid, Text} from "@chakra-ui/react";
+import {Box, Flex, Grid, HStack, Link, Text} from "@chakra-ui/react";
 import {LuArrowUpRight} from "react-icons/lu";
 import BigNumber from "bignumber.js";
 import {
@@ -43,13 +43,15 @@ interface StatProps {
     color?: string;
     testId?: string;
     direction?: string;
+    /** Whether the value may end in an ellipsis; a price is always shown whole. */
+    truncate?: boolean;
 }
 
-function Stat({label, value, color, testId, direction}: StatProps) {
+function Stat({label, value, color, testId, direction, truncate = true}: StatProps) {
     return (
         <Flex direction="column" gap="4px" minW={0}>
             <Text fontSize="11px" color="hg.text.faint" textTransform="uppercase" letterSpacing="0.08em">{label}</Text>
-            <Text fontSize="15px" fontWeight="600" fontVariantNumeric="tabular-nums" color={color ?? "fg"} truncate data-testid={testId} data-direction={direction}>{value}</Text>
+            <Text fontSize="15px" fontWeight="600" fontVariantNumeric="tabular-nums" color={color ?? "fg"} truncate={truncate} whiteSpace="nowrap" data-testid={testId} data-direction={direction}>{value}</Text>
         </Flex>
     );
 }
@@ -132,8 +134,9 @@ export function DirectoryCard({asset, kit, price, change, holdersPool, rewardPro
                     <Box color="hg.accent" flexShrink={0} aria-hidden="true"><LuArrowUpRight size={18}/></Box>
                 </Flex>
 
-                <SimpleGrid columns={3} gap="8px" px="14px" py="12px" borderRadius="12px" bg="hg.inset">
-                    <Stat label="Price" value={hasPrice ? `$${formatUsdAmount(price)}` : "—"}/>
+                {/* The price takes the room it needs; the change and the supply share the rest. */}
+                <Grid templateColumns="auto 1fr 1fr" gap="8px" px="14px" py="12px" borderRadius="12px" bg="hg.inset" data-testid="directory-card-stats">
+                    <Stat label="Price" value={hasPrice ? `$${formatUsdAmount(price)}` : "—"} truncate={false} testId="directory-card-price"/>
                     <Stat
                         label="24h"
                         value={change === undefined ? "—" : formatChange(change)}
@@ -141,8 +144,8 @@ export function DirectoryCard({asset, kit, price, change, holdersPool, rewardPro
                         testId="directory-card-change"
                         direction={direction}
                     />
-                    <Stat label="Supply" value={supply}/>
-                </SimpleGrid>
+                    <Stat label="Supply" value={supply} testId="directory-card-supply"/>
+                </Grid>
 
                 <HStack gap="6px" wrap="wrap" minH="24px">
                     {holdersPool && <StatusPill tone="neutral">Holders pool</StatusPill>}

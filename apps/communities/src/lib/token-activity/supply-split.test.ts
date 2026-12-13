@@ -70,6 +70,28 @@ describe("supplySplit", () => {
         expect(amounts(parts)).toMatchObject({budgets: "0", rest: "0"});
     });
 
+    it("never counts twice what a top-10 wallet staked after the hourly snapshot", () => {
+        // The snapshot still shows the whale's 400 in its wallet; 100 of it is staked by now (live).
+        const parts = supplySplit({
+            supply: 1000,
+            staked: 100,
+            rewardsModuleBalance: 100,
+            dexModuleBalance: 50,
+            holders: [wallet("whale", "400"), wallet("w2", "300"), wallet("w3", "200"), moduleHolder("rewards", "100")],
+        });
+
+        expect(amounts(parts)).toEqual({staked: "100", budgets: "0", dex: "50", top10: "850", rest: "0"});
+        const total = parts.reduce((sum, part) => sum + part.share, 0);
+        expect(total).toBeCloseTo(100, 10);
+        expect(parts.find((part) => part.key === "top10")?.how).toBe("hourly snapshot, no modules");
+    });
+
+    it("keeps the top 10 at 0 when the live parts already take the whole supply", () => {
+        const parts = supplySplit({supply: 100, staked: 80, rewardsModuleBalance: 80, dexModuleBalance: 40, holders: [wallet("a", "50")]});
+
+        expect(amounts(parts)).toMatchObject({top10: "0", rest: "0"});
+    });
+
     it("reads a missing or broken amount as 0", () => {
         const parts = supplySplit({
             supply: "",

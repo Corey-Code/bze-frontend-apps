@@ -35,8 +35,9 @@ export const canonicalAddress = (address: string): string | undefined => {
     }
 }
 
+/** Checks the name as it is sent: spaces at the start and end are dropped first. */
 export const validateDaoName = (name: string): string | undefined => {
-    const bytes = utf8Length(name);
+    const bytes = utf8Length(name.trim());
     if (bytes === 0) return 'Enter a name.';
     if (bytes > DAO_MAX_NAME_BYTES) return `The name can have at most ${DAO_MAX_NAME_BYTES} bytes (it has ${bytes}).`;
     return undefined;

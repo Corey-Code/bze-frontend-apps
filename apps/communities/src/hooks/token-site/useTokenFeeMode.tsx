@@ -1,16 +1,14 @@
 'use client';
 
-import React, {createContext, useCallback, useContext, useEffect, useState} from "react";
+import React, {createContext, useCallback, useContext, useState} from "react";
 import {
     getFromLocalStorage,
     removeFromLocalStorage,
     setInLocalStorage,
     TTL_NO_EXPIRY,
     useFeeTokens,
-    useSettings,
+    usePageFeeDenom,
 } from "@bze/bze-ui-kit";
-
-import {clearTokenPageFeeDenom, markTokenPageFeeDenom} from "@/hooks/useLeftoverTokenFeeReset";
 
 export interface TokenFeeMode {
     /** The fee tokens are still loading: neither mode is known yet. */
@@ -31,15 +29,13 @@ const readOptOut = (denom: string) => getFromLocalStorage(optOutKey(denom)) === 
 
 /**
  * The token page's fee mode (Business Logic R12, R13). An eligible T pays network fees by
- * default, unless the viewer opted out for it; any other token pays in BZE. The choice is applied
- * to the app-wide preferred fee denom, re-applied when eligibility flips, and reset to BZE when
- * the page goes away, so the directory and other tokens start from BZE. While T is applied, a
- * marker says the token page set it, so the directory can reset it if the page never unmounted
- * (browser closed on it, see `useLeftoverTokenFeeReset`).
+ * default, unless the viewer opted out for it; any other token pays in BZE. The choice is a
+ * page-level override (`usePageFeeDenom`): transactions on the page use it, re-applied when
+ * eligibility flips and dropped when the page goes away. The viewer's saved fee token is never
+ * changed.
  */
 export function useTokenFeeMode(denom: string): TokenFeeMode {
     const {isValidFeeDenom, isLoading, nativeDenom} = useFeeTokens();
-    const {feeDenom: preferred, updatePreferredFeeDenom} = useSettings();
     const eligible = !isLoading && denom !== nativeDenom && isValidFeeDenom(denom);
 
     // The stored opt-out of this denom, re-read when the page moves to another token.
@@ -52,19 +48,8 @@ export function useTokenFeeMode(denom: string): TokenFeeMode {
 
     const feeDenom = eligible && !optOut ? denom : nativeDenom;
 
-    useEffect(() => {
-        if (isLoading) return;
-        if (feeDenom === nativeDenom) clearTokenPageFeeDenom();
-        else markTokenPageFeeDenom(feeDenom);
-
-        if (preferred === feeDenom) return;
-        updatePreferredFeeDenom(feeDenom === nativeDenom ? undefined : feeDenom);
-    }, [isLoading, preferred, feeDenom, nativeDenom, updatePreferredFeeDenom]);
-
-    useEffect(() => () => {
-        updatePreferredFeeDenom(undefined);
-        clearTokenPageFeeDenom();
-    }, [updatePreferredFeeDenom]);
+    // Page-only: the viewer's saved fee token is never written (Business Logic R12, R13).
+    usePageFeeDenom(isLoading ? undefined : feeDenom);
 
     const setOptOut = useCallback((next: boolean) => {
         if (next) setInLocalStorage(optOutKey(denom), "1", TTL_NO_EXPIRY);

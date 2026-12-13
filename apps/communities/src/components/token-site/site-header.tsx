@@ -5,10 +5,11 @@ import {Box, chakra, Flex} from "@chakra-ui/react";
 import {LuMenu, LuMoon, LuSun, LuWallet, LuX} from "react-icons/lu";
 import {useChain} from "@interchain-kit/react";
 import {WalletState} from "@interchain-kit/core";
-import {type Asset, getChainName, shortNumberFormat, uAmountToBigNumberAmount, useBalance} from "@bze/bze-ui-kit";
+import {type Asset, getChainName, uAmountToBigNumberAmount, useBalance} from "@bze/bze-ui-kit";
 
 import {useColorMode} from "@/components/ui/color-mode";
 import {useTokenWallet} from "@/hooks/token-site/useTokenWallet";
+import {walletAmount} from "@/lib/token-site/wallet";
 import type {SiteSection} from "@/lib/token-site/sections";
 
 import {TsButton, TsChip, TsLink, ts, tsContainer} from "./kit";
@@ -22,7 +23,8 @@ function WalletButton({asset}: { asset: Asset }) {
     const {status} = useChain(getChainName());
     const isConnected = status === WalletState.Connected;
     const {balance} = useBalance(asset.denom);
-    const amount = shortNumberFormat(uAmountToBigNumberAmount(balance.amount, asset.decimals));
+    // The same figure as in the wallet drawer and the dialogs: a balance is rounded down, never up.
+    const amount = walletAmount(uAmountToBigNumberAmount(balance.amount, asset.decimals));
 
     if (!isConnected) {
         return (

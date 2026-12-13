@@ -42,6 +42,10 @@ describe("the Create a SubDAO entry", () => {
         expect(composed.warnings).toEqual([]);
     });
 
+    it("sends a saved name without spaces at the start and end", () => {
+        expect(createSubDaoEntry.build(fieldsOf({name: "  Bounty Board "}), ctxWith({treasury: RICH})).value).toMatchObject({name: "Bounty Board"});
+    });
+
     it("refuses a SubDAO set up for another DAO (a restored draft of another composer)", () => {
         expect(createSubDaoEntry.validate(fieldsOf({creator: OTHER, admin: OTHER}), ctxWith())).toBe("This SubDAO was set up for another DAO, not Founders. Remove it and add it again.");
         expect(createSubDaoEntry.validate(fieldsOf({admin: WALLET}), ctxWith())).toMatch(/set up for another DAO/);
@@ -51,6 +55,7 @@ describe("the Create a SubDAO entry", () => {
         expect(createSubDaoEntry.validate(fieldsOf({type: "DAO_TYPE_STATIC_LIST", electorate: null, members: []}), ctxWith())).toBe("Add at least one member.");
         expect(createSubDaoEntry.validate(fieldsOf({type: "DAO_TYPE_STATIC_LIST", electorate: null, members: [WALLET]}), ctxWith({treasury: RICH}))).toBeUndefined();
         expect(createSubDaoEntry.validate(fieldsOf({name: ""}), ctxWith())).toBeTruthy();
+        expect(createSubDaoEntry.validate(fieldsOf({name: "   "}), ctxWith())).toBe("Enter a name.");
         expect(createSubDaoEntry.validate(fieldsOf({config: {...ARGS.config, voting_period: "60s"}}), ctxWith())).toBeTruthy();
     });
 

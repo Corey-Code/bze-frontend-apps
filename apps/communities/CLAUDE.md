@@ -28,7 +28,7 @@ src/
                     # burn/ = the Burn section (hooks/token-site/useTokenBurn) + BurnForm, shared by the Burn dialog and the wallet's Burn tab;
                     #         raffle.tsx = the burn raffle in its slot (hooks/token-site/useTokenRaffle: joins + per-ticket results, kept in localStorage per wallet+denom for 1h after the last draw, checked on each NewBlock of the shared chain feed with a timer fallback; the slot shows a per-block ticket strip, toasts once the dialog is closed)
                     # fee mode (R12/R13): hooks/token-site/useTokenFeeMode (TokenFeeModeProvider in token-site.tsx) pays fees in T when it's eligible unless opted out
-                    #         (communities:feeOptOut:<denom>), resets to BZE on leaving (and marks T as its own, so hooks/useLeftoverTokenFeeReset on the directory resets it after a browser close); low-liquidity mode = wallet/bze-fee.tsx notices + wallet/get-bze-panel.tsx (ui-kit useBuyBze)
+                    #         (communities:feeOptOut:<denom>), applied as a page-only override (ui-kit usePageFeeDenom), never written to the saved setting, dropped on leaving; low-liquidity mode = wallet/bze-fee.tsx notices + wallet/get-bze-panel.tsx (ui-kit useBuyBze)
     ui/             # BeeZee navbar (directory only), color mode, Chakra provider
   contexts/
     assets_context.tsx  # Communities AssetsProvider — extends lib's base AssetsContextType

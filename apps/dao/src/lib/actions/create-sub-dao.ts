@@ -135,7 +135,8 @@ export const createSubDaoEntry: ActionEntry = {
         if (typeof args === 'string') throw new Error(args);
         const problem = check(args, ctx);
         if (problem) throw new Error(problem);
-        return buildCreateDaoMsg(args);
+        // a SubDAO saved before names were trimmed
+        return buildCreateDaoMsg({...args, name: args.name.trim()});
     },
 };
 
