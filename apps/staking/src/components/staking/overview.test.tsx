@@ -86,6 +86,14 @@ describe("StakingOverview", () => {
         expect(screen.getByText("—")).toBeInTheDocument();
     });
 
+    // it read "100" with no unit while the tiles beside it name the token
+    it("names the token on the Network Staked card", () => {
+        renderOverview(stakingData(false));
+
+        expect(screen.getByText("Network Staked")).toBeInTheDocument();
+        expect(screen.getByText("100 BZE")).toBeInTheDocument();
+    });
+
     it("renders the hero with the APR, then the callout beside it, above the stat cards", () => {
         renderOverview(stakingData(false), { callout: <div data-testid="callout" /> });
 

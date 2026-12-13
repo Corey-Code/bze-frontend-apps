@@ -39,6 +39,13 @@ interface MyValidatorsProps {
 
 type ModalType = 'delegate' | 'undelegate' | 'redelegate' | 'claim' | 'withdraw-address' | null;
 
+// Three to a row: on phones a smaller button with tight padding and gap keeps "Unstake" off its
+// edges; from md up the recipe's sm padding and gap.
+const actionButton = {
+    px: {base: '8px', md: '3.5'},
+    gap: {base: '4px', md: '2'},
+};
+
 function isValidatorActive(validator: ValidatorSDKType): boolean {
     return bondStatusFromJSON(validator.status) === BondStatus.BOND_STATUS_BONDED;
 }
@@ -181,13 +188,13 @@ export function MyValidators({myValidators, allValidators, onActionComplete, log
                             </Flex>
 
                             <Grid templateColumns="repeat(3, minmax(0, 1fr))" gap="8px">
-                                <Button size={{base: 'lg', md: 'sm'}} {...softButton} onClick={() => openModal('delegate', item)}>
+                                <Button size={{base: 'md', md: 'sm'}} {...actionButton} {...softButton} onClick={() => openModal('delegate', item)}>
                                     <LuArrowUpRight /> Stake
                                 </Button>
-                                <Button size={{base: 'lg', md: 'sm'}} {...neutralButton} onClick={() => openModal('undelegate', item)}>
+                                <Button size={{base: 'md', md: 'sm'}} {...actionButton} {...neutralButton} onClick={() => openModal('undelegate', item)}>
                                     <LuArrowDownRight /> Unstake
                                 </Button>
-                                <Button size={{base: 'lg', md: 'sm'}} {...neutralButton} onClick={() => openModal('redelegate', item)}>
+                                <Button size={{base: 'md', md: 'sm'}} {...actionButton} {...neutralButton} onClick={() => openModal('redelegate', item)}>
                                     <LuShuffle /> Move
                                 </Button>
                             </Grid>
