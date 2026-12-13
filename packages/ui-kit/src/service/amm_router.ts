@@ -219,6 +219,7 @@ export class AmmRouter {
             expectedOutput: bestRoute.amount,
             priceImpact,
             totalFees,
+            outputWithoutFees: theoretical.withoutFees,
             feesPerHop: bestRoute.fees
         };
     }

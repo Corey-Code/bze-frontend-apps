@@ -68,7 +68,7 @@ vi.mock("@bze/bze-ui-kit", async (importOriginal) => ({
         gasFee: {displayAmount: new BigNumber("0.5"), ticker: "PAGE"},
     }),
     useLiquidityPools: () => ({pools, isLoading: false}),
-    useGasFeeEstimate: () => ({displayAmount: new BigNumber("0.02"), ticker: "BZE", isLoading: false}),
+    useGasFeeEstimate: () => ({estimate: {denom: "ubze", amount: new BigNumber("20000")}, displayAmount: new BigNumber("0.02"), ticker: "BZE", isLoading: false}),
     useTokenDenomReward: () => ({item: holdersPool, prizeDenoms: [], isLoading: false, hasError: false, reload: reloadHoldersPool}),
 }));
 

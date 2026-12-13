@@ -51,6 +51,8 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => {
         ticker: "BZE",
         isNative: true,
         isLoading: false,
+        // The network fee the summary shows: 0.02 BZE.
+        estimate: { denom: "ubze", amount: new BigNumber(20000) },
     };
     // One reference across renders, like the real hook's callbacks: the page's router is memoised
     // on them, so a new function per render would hide anything the router keeps between quotes.
@@ -113,7 +115,10 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => {
         // The home page's market list and BZE price; empty here, the swap card is under test.
         useMarkets: () => ({ markets: mocks.markets, getMarketData: () => undefined, isLoading: mocks.marketsLoading }),
         useAssetPrice: () => ({ price: new BigNumber(mocks.bzePrice), hasPrice: mocks.bzePrice > 0, isLoading: false }),
-        FeeEstimateRow: () => null,
+        // Stands for the row and its fee-details dialog: shows the label and the estimate it was given.
+        FeeEstimateRow: ({ label, estimate }: { label: string; estimate?: { resolvedFee?: { denom: string; amount: string } } }) => (
+            <div><span>{label}</span><span>{estimate?.resolvedFee ? `${estimate.resolvedFee.amount} ${estimate.resolvedFee.denom}` : "no estimate"}</span></div>
+        ),
     };
 });
 
@@ -223,6 +228,42 @@ beforeEach(() => {
     mocks.poolsLoading = false;
     mocks.marketsLoading = false;
     localStorage.clear();
+});
+
+describe("Swap page fee summary", () => {
+    const row = (label: string) => screen.getByText(label).parentElement as HTMLElement;
+
+    it("shows the swap fee, the DEX fee and the network fee, each in its own token", () => {
+        setupBzeUsdc();
+        mocks.takerFee = { denom: "uusdc", amount: "250000" };
+        renderSwap();
+        fireEvent.change(fromInput(), { target: { value: "1000" } });
+
+        // 0.3 % of the 1000 BZE sold, in BZE; one pool, so no pool count.
+        expect(row("Swap Fee").textContent).toMatch(/≈ (2\.99\d*|3) ubze$/);
+        // The row (with its details dialog) is handed the page's own estimate, the one the summary line is built from.
+        expect(row("Taker Fee")).toHaveTextContent("250000 uusdc");
+        expect(row("Network fee")).toHaveTextContent("≈ 0.02 ubze");
+    });
+
+    it("totals the pool fees of every hop in the sold token and counts the pools", () => {
+        // ATOM sorts first, so ATOM is sold; it reaches BZE through USDC (two 0.3 % pools).
+        mocks.liquidAssets = [makeAsset("ATOM", "uatom"), makeAsset("BZE", "ubze")];
+        mocks.pools = [bzeUsdcPool(), pool("2", "uusdc", "uatom", "1000000000", "100000000")];
+        mocks.balances.set("uatom", new BigNumber(1000).shiftedBy(6));
+        mocks.balances.set("ubze", new BigNumber(10).shiftedBy(6));
+        mocks.useMaxSpendable.mockImplementation((denom: string) => ({ amount: new BigNumber(1000).shiftedBy(6), inputValue: "1000", isLoading: false, denom }));
+        renderSwap();
+        fireEvent.change(fromInput(), { target: { value: "1" } });
+
+        const text = row("Swap Fee").textContent ?? "";
+        expect(text).toContain("(2 pools)");
+        expect(text).toContain("uatom");
+        // Two 0.3 % hops of 1 ATOM: just under 0.006 (the mocked ticker is the denom), which the first hop alone (0.003) is not.
+        const amount = Number(/≈ ([\d.]+) uatom/.exec(text)?.[1]);
+        expect(amount).toBeGreaterThan(0.0058);
+        expect(amount).toBeLessThan(0.006);
+    });
 });
 
 describe("Swap page Max button", () => {
@@ -578,12 +619,12 @@ describe("Swap page quoting", () => {
         expect(msg.value.routes).toEqual(["1"]);
         expect(msg.value.input).toEqual({ denom: "ubze", amount: soldMicro.toFixed(0) });
         expect(msg.value.minOutput.denom).toBe("uusdc");
-        // Default slippage is 0.5 % under the chain's whole-unit output for the sold amount, rounded
+        // Default slippage is 1 % under the chain's whole-unit output for the sold amount, rounded
         // down; the quote reaches at least the 0.1 USDC typed.
         const chainOut = quoteExactInput(createAmmRouter([bzeUsdcPool()]), "ubze", "uusdc", soldMicro)!.amountOut;
         expect(chainOut.isInteger()).toBe(true);
         expect(chainOut.gte(100000)).toBe(true);
-        expect(msg.value.minOutput.amount).toBe(chainOut.multipliedBy(0.995).integerValue(BigNumber.ROUND_FLOOR).toFixed());
+        expect(msg.value.minOutput.amount).toBe(chainOut.multipliedBy(0.99).integerValue(BigNumber.ROUND_FLOOR).toFixed());
         expect(fromInput().value).toBe("");
         expect(toInput().value).toBe("");
     });
@@ -738,7 +779,7 @@ describe("Swap page quoting", () => {
             expect(msg.value.input).toEqual({ denom: "uusdc", amount: "500" });
             expect(msg.value.minOutput).toEqual({
                 denom: "uctl",
-                amount: dustQuote().amountOut.multipliedBy(0.995).integerValue(BigNumber.ROUND_FLOOR).toFixed(),
+                amount: dustQuote().amountOut.multipliedBy(0.99).integerValue(BigNumber.ROUND_FLOOR).toFixed(),
             });
         });
 
@@ -879,7 +920,7 @@ describe("Swap page slippage", () => {
         renderSwap();
         fireEvent.change(fromInput(), { target: { value: "1000" } });
 
-        expect(screen.getByText(/0\.5% max slippage/)).toBeInTheDocument();
+        expect(screen.getByText(/1% max slippage/)).toBeInTheDocument();
     });
 
     it("toggles the editor from the summary line", () => {

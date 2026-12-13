@@ -474,6 +474,10 @@ export { InfoTip } from './components/info-tip';
 export type { InfoTipProps } from './components/info-tip';
 export type { TooltipProps } from './components/tooltip';
 export { FeeEstimateRow } from './components/fee-estimate';
+export { SwapFeeSummary } from './components/swap-fee-summary';
+export type { SwapFeeSummaryProps, SwapFeeRowProps } from './components/swap-fee-summary';
+export { DEFAULT_MAX_SLIPPAGE, swapFeeInPayToken, buildSwapFeeLines } from './utils/swap_fee_summary';
+export type { SwapFeeLine, SwapFeeLinesInput, SwapFeeAssetLookup } from './utils/swap_fee_summary';
 export type { FeeEstimateRowProps } from './components/fee-estimate';
 export {
     DenomRewardCoinLine, DenomRewardStakePanel, DenomRewardClaimPanel, DenomRewardClaimAllPanel, DenomRewardExitPanel

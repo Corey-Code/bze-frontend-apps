@@ -26,6 +26,9 @@ let walletStatus = WalletState.Connected;
 
 const asset = (denom: string) => (TICKERS[denom] ? {denom, ticker: TICKERS[denom], decimals: 6} : undefined);
 
+// What the chain will take as the DEX fee, as useFeeEstimate resolves it; per test.
+let resolvedTakerFee: {denom: string; amount: string} | undefined;
+
 vi.mock("@bze/bze-ui-kit", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@bze/bze-ui-kit")>()),
     getTradingViewIntervals: (...args: unknown[]) => getTradingViewIntervals(...args),
@@ -47,9 +50,9 @@ vi.mock("@bze/bze-ui-kit", async (importOriginal) => ({
         const amount = balances[denom] ?? new BigNumber(0);
         return {amount, inputValue: amount.dividedBy(1e6).toFixed(), isLoading: false};
     },
-    useGasFeeEstimate: () => ({displayAmount: new BigNumber("0.02"), ticker: "BZE", isLoading: false}),
+    useGasFeeEstimate: () => ({estimate: {denom: "ubze", amount: new BigNumber("20000")}, displayAmount: new BigNumber("0.02"), ticker: "BZE", isLoading: false}),
     useTradingFees: () => ({fees: {}, isLoading: false}),
-    useFeeEstimate: () => ({isLoading: false, maxSpendReserve: () => undefined}),
+    useFeeEstimate: () => ({isLoading: false, maxSpendReserve: () => undefined, resolvedFee: resolvedTakerFee}),
     useCanAffordTx: () => ({canAfford: true, message: "", isLoading: false}),
 }));
 
@@ -102,6 +105,7 @@ const ATOM_PAGE = pool("uatom", T, "1000000", "4000000");
 beforeEach(() => {
     vi.clearAllMocks();
     walletStatus = WalletState.Connected;
+    resolvedTakerFee = undefined;
     // PAGE/BZE, ATOM/PAGE (PAGE is the quote) and BZE/USDC; ATOM/PAGE holds the most liquidity.
     pools = [PAGE_BZE, ATOM_PAGE, pool("ubze", "uusdc")];
     poolUsd = {[PAGE_BZE.id]: 1_000, [ATOM_PAGE.id]: 5_000};
@@ -250,6 +254,20 @@ describe("SwapPanel", () => {
             input: {denom: T, amount: "2500000"},
             minOutput: {denom: "ubze", amount: "1222222"},
         });
+    });
+
+    it("shows the DEX fee on a sell in the token it is paid in: the community token, or BZE as the fallback", async () => {
+        const user = renderSection();
+        await user.click(screen.getByRole("tab", {name: "Sell"}));
+        await user.type(screen.getByLabelText("You sell"), "2.5");
+
+        resolvedTakerFee = {denom: T, amount: "250000"};
+        await user.type(screen.getByLabelText("You sell"), "1");
+        expect(screen.getByTestId("trade-quote")).toHaveTextContent("DEX fee≈ 0.25 PAGE");
+
+        resolvedTakerFee = {denom: "ubze", amount: "100000"};
+        await user.type(screen.getByLabelText("You sell"), "1");
+        expect(screen.getByTestId("trade-quote")).toHaveTextContent("DEX fee≈ 0.1 BZE");
     });
 
     it("never asks for a zero minimum output, which the chain rejects", async () => {
