@@ -11,8 +11,8 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => ({
     useToast: () => ({toast: {error: vi.fn()}}),
     getDexApp: () => ({href: "https://dex.example"}),
     useAssets: () => ({
-        getAsset: (denom: string) => (denom === "ubze" || denom === "uhoney" ? {denom, decimals: 6} : denom === "uwasp" ? {denom, decimals: 6, logo: "https://logos.example/wasp.svg"} : undefined),
-        denomTicker: (denom: string) => (({ubze: "BZE", uhoney: "HONEY", uwasp: "WASP"}) as Record<string, string>)[denom] ?? denom,
+        getAsset: (denom: string) => (denom === "ubze" || denom === "uhoney" ? {denom, decimals: 6} : denom === "uwasp" ? {denom, decimals: 6, logo: "https://logos.example/wasp.svg"} : denom === "uplain" ? {denom, decimals: 6, logo: "/images/token.svg"} : undefined),
+        denomTicker: (denom: string) => (({ubze: "BZE", uhoney: "HONEY", uwasp: "WASP", uplain: "PLAIN"}) as Record<string, string>)[denom] ?? denom,
     }),
     useBalances: () => ({assetsBalances: [], isLoading: false}),
     WalletSendForm: ({defaultRecipient, onClose}: {defaultRecipient?: string; onClose: () => void}) => (
@@ -85,6 +85,14 @@ describe("Treasury", () => {
         expect(within(phoneWasp).getByRole("img")).toHaveAttribute("src", "https://logos.example/wasp.svg");
         expect(within(phoneWasp).getByText("WASP")).toBeInTheDocument();
         expect(within(phoneHoney).getByTestId("treasury-phone-badge")).toHaveTextContent("H");
+    });
+
+    it("R9: a known token whose logo is ui-kit's placeholder shows its letter badge, not the generic image", () => {
+        wrap(<TreasuryPanel treasury={{ok: true, value: [{denom: "uplain", amount: "1000000"}]}} />);
+        const row = screen.getByTestId("treasury-row");
+        expect(within(row).queryByRole("img")).toBeNull();
+        expect(within(row).getByTestId("treasury-badge")).toHaveTextContent("P");
+        expect(within(screen.getByTestId("treasury-phone-row")).getByTestId("treasury-phone-badge")).toHaveTextContent("P");
     });
 
     it("W11: no Send to treasury without a DAO address to send to (no wallet)", () => {

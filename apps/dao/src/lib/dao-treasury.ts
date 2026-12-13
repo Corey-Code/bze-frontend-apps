@@ -8,7 +8,11 @@ export interface TreasuryRow {
     amount: string;
     /** "≈ $9,120"; empty when the token has no price. */
     usd: string;
-    /** The token's logo URL; empty when the app knows none (the letter badge is shown). */
+    /**
+     * The token's logo URL as the app's assets give it: ui-kit's placeholder (`TOKEN_LOGO_PLACEHOLDER`)
+     * for a token without one, empty for a denom the app does not know. `TokenLogo` shows the letter
+     * badge for both, and when the image fails to load.
+     */
     logo: string;
     /** The letter of the badge and its two colours: the logo's fallback. */
     badge: {letter: string; from: string; to: string; ink: string};
@@ -27,7 +31,7 @@ export interface TreasuryCoinInfo {
     amount: (denom: string, amount: string) => string;
     /** The coin's value in USD; null (or zero) when there is no price. */
     usdValue: (coin: {denom: string; amount: string}) => BigNumber | null;
-    /** The token's logo URL; undefined or empty when unknown. */
+    /** The token's logo URL (or ui-kit's placeholder); undefined for an unknown denom. */
     logo?: (denom: string) => string | undefined;
 }
 

@@ -353,6 +353,33 @@ describe("the live treasury (W10): the chain listener re-reads it when coins mov
         expect(shownAmount()).toBe("5");
     });
 
+    it("an older re-read that answers last never replaces the newer one", async () => {
+        const dao = pageDao();
+        const {getBalances} = renderLive(dao, createAddressWatchRegistry());
+        await waitFor(() => expect(shownAmount()).toBe("5"));
+        let answerOld: (coins: {denom: string; amount: string}[]) => void = () => {};
+        getBalances
+            .mockReturnValueOnce(new Promise((resolve) => { answerOld = resolve; }))
+            .mockResolvedValueOnce([{denom: "ubze", amount: "9000000"}]);
+        act(() => feed.onBlock!(block(transfer(OUTSIDER, dao.address), "tx")));
+        act(() => feed.onBlock!(block(transfer(dao.address, OUTSIDER), "block")));
+        await waitFor(() => expect(shownAmount()).toBe("9"));
+        await act(async () => answerOld([{denom: "ubze", amount: "6000000"}]));
+        expect(getBalances).toHaveBeenCalledTimes(3);
+        expect(shownAmount()).toBe("9");
+    });
+
+    it("a re-read that fails keeps the treasury shown", async () => {
+        const dao = pageDao();
+        const {getBalances} = renderLive(dao, createAddressWatchRegistry());
+        await waitFor(() => expect(shownAmount()).toBe("5"));
+        getBalances.mockRejectedValueOnce(new Error("node down"));
+        await act(async () => feed.onBlock!(block(transfer(OUTSIDER, dao.address), "tx")));
+        expect(getBalances).toHaveBeenCalledTimes(2);
+        expect(shownAmount()).toBe("5");
+        expect(screen.getByTestId("treasury-panel")).not.toHaveTextContent("could not be read");
+    });
+
     it("stops watching when the DAO page goes away", async () => {
         const dao = pageDao();
         const registry = createAddressWatchRegistry();
