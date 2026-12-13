@@ -52,7 +52,7 @@ describe("Create a DAO row of the token page", () => {
         expect(row).toHaveTextContent("No reward of HONEY can vote yet. Make it stakable first (above).");
         expect(within(row).queryByRole("link", { name: "Create" })).not.toBeInTheDocument();
         expect(within(row).queryByRole("link", { name: "Make HONEY stakable" })).not.toBeInTheDocument();
-        expect(within(row).getByRole("link", { name: "Create a simple reward with at least 5 days of lock" }).getAttribute("href")).toContain("/reward/new?staking=");
+        expect(within(row).getByRole("link", { name: "Create a simple reward with at least 5 days of lock" }).getAttribute("href")).toMatch(/\/reward\/new\?staking=[^&]+&lock=5/);
     });
 
     it("none eligible with a compounded reward: the reasons and the two wizards, no button", () => {
@@ -62,7 +62,7 @@ describe("Create a DAO row of the token page", () => {
         expect(row).not.toHaveTextContent("(above)");
         expect(within(row).queryByRole("link", { name: "Create" })).not.toBeInTheDocument();
         expect(within(row).getByRole("link", { name: "Make HONEY stakable" }).getAttribute("href")).toContain("/denom-reward/new");
-        expect(within(row).getByRole("link", { name: "Create a simple reward with at least 5 days of lock" }).getAttribute("href")).toContain("/reward/new?staking=");
+        expect(within(row).getByRole("link", { name: "Create a simple reward with at least 5 days of lock" }).getAttribute("href")).toMatch(/\/reward\/new\?staking=[^&]+&lock=5/);
     });
 
     it("asks Scan which DAOs vote with each of the token's sources", async () => {
