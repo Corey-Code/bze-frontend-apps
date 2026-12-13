@@ -1,5 +1,5 @@
 import {beforeEach, describe, expect, it, vi} from "vitest";
-import {render, screen, waitFor, within} from "@testing-library/react";
+import {act, render, screen, waitFor, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
 import BigNumber from "bignumber.js";
@@ -75,6 +75,14 @@ const renderPage = (d: ProposalDeps) =>
 
 const short = () => vi.fn(async () => [{denom: "ubze", amount: "20000000"}]);
 
+/** Waits until the latest treasury read has answered and its answer is in the page's state. */
+async function treasuryApplied(treasury: {mock: {results: Array<{value: unknown}>}}) {
+    await waitFor(() => expect(treasury).toHaveBeenCalled());
+    await act(async () => {
+        await treasury.mock.results[treasury.mock.results.length - 1].value;
+    });
+}
+
 beforeEach(() => {
     wallet.address = undefined;
     clock.now = BEFORE_END;
@@ -98,8 +106,9 @@ describe("the treasury warning and the retry date", () => {
         const treasury = short();
         renderPage(deps(offered, treasury));
         const button = await screen.findByTestId("vote-and-settle-button");
-        await waitFor(() => expect(treasury).toHaveBeenCalledWith(DAO_ADDRESS));
-        // no extra note on the voting page
+        expect(treasury).toHaveBeenCalledWith(DAO_ADDRESS);
+        await treasuryApplied(treasury);
+        // no extra note on the voting page, with the short answer applied
         expect(screen.queryByTestId("treasury-short")).toBeNull();
         await userEvent.click(button);
         const dialog = screen.getByTestId("vote-and-settle-dialog");
@@ -115,9 +124,20 @@ describe("the treasury warning and the retry date", () => {
         const treasury = vi.fn(async () => [{denom: "ubze", amount: "50000000"}]);
         renderPage(deps(offered, treasury));
         const button = await screen.findByTestId("vote-and-settle-button");
-        await waitFor(() => expect(treasury).toHaveBeenCalled());
+        await treasuryApplied(treasury);
         await userEvent.click(button);
         expect(within(screen.getByTestId("vote-and-settle-dialog")).queryByTestId("treasury-short")).toBeNull();
+    });
+
+    it("vote yes and settle on a proposal without actions: the treasury is not read", async () => {
+        wallet.address = ME;
+        const textOnly = {...RESPONSE, proposal: {...PROPOSAL, expedited: true, msgs: [], yes: "690", no: "0", abstain: "0"}};
+        const treasury = vi.fn(async () => [{denom: "ubze", amount: "0"}]);
+        renderPage(deps(textOnly, treasury));
+        await userEvent.click(await screen.findByTestId("vote-and-settle-button"));
+        expect(screen.getByTestId("vote-and-settle-dialog")).toBeInTheDocument();
+        expect(treasury).not.toHaveBeenCalled();
+        expect(screen.queryByTestId("treasury-short")).toBeNull();
     });
 
     it("a settle after the retry window closed: it can't be retried, with the same date text; it never blocks", async () => {
@@ -138,7 +158,9 @@ describe("the treasury warning and the retry date", () => {
         const treasury = short();
         renderPage(deps(ended, treasury));
         await screen.findByTestId("settle-banner");
-        await waitFor(() => expect(treasury).toHaveBeenCalled());
+        // without the deposit these 20 BZE are short of the 50 BZE: once the answer is applied, no warning
+        await treasuryApplied(treasury);
+        expect(screen.getByTestId("settle-banner")).toBeInTheDocument();
         expect(screen.queryByTestId("treasury-short")).toBeNull();
     });
 });

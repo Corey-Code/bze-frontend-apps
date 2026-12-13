@@ -21,7 +21,7 @@ const SPENDS_NOTHING: readonly string[] = [
     '/bze.dao.MsgAcceptAdminNomination',
 ];
 
-/** One token the treasury holds too little of: what the actions take, what it holds, and the difference (base units). */
+/** One token the treasury holds too little of: what the actions take, what it holds now, and what is missing (base units; a kept deposit on its way in is not missing). */
 export interface TreasuryShortfall {
     denom: string;
     needed: string;
@@ -68,7 +68,11 @@ function coinsOf(value: unknown): DaoCoin[] | null {
     return coins;
 }
 
-/** The deposit the first settle of a passing proposal sends to the treasury before the actions run; null when none does. */
+/**
+ * The kept deposit a first settle would send to the treasury before the actions run, assuming it passes: any `VOTING`
+ * proposal whose pinned rules keep the deposit (NEVER) for the TREASURY. The caller only warns before a settle that
+ * passes (a passing or early settle, or a vote-and-settle), so the assumption holds where it is used. Null otherwise.
+ */
 function depositIntoTreasury(p: TreasuryCheckInput['proposal']): DaoCoin | null {
     if (!p || p.status !== 'VOTING' || !p.deposit) return null;
     const policy = p.config?.deposit_refund_policy ?? null;
@@ -132,9 +136,11 @@ export function checkTreasury({msgs, daoAddress, treasury, params, proposal}: Tr
     const shortfalls: TreasuryShortfall[] = [];
     for (const {denom, amount} of spend) {
         const needed = new BigNumber(amount);
-        // a token the treasury does not list is a balance of 0; a kept deposit on its way in counts in its own token
-        const held = [...treasury, ...(deposit ? [deposit] : [])].filter((c) => c.denom === denom).reduce((total, c) => total.plus(c.amount), new BigNumber(0));
-        if (needed.gt(held)) shortfalls.push({denom, needed: needed.toFixed(0), held: held.toFixed(0), short: needed.minus(held).toFixed(0)});
+        // a token the treasury does not list is a balance of 0
+        const held = treasury.filter((c) => c.denom === denom).reduce((total, c) => total.plus(c.amount), new BigNumber(0));
+        // a kept deposit on its way in counts in its own token for the comparison only: `held` stays what the treasury holds now
+        const available = deposit && deposit.denom === denom ? held.plus(deposit.amount) : held;
+        if (needed.gt(available)) shortfalls.push({denom, needed: needed.toFixed(0), held: held.toFixed(0), short: needed.minus(available).toFixed(0)});
     }
     return shortfalls.length > 0 ? {state: 'short', spend, shortfalls, payments, creations} : {state: 'covered', spend};
 }

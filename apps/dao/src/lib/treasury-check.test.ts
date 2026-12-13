@@ -106,9 +106,9 @@ describe("checkTreasury: a kept deposit the settle sends to the treasury before 
 
     it("NEVER refunded and kept in the TREASURY: the deposit counts as held at the first settle (a settle, an early settle, a vote-and-settle)", () => {
         expect(run(proposal("NEVER", "TREASURY"))).toEqual({state: "covered", spend: [{denom: "ubze", amount: "80000000"}]});
-        // still short when the deposit is not enough: it is counted in what the treasury holds
+        // still short when the deposit is not enough: `held` is the balance now, the deposit only lowers what is missing
         expect(run(proposal("NEVER", "TREASURY"), [{denom: "ubze", amount: "10000000"}])).toMatchObject({
-            state: "short", shortfalls: [{denom: "ubze", needed: "80000000", held: "50000000", short: "30000000"}],
+            state: "short", shortfalls: [{denom: "ubze", needed: "80000000", held: "10000000", short: "30000000"}],
         });
         // a treasury that does not hold the token yet gets it from the deposit alone
         expect(run(proposal("NEVER", "TREASURY"), [], [pay("40000000")]).state).toBe("covered");
@@ -128,6 +128,16 @@ describe("checkTreasury: a kept deposit the settle sends to the treasury before 
 
     it("a retry: the deposit left at the first settle and the balance already holds it", () => {
         expect(run(proposal("NEVER", "TREASURY", "EXECUTION_FAILED"))).toMatchObject({state: "short", shortfalls: [{denom: "ubze", held: "47500000"}]});
+    });
+
+    it("the warning names the treasury's balance now, not the deposit on its way in", () => {
+        const w = treasuryWarnings(run(proposal("NEVER", "TREASURY"), [{denom: "ubze", amount: "10000000"}]), format, "13 Nov, 11:20 UTC");
+        expect(w.settle).toBe("The treasury holds 10 BZE and this proposal pays 80 BZE. Settling now records the result, but the payment fails. It can be retried until 13 Nov, 11:20 UTC once the treasury has the funds.");
+    });
+
+    it("a deposit of 0 is the same as no deposit", () => {
+        expect(run(proposal("NEVER", "TREASURY", "VOTING", {denom: "ubze", amount: "0"}))).toEqual(run(proposal("NEVER", "TREASURY", "VOTING", null)));
+        expect(run(proposal("NEVER", "TREASURY", "VOTING", {denom: "ubze", amount: "0"}), [], [pay("1")])).toMatchObject({state: "short", shortfalls: [{held: "0", short: "1"}]});
     });
 
     it("unknown rules, or no deposit, count nothing", () => {
