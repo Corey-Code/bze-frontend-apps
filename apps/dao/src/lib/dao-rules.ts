@@ -1,4 +1,4 @@
-import type {DaoConfig, DaoCoin, DaoParams, DaoType} from '@bze/bze-ui-kit';
+import {DAO_RULE_NAMES, type DaoConfig, type DaoCoin, type DaoParams, type DaoType} from '@bze/bze-ui-kit';
 import BigNumber from 'bignumber.js';
 import {formatDuration, formatRatio} from './format';
 
@@ -75,9 +75,9 @@ export function describeRules(
 ): RulesView {
     const stake = type === 'DAO_TYPE_STAKE';
     const rows: RuleRow[] = [
-        {id: 'quorum', label: 'Quorum', value: stake ? `${pct(config.min_quorum)} of all voting power must vote` : `${pct(config.min_quorum)} of members must vote`},
-        {id: 'threshold', label: 'To pass', value: `More than ${pct(config.threshold)} of yes + no`},
-        {id: 'voting-period', label: 'Voting', value: durationText(config.voting_period)},
+        {id: 'quorum', label: DAO_RULE_NAMES.turnout, value: stake ? `${pct(config.min_quorum)} of all voting power must vote` : `${pct(config.min_quorum)} of members must vote`},
+        {id: 'threshold', label: DAO_RULE_NAMES.yes, value: `More than ${pct(config.threshold)} of yes + no`},
+        {id: 'voting-period', label: DAO_RULE_NAMES.votingTime, value: durationText(config.voting_period)},
     ];
 
     if (!config.allow_expedite) {

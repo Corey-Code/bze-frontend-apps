@@ -22,7 +22,7 @@ const dataOf = (over: Partial<typeof PROPOSAL>, daoType = "DAO_TYPE_STAKE"): Pro
 });
 
 describe("TallyPanel", () => {
-    it("a stake proposal: the votes cast as one bar, Turnout and Yes share with Met, and what would happen if voting ended now", () => {
+    it("a stake proposal: the votes cast as one bar, Turnout and Yes with Met, and what would happen if voting ended now", () => {
         wrap(<TallyPanel model={modelOf({})} formatWeight={(a) => `${a} HONEY`} />);
         // 300 / 100 / 50 of the 450 cast
         expect(Array.from(screen.getByTestId("tally-stack").children).map((c) => c.getAttribute("data-option"))).toEqual(["yes", "no", "abstain"]);

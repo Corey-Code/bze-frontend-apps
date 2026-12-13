@@ -108,8 +108,8 @@ export const RulesForm = ({fields, onChange, ctx, error}: ActionFormProps) => {
             editedFrom: 'Changed from the current rules',
             resetLabel: 'Reset to current',
         },
-        // a Token community deposit is in the staked token, or BZE for a member list (as before)
-        ...daoRulesPresets(depositDenom),
+        // Token community for a Stakers DAO only: its deposit is in the staked token and follows its supply
+        ...daoRulesPresets({stake, depositDenom, supplyOf: ctx.supplyOf}),
     ];
 
     return (

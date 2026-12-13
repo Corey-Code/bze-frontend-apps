@@ -13,11 +13,20 @@ const addr = (n: number) => toBech32('bze', new Uint8Array(20).fill(n))
 const CREATOR = addr(1)
 
 // The wallet, assets and fee hooks are fed directly; the chain reads go through `services`.
-const {txMock, chain} = vi.hoisted(() => ({txMock: {current: undefined as unknown as CreateDaoTx}, chain: {address: undefined as string | undefined}}))
+const {txMock, chain, supply} = vi.hoisted(() => ({
+    txMock: {current: undefined as unknown as CreateDaoTx},
+    chain: {address: undefined as string | undefined},
+    // HONEY's total supply in base units (6 decimals): 20,000,000 HONEY, a 1,000 HONEY Token community deposit
+    supply: {honey: BigInt('20000000000000')},
+}))
 
 vi.mock('@interchain-kit/react', () => ({useChain: () => ({address: chain.address ?? CREATOR})}))
 vi.mock('../../hooks/useAssets', () => ({
-    useAssets: () => ({denomTicker: (d: string) => (d === 'ubze' ? 'BZE' : d.split('/').pop()!.toUpperCase()), denomDecimals: () => 6}),
+    useAssets: () => ({
+        denomTicker: (d: string) => (d === 'ubze' ? 'BZE' : d.split('/').pop()!.toUpperCase()),
+        denomDecimals: () => 6,
+        getAsset: (d: string) => (d === 'factory/bze1x/honey' ? {denom: d, decimals: 6, supply: supply.honey} : undefined),
+    }),
 }))
 vi.mock('../../hooks/useBalances', () => ({useBalance: (denom: string) => ({balance: {denom, amount: new BigNumber('900000000000')}})}))
 vi.mock('../../hooks/useTx', () => ({useBZETx: () => ({tx: (...a: Parameters<CreateDaoTx>) => txMock.current(...a)})}))
@@ -64,6 +73,7 @@ beforeEach(() => {
     cleanup()
     txMock.current = vi.fn(async () => true)
     chain.address = undefined
+    supply.honey = BigInt('20000000000000')
     // jsdom lacks what Chakra's Select (zag, the rules step's selects) touches
     Element.prototype.scrollTo = vi.fn()
     Element.prototype.scrollIntoView = vi.fn()
@@ -99,6 +109,21 @@ describe('CreateDaoFlow with a locked type and staking token', () => {
         expect(screen.getByTestId('preset-token-community').getAttribute('data-checked')).toBe('')
         next('Continue to review')
         expect((await screen.findByTestId('review-proposal deposit')).textContent).toContain('1,000 HONEY')
+    })
+
+    it('the preset deposit follows the token\'s supply', async () => {
+        supply.honey = BigInt('640000000000000') // 640,000,000 HONEY
+        renderFlow({preset, locked: {type: true, stakingDenom: HONEY}})
+        await screen.findByTestId('create-dao-flow')
+        next(); await screen.findByTestId('source-picker')
+        next(); next()
+        await waitFor(() => expect(current()).toBe('step-rules'))
+        expect(screen.getByTestId('preset-token-community').getAttribute('data-checked')).toBe('')
+        expect(screen.queryByTestId('rules-edited')).toBeNull()
+        next('Continue to review')
+        expect((await screen.findByTestId('review-proposal deposit')).textContent).toContain('30,000 HONEY')
+        expect(screen.getByTestId('review-rules').textContent).toContain('Token community')
+        expect(screen.getByTestId('review-rules').textContent).not.toContain('edited')
     })
 
     it('the rules step: a field error says how many fields to fix, an edit keeps the preset, the coins pin BZE then the staked token', async () => {

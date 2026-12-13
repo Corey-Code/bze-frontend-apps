@@ -15,7 +15,7 @@ const value = (rules: ReturnType<typeof describeRules>, id: string) => rules.row
 describe("describeRules", () => {
     it("quorum, to pass and the voting period in the boards' words", () => {
         const rules = describeRules("DAO_TYPE_STAKE", config(), PARAMS, fmt);
-        expect(rules.rows.map((r) => r.label)).toEqual(["Quorum", "To pass", "Voting", "Expedited", "Who can propose", "Proposal cost", "Deposit"]);
+        expect(rules.rows.map((r) => r.label)).toEqual(["Turnout", "Yes", "Voting time", "Expedited", "Who can propose", "Proposal cost", "Deposit"]);
         expect(value(rules, "quorum")).toBe("40 % of all voting power must vote");
         expect(value(rules, "threshold")).toBe("More than 50 % of yes + no");
         expect(value(rules, "voting-period")).toBe("3 days");

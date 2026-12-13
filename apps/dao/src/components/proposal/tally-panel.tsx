@@ -1,6 +1,7 @@
 'use client';
 
 import type {ReactNode} from 'react';
+import {DAO_RULE_NAMES} from '@bze/bze-ui-kit';
 import {Box, chakra, Flex, SimpleGrid} from '@chakra-ui/react';
 import {tallyView, type TallyBar} from '@/lib/proposal-tally';
 import type {ProposalModel} from '@/lib/proposal-model';
@@ -17,9 +18,9 @@ function labelOf(bar: TallyBar, memberList: boolean): string {
     switch (bar.id) {
         case 'quorum':
         case 'expedite-quorum':
-            return 'Turnout';
+            return DAO_RULE_NAMES.turnout;
         case 'threshold':
-            return 'Yes share';
+            return DAO_RULE_NAMES.yes;
         case 'expedite-yes':
             return memberList ? 'Yes of all members' : 'Yes of all voting power';
     }
