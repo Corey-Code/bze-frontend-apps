@@ -5,7 +5,7 @@ import NextLink from 'next/link'
 import { Box, Button, chakra, Field, HStack, Text, VStack } from '@chakra-ui/react'
 import { bze } from '@bze/bzejs'
 import { LuPencil, LuTriangleAlert } from 'react-icons/lu'
-import { Asset, type DaoNameSearch, getChainName, hgVariant, prettyAmount, truncateAddress, useGasFeeEstimate, useToast } from '@bze/bze-ui-kit'
+import { Asset, type DaoNameSearch, getChainName, hgVariant, prettyAmount, truncateAddress, useGasFeeEstimate, useReviewGasFee, useToast } from '@bze/bze-ui-kit'
 import { useChain } from '@interchain-kit/react'
 import { FactoryDialog } from '@/components/ui/factory-dialog'
 import { TxPanel } from '@/components/guided/tx-panel'
@@ -70,7 +70,7 @@ function TransferAdminContent({ asset, open, onClose, onTransferred, initialAddr
     const ticker = asset.ticker
     const { address } = useChain(getChainName())
     const { toast } = useToast()
-    const gasFee = useGasFeeEstimate('change-admin')
+    const tableFee = useGasFeeEstimate('change-admin')
 
     const [recipient, setRecipient] = useState(initialAddress)
     const [touched, setTouched] = useState(false)
@@ -97,12 +97,15 @@ function TransferAdminContent({ asset, open, onClose, onTransferred, initialAddr
         onClose()
         toast.success(`${ticker} admin transferred`)
     }
-    const { submit, panelProps } = useWizardTx(buildMsgs, {
+    const { submit, panelProps, simulateFee } = useWizardTx(buildMsgs, {
         title: `Transfer admin of ${ticker}`,
         onDone,
         onEdit: () => setStep('review'),
         href: adminTxHref(asset.denom, 'transfer'),
     })
+
+    // The real fee, simulated once the review is showing; the table estimate until then.
+    const gasFee = useReviewGasFee({ estimate: tableFee, messages: step === 'review' ? buildMsgs() : undefined, simulateFee })
 
     // Confirmed: nothing more to read here, the section shows the new admin.
     const confirmed = panelProps?.status === 'confirmed'

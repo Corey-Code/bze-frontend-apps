@@ -3,7 +3,7 @@
 import React from 'react'
 import { Box, chakra, HStack, Text, VStack } from '@chakra-ui/react'
 import { LuCircleAlert, LuTriangleAlert } from 'react-icons/lu'
-import { FeeCoin, TxSpec, prettyAmount } from '@bze/bze-ui-kit'
+import { FeeCoin, type SimulateFee, TxSpec, prettyAmount, useReviewGasFee } from '@bze/bze-ui-kit'
 import { useFeePayment } from '@/hooks/useFeePayment'
 import { CoinRow, PayRow, TextRow, spentBesidesFee } from './pay-panel'
 import { Question } from './question'
@@ -33,6 +33,14 @@ interface ReviewStepProps {
     leaves: PayRow[];
     moduleFee?: FeeCoin;
     txKind?: TxSpec;
+    /**
+     * Builds the messages the wallet will sign. When given with `simulateFee`, the Network fee row
+     * shows the real fee, simulated once while this step is the active one, instead of the table
+     * estimate; a failed simulation keeps the estimate. Only the row changes: the balance check
+     * keeps the estimate, which is a ceiling.
+     */
+    buildMessages?: () => Parameters<SimulateFee>[0] | undefined;
+    simulateFee?: SimulateFee;
     /** Fees still loading (useCreationFees). */
     isLoading?: boolean;
     /** The fee params query failed: the action stays disabled. */
@@ -77,10 +85,15 @@ function Group({ label, children }: { label: string; children: React.ReactNode }
 export function ReviewStep({
     number, total, state, direction, title = 'Review', question = 'Everything right?',
     leaves, moduleFee, txKind, isLoading, feeUnknown, gets, getsLabel = 'You get', extra = [], permanent = [],
-    submitLabel, onSubmit, disabled, onBack, blocker, children, feeFirst,
+    submitLabel, onSubmit, disabled, onBack, blocker, children, feeFirst, buildMessages, simulateFee,
 }: ReviewStepProps) {
     const payment = useFeePayment(moduleFee, txKind, spentBesidesFee(leaves, moduleFee), { feeFirst })
     const cantPay = Boolean(moduleFee) && !payment.isLoading && payment.method === 'insufficient'
+    const reviewFee = useReviewGasFee({
+        estimate: payment.gasFee,
+        messages: state === 'active' && txKind && !feeUnknown ? buildMessages?.() : undefined,
+        simulateFee,
+    })
     const hasGas = Boolean(txKind) && payment.gasFee.amount.gt(0)
 
     return (
@@ -110,7 +123,7 @@ export function ReviewStep({
                                 : <TextRow key={`${row.label}-${i}`} label={row.label} value={row.text ?? ''} info={row.info} />
                             )}
                             {hasGas && (
-                                <TextRow label="Network fee" value={`≈ ${prettyAmount(payment.gasFee.displayAmount)} ${payment.gasFee.ticker}`} />
+                                <TextRow label="Network fee" value={`≈ ${prettyAmount(reviewFee.displayAmount)} ${reviewFee.ticker}`} />
                             )}
                         </>
                     )}

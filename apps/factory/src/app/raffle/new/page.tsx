@@ -195,7 +195,7 @@ function RaffleFormContent() {
         refresh()
         if (input) setDone({ input, hash })
     }
-    const { submit, panelProps, locked } = useWizardTx<RaffleDoneInput>(buildMsgs, {
+    const { submit, panelProps, locked, simulateFee } = useWizardTx<RaffleDoneInput>(buildMsgs, {
         title: ticker ? `Start ${ticker} raffle` : 'Start raffle',
         onDone,
     })
@@ -388,6 +388,8 @@ function RaffleFormContent() {
                 </>
             ) : (
                 <ReviewStep
+                    buildMessages={buildMsgs}
+                    simulateFee={simulateFee}
                     {...steps.step('review')}
                     question="Everything right?"
                     leaves={payRows}

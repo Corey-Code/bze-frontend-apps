@@ -159,7 +159,7 @@ function PoolNewContent() {
         void updateLiquidityPools()
         if (input) setDone({ input, hash })
     }, [updateLiquidityPools])
-    const { submit, panelProps, locked } = useWizardTx<PoolDoneInput>(buildMsgs, { title: `Create pool ${pair}`, onDone })
+    const { submit, panelProps, locked, simulateFee } = useWizardTx<PoolDoneInput>(buildMsgs, { title: `Create pool ${pair}`, onDone })
 
     if (done) return <PoolDone input={done.input} hash={done.hash} />
 
@@ -311,6 +311,8 @@ function PoolNewContent() {
                 <TxPanel {...panelProps} />
             ) : (
                 <ReviewStep
+                    buildMessages={buildMsgs}
+                    simulateFee={simulateFee}
                     {...steps.step('review')}
                     question="Everything right?"
                     leaves={payRows}

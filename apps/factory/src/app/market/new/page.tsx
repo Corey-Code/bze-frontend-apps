@@ -91,7 +91,7 @@ function MarketNewContent() {
         void updateMarkets()
         if (input) setDone({ input, hash })
     }, [updateMarkets])
-    const { submit, panelProps, locked } = useWizardTx<MarketDoneInput>(buildMsgs, { title: `Create market ${pair}`, onDone })
+    const { submit, panelProps, locked, simulateFee } = useWizardTx<MarketDoneInput>(buildMsgs, { title: `Create market ${pair}`, onDone })
 
     if (done) return <MarketDone input={done.input} hash={done.hash} />
 
@@ -165,6 +165,8 @@ function MarketNewContent() {
                 <TxPanel {...panelProps} />
             ) : (
                 <ReviewStep
+                    buildMessages={buildMsgs}
+                    simulateFee={simulateFee}
                     {...steps.step('review')}
                     question="Everything right?"
                     leaves={payRows}

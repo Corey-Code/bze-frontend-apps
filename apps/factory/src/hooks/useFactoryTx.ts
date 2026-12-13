@@ -64,7 +64,7 @@ export function txKindsOf(msgs: ReadonlyArray<{ typeUrl: string; value?: unknown
  * `toasts: false` (the wizard's own transaction panel), the refusal goes to `onFailure` instead.
  */
 export function useFactoryTx() {
-    const { tx: bzeTx, progressTrack } = useBZETx()
+    const { tx: bzeTx, progressTrack, simulateFee } = useBZETx()
     const { estimate: estimateGasFee } = useGasFeeEstimator()
     const { getBalanceByDenom } = useBalances()
     const { denomTicker, denomDecimals } = useAssets()
@@ -96,5 +96,5 @@ export function useFactoryTx() {
         [bzeTx, estimateGasFee, getBalanceByDenom, denomDecimals, denomTicker, toast]
     )
 
-    return useMemo(() => ({ tx, progressTrack }), [tx, progressTrack])
+    return useMemo(() => ({ tx, progressTrack, simulateFee }), [tx, progressTrack, simulateFee])
 }

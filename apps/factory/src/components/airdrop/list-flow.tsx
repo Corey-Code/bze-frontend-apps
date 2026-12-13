@@ -532,6 +532,8 @@ export function ListAirdrop({ initialDenom, onTarget }: ListAirdropProps) {
         <TxPanel {...wizard.panelProps} />
     ) : (
         <ReviewStep
+            buildMessages={buildMsgs}
+            simulateFee={wizard.simulateFee}
             {...steps.step('review')}
             question="Everything right?"
             leaves={[
