@@ -27,6 +27,7 @@ import {
     ReviewStep,
     SubmitNote,
     TxPanel,
+    WarningNote,
     useGuidedSteps,
 } from '@/components/guided'
 import { createTokenMsgs, createdDenom } from '@/components/token-wizard/create-token-msgs'
@@ -75,7 +76,7 @@ function TokenNewContent() {
     const [done, setDone] = useState<{ input: TokenDoneInput; hash: string } | undefined>(undefined)
 
     const validation = useTokenWizardValidation(form)
-    const { errors, isDetailsValid, isSupplyValid, isPermissionsValid } = validation
+    const { errors, warnings, isDetailsValid, isSupplyValid, isPermissionsValid } = validation
 
     // Once broadcast, the chain changes under the form: keep the answers until Done.
     const broadcast = useWizardTxBroadcast()
@@ -206,6 +207,7 @@ function TokenNewContent() {
                             <Field.ErrorText>{errorFor('symbol')}</Field.ErrorText>
                         </Field.Root>
                     </Grid>
+                    {warnings.map(w => <WarningNote key={w}>{w}</WarningNote>)}
                     <Field.Root invalid={errorFor('description') !== ''}>
                         <Field.Label>Description <Optional /></Field.Label>
                         <Textarea
@@ -321,6 +323,7 @@ function TokenNewContent() {
                     disabled={!address || !isComplete}
                     onBack={steps.back}
                 >
+                    {warnings.map(w => <WarningNote key={w}>{w}</WarningNote>)}
                     {!address ? (
                         <SubmitNote>Connect your wallet.</SubmitNote>
                     ) : !isBalanceLoading && !canPayFee && (

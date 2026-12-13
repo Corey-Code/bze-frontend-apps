@@ -15,10 +15,12 @@ type TxOpts = {
     onSuccess?: (res: { txhash: string; height: number; code: number }) => void;
     onFailure?: (reason: string, details?: { stage: string }) => void;
 };
-const { wallet, assetDenoms, feeState, payment, setupState, navigateMock, txMock, refreshAssetsAfterTxMock, daoQueries } = vi.hoisted(() => ({
+const { wallet, assetDenoms, knownAssets, feeState, payment, setupState, navigateMock, txMock, refreshAssetsAfterTxMock, daoQueries } = vi.hoisted(() => ({
     daoQueries: { supported: vi.fn(), byAddress: vi.fn(), controller: vi.fn() },
     wallet: { address: "bze1z3mkcr2jz424w6m49frgjmy9uhlrx69phqwg3l" as string | undefined },
     assetDenoms: { current: [] as string[] },
+    // Listed tokens with a ticker/name, for the native/verified identity checks.
+    knownAssets: { current: [] as { denom: string; ticker: string; name: string; verified: boolean }[] },
     feeState: { fee: { denom: "ubze", amount: "25000000000" } as { denom: string; amount: string } | undefined },
     payment: { canPayFee: true },
     setupState: { pools: [] as { id: string; base: string; quote: string }[] },
@@ -60,7 +62,7 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => {
     return {
         ...actual,
         useAssetsContext: () => ({ refreshAssetsAfterTx: refreshAssetsAfterTxMock }),
-        useAssets: () => ({ assets: assetDenoms.current.map(denom => ({ denom })), denomTicker: (d: string) => d }),
+        useAssets: () => ({ assets: [...assetDenoms.current.map(denom => ({ denom })), ...knownAssets.current], denomTicker: (d: string) => d }),
         useAsset: (denom: string) => ({
             asset: denom === "ubze" ? { denom: "ubze", ticker: "BZE", decimals: 6, logo: "" } : undefined,
             isLoading: false,
@@ -150,6 +152,7 @@ beforeEach(() => {
     daoQueries.controller.mockReset().mockResolvedValue({ controller: "bze1x", end_reason: "SELF_OWNED", path: [] });
     wallet.address = ME;
     assetDenoms.current = [];
+    knownAssets.current = [];
     feeState.fee = { denom: "ubze", amount: "25000000000" };
     payment.canPayFee = true;
     setupState.pools = [];
@@ -217,6 +220,44 @@ describe("Create a token (/token/new)", { timeout: 20_000 }, () => {
             await userEvent.type(screen.getByPlaceholderText("e.g. HONEY"), "honey");
             await userEvent.tab();
             expect(screen.getByText("A token with this symbol already exists in your account — pick another one.")).toBeInTheDocument();
+        });
+
+        it("blocks the native token's ticker and name", async () => {
+            renderPage();
+            const q = step("Details");
+            await userEvent.type(within(q).getByPlaceholderText("e.g. Honey"), "beezee");
+            await userEvent.type(within(q).getByPlaceholderText("e.g. HONEY"), "bze");
+            await userEvent.tab();
+            expect(screen.getByText("BeeZee is the name of the chain's native token. Pick another one.")).toBeInTheDocument();
+            expect(screen.getByText("BZE is the ticker of BeeZee, the chain's native token. Pick another one.")).toBeInTheDocument();
+            expect(button(q, "Continue")).toBeDisabled();
+        });
+
+        it("warns, without blocking, when the ticker or name is a verified token's", async () => {
+            knownAssets.current = [
+                { denom: "ibc/ATOM", ticker: "ATOM", name: "Cosmos Hub", verified: true },
+                { denom: "factory/bze1x/uvdl", ticker: "VDL", name: "Vidulum", verified: true },
+            ];
+            renderPage();
+            const q = step("Details");
+            await userEvent.type(within(q).getByPlaceholderText("e.g. Honey"), "vidulum");
+            await userEvent.type(within(q).getByPlaceholderText("e.g. HONEY"), "atom");
+            expect(within(q).getByText("ATOM is already the ticker of Cosmos Hub (verified). Holders may confuse the two.")).toBeInTheDocument();
+            expect(within(q).getByText("Vidulum is already the name of VDL (verified). Holders may confuse the two.")).toBeInTheDocument();
+            expect(button(q, "Continue")).toBeEnabled();
+        });
+
+        it("doesn't warn about unverified tokens or unrelated names", async () => {
+            knownAssets.current = [
+                { denom: "ibc/ATOM", ticker: "ATOM", name: "Cosmos Hub", verified: true },
+                { denom: "factory/bze1x/uhoney", ticker: "HONEY", name: "Honey", verified: false },
+            ];
+            renderPage();
+            const q = step("Details");
+            await userEvent.type(within(q).getByPlaceholderText("e.g. Honey"), "Honey");
+            await userEvent.type(within(q).getByPlaceholderText("e.g. HONEY"), "honey");
+            expect(within(q).queryByText(/Holders may confuse the two/)).not.toBeInTheDocument();
+            expect(button(q, "Continue")).toBeEnabled();
         });
 
         it("takes an optional description up to 512 characters", async () => {
@@ -380,6 +421,15 @@ describe("Create a token (/token/new)", { timeout: 20_000 }, () => {
             expect(q).toHaveTextContent("AdminYou");
             expect(q).not.toHaveTextContent("mint and edit details");
             expect(within(q).queryByRole("region", { name: "Permanent" })).not.toBeInTheDocument();
+            expect(createButton()).toBeEnabled();
+        });
+
+        it("repeats the verified-token warning and still allows Create token", async () => {
+            knownAssets.current = [{ denom: "factory/bze1x/uhoney", ticker: "HONEY", name: "Honey Coin", verified: true }];
+            renderPage();
+            await answerAll();
+            const q = step("Review");
+            expect(within(q).getByText("HONEY is already the ticker of Honey Coin (verified). Holders may confuse the two.")).toBeInTheDocument();
             expect(createButton()).toBeEnabled();
         });
 
