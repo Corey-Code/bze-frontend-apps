@@ -32,6 +32,10 @@ function amountProblem(amount: string, balance: BigNumber, decimals: number): st
     return "";
 }
 
+/** The longest memo, and its error text: the same rule and words as ui-kit's wallet sidebar. */
+const MEMO_MAX_LENGTH = 256;
+const MEMO_TOO_LONG = `Memo must be less than or equal to ${MEMO_MAX_LENGTH} characters`;
+
 function FieldError({id, children}: { id: string; children: React.ReactNode }) {
     return <chakra.span id={id} role="alert" fontSize="13px" color={ts.danger} px="4px">{children}</chakra.span>;
 }
@@ -47,6 +51,7 @@ export function SendForm({asset}: { asset: Asset }) {
     const maxSpendable = useMaxSpendable(asset.denom, "send");
     const [recipient, setRecipient] = useState("");
     const [amount, setAmount] = useState("");
+    const [memo, setMemo] = useState("");
     const [isSubmitting, setIsSubmitting] = useState(false);
 
     const affordability = useCanAffordTx({
@@ -58,7 +63,8 @@ export function SendForm({asset}: { asset: Asset }) {
     const amountError = amount === ""
         ? ""
         : amountProblem(amount, uAmountToBigNumberAmount(balance.amount, asset.decimals), asset.decimals) || affordability.message;
-    const canSend = Boolean(address) && recipient !== "" && amount !== "" && !recipientError && !amountError
+    const memoError = memo.length > MEMO_MAX_LENGTH ? MEMO_TOO_LONG : "";
+    const canSend = Boolean(address) && recipient !== "" && amount !== "" && !recipientError && !amountError && !memoError
         && !affordability.isLoading && !isSubmitting;
 
     const submit = async (event: React.FormEvent) => {
@@ -72,9 +78,10 @@ export function SendForm({asset}: { asset: Asset }) {
                 toAddress: recipient,
                 amount: [{denom: asset.denom, amount: amountToUAmount(amount, asset.decimals)}],
             });
-            if (await tx([msg])) {
+            if (await tx([msg], memo !== "" ? {memo} : undefined)) {
                 setRecipient("");
                 setAmount("");
+                setMemo("");
             }
         } finally {
             setIsSubmitting(false);
@@ -125,6 +132,16 @@ export function SendForm({asset}: { asset: Asset }) {
                     Max
                 </chakra.button>
             </Flex>
+            <TsField
+                label="Memo (optional)"
+                fontSize="16px"
+                autoComplete="off"
+                value={memo}
+                onChange={(event) => setMemo(event.target.value)}
+                aria-invalid={memoError !== ""}
+                aria-describedby={memoError ? "send-memo-error" : undefined}
+            />
+            {memoError && <FieldError id="send-memo-error">{memoError}</FieldError>}
             <TsButton type="submit" variant="primary" w="100%" minH="52px" fontSize="16px" disabled={!canSend}>
                 {isSubmitting ? (progressTrack || "Waiting for signature…") : `Send ${asset.ticker}`}
             </TsButton>

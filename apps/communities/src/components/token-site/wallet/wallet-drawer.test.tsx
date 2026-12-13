@@ -313,6 +313,50 @@ describe("WalletDrawer", () => {
             expect(msg.value).toEqual({fromAddress: ME, toAddress: FRIEND, amount: [{denom: T, amount: "12479500000"}]});
             await waitFor(() => expect(within(drawer).getByLabelText("Amount")).toHaveValue(""));
         });
+
+        it("sends no memo when the field is left empty", async () => {
+            const {user, drawer} = await renderDrawer();
+
+            await user.click(within(drawer).getByLabelText("Recipient"));
+            await user.paste(FRIEND);
+            await user.type(within(drawer).getByLabelText("Amount"), "10");
+            await user.click(within(drawer).getByRole("button", {name: "Send PAGE"}));
+
+            expect(sdkTx).toHaveBeenCalledTimes(1);
+            expect(sdkTx.mock.calls[0][1]?.memo).toBeUndefined();
+        });
+
+        it("sends the memo with the transfer and clears it after success", async () => {
+            const {user, drawer} = await renderDrawer();
+
+            await user.click(within(drawer).getByLabelText("Recipient"));
+            await user.paste(FRIEND);
+            await user.type(within(drawer).getByLabelText("Amount"), "10");
+            await user.type(within(drawer).getByLabelText("Memo (optional)"), "exchange deposit 42");
+            await user.click(within(drawer).getByRole("button", {name: "Send PAGE"}));
+
+            expect(sdkTx).toHaveBeenCalledTimes(1);
+            expect(sdkTx.mock.calls[0][1]).toEqual({memo: "exchange deposit 42"});
+            await waitFor(() => expect(within(drawer).getByLabelText("Memo (optional)")).toHaveValue(""));
+        });
+
+        it("refuses a memo over 256 characters with the sidebar's message, and takes one of exactly 256", async () => {
+            const {user, drawer} = await renderDrawer();
+
+            await user.click(within(drawer).getByLabelText("Recipient"));
+            await user.paste(FRIEND);
+            await user.type(within(drawer).getByLabelText("Amount"), "10");
+            const memo = within(drawer).getByLabelText("Memo (optional)");
+
+            await user.click(memo);
+            await user.paste("m".repeat(257));
+            expect(within(drawer).getByRole("alert")).toHaveTextContent("Memo must be less than or equal to 256 characters");
+            expect(within(drawer).getByRole("button", {name: "Send PAGE"})).toBeDisabled();
+
+            await user.type(memo, "{Backspace}");
+            expect(within(drawer).queryByRole("alert")).not.toBeInTheDocument();
+            expect(within(drawer).getByRole("button", {name: "Send PAGE"})).toBeEnabled();
+        });
     });
 
     describe("other assets", () => {

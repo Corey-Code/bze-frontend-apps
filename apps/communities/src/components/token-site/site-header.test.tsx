@@ -131,8 +131,16 @@ describe("SiteHeader", () => {
         walletStatus = WalletState.Connected;
         renderHeader();
 
-        expect(screen.getByRole("button", {name: "Open wallet"})).toHaveTextContent("12.48K page");
+        expect(screen.getByRole("button", {name: "Open wallet"})).toHaveTextContent("12,480 page");
         expect(useBalance).toHaveBeenCalledWith(ASSET.denom);
+    });
+
+    it("rounds the balance down like the wallet dialogs, never up", () => {
+        walletStatus = WalletState.Connected;
+        useBalance.mockReturnValue({balance: {denom: ASSET.denom, amount: new BigNumber(1_875_000)}});
+        renderHeader();
+
+        expect(screen.getByRole("button", {name: "Open wallet"})).toHaveTextContent("1.87 page");
     });
 
     it("switches the colour mode", async () => {
