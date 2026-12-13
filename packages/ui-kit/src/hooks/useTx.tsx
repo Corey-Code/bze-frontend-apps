@@ -352,6 +352,8 @@ const useTx = (chainName: string) => {
             : undefined
         let success = false;
         let broadcastHash: string | undefined;
+        // The chain's own log when the broadcast itself was refused (code != 0 before a block).
+        let refusalLog: string | undefined;
         if (signingClient) {
             try {
                 // For IBC MsgTransfer (and similar) we must bypass amino and sign directly,
@@ -377,6 +379,10 @@ const useTx = (chainName: string) => {
                 setProgressTrack("Signing transaction")
                 const broadcastResult = await (activeClient as any).signAndBroadcast(address, msgs, fee, options?.memo ?? getDefaultTxMemo())
                 broadcastHash = broadcastResult?.transactionHash || undefined
+                const refusal = broadcastResult?.broadcastResponse
+                if (refusal && typeof refusal.code === 'number' && refusal.code !== 0 && typeof refusal.log === 'string' && refusal.log) {
+                    refusalLog = refusal.log
+                }
                 if (options?.onBroadcast && broadcastHash) {
                     options.onBroadcast(broadcastHash)
                 }
@@ -428,7 +434,9 @@ const useTx = (chainName: string) => {
                 } else {
                     // Disconnect on any signer-related error — the signing client is out of sync
                     // with the wallet (e.g. account switched outside the UI between sessions).
-                    const errMsg = (e as any)?.message ?? "";
+                    // A refused broadcast makes wait() throw a bare "broadcast failed with code N": the
+                    // chain's log says why, so it takes the error's place.
+                    const errMsg = refusalLog ?? (e as any)?.message ?? "";
                     const isSignerError = [
                         "Failed to retrieve account from signer",
                         "Signer address does not match",

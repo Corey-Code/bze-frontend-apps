@@ -188,3 +188,15 @@ describe('prettyError — wallet and connection', () => {
         expect(prettyError('failed to execute message; message index: 0: order not found')).toMatch(/merged into a newer order/)
     })
 })
+
+// B2/X3: a refused broadcast now hands prettyError the chain's raw log (code 18, ValidateBasic).
+describe('prettyError — broadcast refusals', () => {
+    it('maps the raffle limit refusal (code 18) to the existing sentence', () => {
+        expect(prettyError('can not buy more than 50 tickets: invalid request')).toBe('You can only contribute up to 50 times per transaction.')
+        expect(prettyError('failed to execute message; message index: 0: can not buy more than 50 tickets')).toBe('You can only contribute up to 50 times per transaction.')
+    })
+
+    it('still maps every key when the chain log is the whole text (the old text was "broadcast failed with code N")', () => {
+        expect(prettyError('broadcast failed with code 7')).toMatch(/fee token may not have enough liquidity/)
+    })
+})

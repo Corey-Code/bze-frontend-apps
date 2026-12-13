@@ -209,6 +209,42 @@ describe('useTx toasts and failure details', () => {
         expect(toastMock.error).not.toHaveBeenCalled()
     })
 
+    // The chain refuses the tx at broadcast (code != 0 before a block): interchainjs' wait() then throws a
+    // bare "broadcast failed with code 18", and the chain's reason is only in the broadcast response.
+    it('reads a refused broadcast from the chain\'s log, not from the bare code', async () => {
+        signAndBroadcastMock.mockResolvedValue({
+            transactionHash: 'HASH',
+            broadcastResponse: { code: 18, log: 'failed to execute message; message index: 0: can not buy more than 50 tickets: invalid request' },
+            wait: async () => { throw new Error('Cannot wait for transaction HASH: broadcast failed with code 18') },
+        })
+        const onFailure = vi.fn()
+        const { result } = renderHook(() => useBZETx())
+
+        await act(async () => { await result.current.tx([MSG], { fee: FEE, onFailure }) })
+
+        const copy = 'You can only contribute up to 50 times per transaction.'
+        expect(toastMock.error).toHaveBeenCalledWith(TxStatus.Failed, copy)
+        expect(onFailure).toHaveBeenCalledWith(copy, {
+            stage: 'chain',
+            txHash: 'HASH',
+            rawLog: 'failed to execute message; message index: 0: can not buy more than 50 tickets: invalid request',
+        })
+    })
+
+    it('keeps the bare code when a refused broadcast has no log', async () => {
+        signAndBroadcastMock.mockResolvedValue({
+            transactionHash: 'HASH',
+            broadcastResponse: { code: 7, log: '' },
+            wait: async () => { throw new Error('Cannot wait for transaction HASH: broadcast failed with code 7') },
+        })
+        const onFailure = vi.fn()
+        const { result } = renderHook(() => useBZETx())
+
+        await act(async () => { await result.current.tx([MSG], { fee: FEE, onFailure, toasts: false }) })
+
+        expect(onFailure).toHaveBeenCalledWith(expect.stringContaining('fee token may not have enough liquidity'), expect.objectContaining({ stage: 'chain' }))
+    })
+
     it('reports a wait that gave up after broadcast as the timeout stage', async () => {
         signAndBroadcastMock.mockResolvedValue({
             transactionHash: 'HASH',
