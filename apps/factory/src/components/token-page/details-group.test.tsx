@@ -15,7 +15,16 @@ vi.mock("@/hooks/useRegistryListing", () => ({ useRegistryListing: () => ({ stat
 vi.mock("@/components/manage/brand-kit-card", () => ({ BrandKitCard: () => null }));
 vi.mock("@/hooks/useTokenMetadata", () => ({
     useTokenMetadata: () => ({
-        metadata: { name: "Honey", description: "Sweet", base: DENOM } as unknown as MetadataSDKType,
+        metadata: {
+            name: "Honey",
+            description: "Sweet",
+            base: DENOM,
+            display: "honey",
+            symbol: "HONEY",
+            denom_units: [{ denom: DENOM, exponent: 0, aliases: [] }, { denom: "honey", exponent: 6, aliases: [] }],
+            uri: "",
+            uri_hash: "",
+        } as MetadataSDKType,
         isLoading: false,
         refresh: vi.fn(),
     }),

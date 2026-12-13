@@ -169,7 +169,7 @@ describe("token page: the seven admin states", () => {
         await renderSettled();
         expect(screen.getByTestId("owner-badge")).toHaveTextContent("Created by you · you are admin");
         expect(screen.getByRole("button", { name: "Mint" })).toBeInTheDocument();
-        expect(within(screen.getByTestId("metadata-item")).getByRole("button", { name: "View" })).toBeInTheDocument();
+        expect(within(screen.getByTestId("metadata-item")).getByRole("button", { name: "Edit" })).toBeInTheDocument();
         const permissions = within(screen.getByTestId("permissions-section"));
         expect(permissions.getByTestId("permissions-status")).toHaveTextContent(/^Admin: your wallet$/);
         expect(permissions.getByTestId("transfer-admin-item")).toBeInTheDocument();
@@ -385,7 +385,7 @@ describe("token page", () => {
         expect(screen.queryByText("Create a simple reward")).not.toBeInTheDocument();
     });
 
-    it("labels: Create DEX market, Create, View, and a grey You created it badge", async () => {
+    it("labels: Create DEX market, Create, Edit, and a grey You created it badge", async () => {
         m.pools = [{ id: "p1", base: DENOM, quote: "ubze", lp_denom: "ulp_tok_ubze", reserve_base: "2000000", reserve_quote: "1000000", creator: OWNER }];
         await renderSettled();
         const pair = within(screen.getByTestId("pair-item"));
@@ -393,7 +393,7 @@ describe("token page", () => {
         expect(screen.queryByText("Pair with another token")).not.toBeInTheDocument();
         expect(within(screen.getByTestId("compounded-item")).getByRole("button", { name: "Create" })).toBeInTheDocument();
         expect(screen.queryByRole("link", { name: "Make TOK stakable" })).not.toBeInTheDocument();
-        expect(within(screen.getByTestId("metadata-item")).getByRole("button", { name: "View" })).toBeInTheDocument();
+        expect(within(screen.getByTestId("metadata-item")).getByRole("button", { name: "Edit" })).toBeInTheDocument();
         expect(within(screen.getByTestId("brand-kit-item")).getByRole("link", { name: "Edit brand kit" }))
             .toHaveAttribute("href", expect.stringMatching(new RegExp(`^/brand-kit\\?denom=${ENCODED}&return=`)));
         expect(within(screen.getByTestId("registry-item")).getByRole("link", { name: "View" })).toBeInTheDocument();
