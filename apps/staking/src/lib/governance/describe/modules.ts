@@ -44,9 +44,9 @@ export function moduleName(module: string): string {
 export function actionName(typeUrl: string): string {
     const action = humanise(typeUrl);
     if (!typeUrl.includes(".")) return action;
-    const module = moduleName(moduleOf(typeUrl));
+    const name = moduleName(moduleOf(typeUrl));
     const lower = action.toLowerCase();
-    return module.toLowerCase().endsWith(` ${lower}`) ? module : `${module} ${lower}`;
+    return name.toLowerCase().endsWith(` ${lower}`) ? name : `${name} ${lower}`;
 }
 
 /** Type URLs as action names, `A, B, C`, each name once. */
