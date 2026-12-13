@@ -599,7 +599,7 @@ describe("Swap page quoting", () => {
 
             // Only CTL has a price, so the one USD line is the one under To.
             expect(usdLines()[0].textContent).toBe(realUsd());
-            expect(usdLines()[0].textContent).not.toBe("≈ $0.012800 USD");
+            expect(usdLines()[0].textContent).not.toBe("≈ $0.0128 USD");
 
             fireEvent.blur(toInput());
             expect(usdLines()[0].textContent).toBe(realUsd());
@@ -841,9 +841,9 @@ describe("Swap page USD values", () => {
 
         // 847 BZE at $0.0002 is $0.1694; the bug priced it as 0.000847 BZE ($0.000000).
         const [fromUsd, toUsd] = usdLines();
-        expect(fromUsd.textContent).toBe("≈ $0.169400 USD");
+        expect(fromUsd.textContent).toBe("≈ $0.169 USD");
         // At $1 per USDC the bought side is worth exactly its displayed amount.
-        expect(toUsd.textContent).toBe(`≈ $${new BigNumber(toInput().value).toFixed(6)} USD`);
+        expect(toUsd.textContent).toBe(`≈ $${prettyAmount(new BigNumber(toInput().value))} USD`);
     });
 
     it("shows no USD value for an asset without a price", () => {

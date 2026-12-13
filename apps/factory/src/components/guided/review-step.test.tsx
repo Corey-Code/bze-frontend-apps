@@ -71,7 +71,7 @@ describe("ReviewStep", () => {
         expect(leaves.getByText("Factory fee")).toBeInTheDocument();
         expect(leaves.getByText("25,000 BZE")).toBeInTheDocument();
         expect(leaves.getByText("1 TOK")).toBeInTheDocument();
-        expect(leaves.getByText("≈ 0.004000 BZE")).toBeInTheDocument();
+        expect(leaves.getByText("≈ 0.004 BZE")).toBeInTheDocument();
         expect(within(screen.getByRole("region", { name: "You get" })).getByText("HONEY")).toBeInTheDocument();
         expect(screen.getByText("Admin")).toBeInTheDocument();
         expect(within(screen.getByRole("region", { name: "Permanent" })).getByText("The ticker can never change.")).toBeInTheDocument();

@@ -342,7 +342,7 @@ describe("Create a token (/token/new)", { timeout: 20_000 }, () => {
             expect(leaves).toHaveTextContent("Creation fee");
             expect(leaves).toHaveTextContent("25,000 BZE");
             expect(leaves).toHaveTextContent("Network fee");
-            expect(leaves).toHaveTextContent("0.004000 BZE");
+            expect(leaves).toHaveTextContent("0.004 BZE");
             expect(within(q).getByRole("region", { name: "You get" })).toHaveTextContent("1,000,000 HONEY");
             const gets = within(within(q).getByRole("region", { name: "You get" }));
             expect(gets.getByText("New token")).toBeInTheDocument();
