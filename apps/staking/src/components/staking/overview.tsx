@@ -163,7 +163,7 @@ export function StakingOverview({stakingData, isLoading, callout, actions}: Over
         {
             icon: <LuCoins size={16} />,
             label: 'Network Staked',
-            value: prettyAmount(totalStakedHuman),
+            value: `${prettyAmount(totalStakedHuman)} ${ticker}`,
             hint: usd(totalStakedUsd),
         },
     ];

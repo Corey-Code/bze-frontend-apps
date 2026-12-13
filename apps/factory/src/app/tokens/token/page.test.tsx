@@ -4,6 +4,7 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import { PendingTxProvider, createPendingTxStore } from "@/contexts/pending-tx";
 import userEvent from "@testing-library/user-event";
 import { ChakraProvider, defaultSystem } from "@chakra-ui/react";
+import { sumStakedAmount } from "@bze/bze-ui-kit";
 
 // The token page (BFE-271) off its chain hooks: the admin query, the asset list, the setup facts, the
 // compounded reward and the simple rewards are mocked, so each admin state can be asserted on its own.
@@ -21,6 +22,7 @@ const m = vi.hoisted(() => ({
     setup: vi.fn(),
     denomReward: vi.fn(),
     stakingRewards: vi.fn(),
+    staked: vi.fn(),
     pools: [] as Record<string, string>[],
     markets: [] as Record<string, string>[],
     raffles: [] as Record<string, unknown>[],
@@ -85,6 +87,7 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => {
         useMarkets: () => ({ markets: m.markets, isLoading: false }),
         useEpochs: () => ({ hourEpochInfo: { current_epoch: 1n }, dayEpochInfo: { current_epoch: 10n } }),
         getRafflesOrThrow: async () => m.raffles,
+        useStakedAmount: () => m.staked(),
     };
 });
 
@@ -147,6 +150,7 @@ beforeEach(() => {
     m.setup.mockReturnValue(setup());
     m.denomReward.mockReturnValue(noDenomReward());
     m.stakingRewards.mockReturnValue({ rewards: [], isLoading: false, hasError: false, refresh: vi.fn() });
+    m.staked.mockReturnValue({ stakedAmount: sumStakedAmount(DENOM, undefined, []), isLoading: false, hasError: false, reload: vi.fn() });
     m.pools = [];
     m.markets = [];
     m.raffles = [];
@@ -163,6 +167,52 @@ function expectBurnOnBurner() {
     expect(screen.queryByText(/How many to burn/)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Burn/ })).not.toBeInTheDocument();
 }
+
+describe("token page: the Staked stat", () => {
+    const stakedOf = (denomReward: { staked_amount: string } | undefined) => ({
+        stakedAmount: sumStakedAmount(DENOM, denomReward, [
+            { staking_denom: DENOM, staked_amount: "2000000", payouts: 4, duration: 10 },
+            { staking_denom: DENOM, staked_amount: "3000000", payouts: 10, duration: 10 },
+            { staking_denom: "ubze", staked_amount: "9000000", payouts: 1, duration: 10 },
+        ]),
+        isLoading: false,
+        hasError: false,
+        reload: vi.fn(),
+    });
+
+    it("without a compounded reward: the total locked in simple rewards and its own DR line", async () => {
+        m.staked.mockReturnValue(stakedOf(undefined));
+        await renderSettled();
+        const stats = screen.getByTestId("token-stats");
+        expect(stats).toHaveTextContent("Staked5 TOKno compounded reward yet");
+        expect(stats).not.toHaveTextContent("Not stakable yet");
+    });
+
+    it("with a compounded reward: its stake plus every simple reward's, finished ones included", async () => {
+        const denomReward = { staking_denom: DENOM, staked_amount: "1000000", lock: 5, min_stake: "0" };
+        m.setup.mockReturnValue(setup({ denomReward }));
+        m.staked.mockReturnValue(stakedOf(denomReward));
+        await renderSettled();
+        expect(screen.getByTestId("token-stats")).toHaveTextContent("Staked6 TOKhas a compounded reward");
+    });
+
+    it("an unreadable staked amount says so and leaves the compounded reward line out", async () => {
+        m.staked.mockReturnValue({ stakedAmount: undefined, isLoading: false, hasError: true, reload: vi.fn() });
+        await renderSettled();
+        const stats = screen.getByTestId("token-stats");
+        expect(stats).toHaveTextContent("StakedUnknown");
+        expect(stats).not.toHaveTextContent("compounded reward");
+    });
+
+    it("a failed compounded reward read leaves its line out instead of saying there is none", async () => {
+        m.setup.mockReturnValue(setup({ hasError: true, denomRewardError: true }));
+        m.staked.mockReturnValue(stakedOf(undefined));
+        await renderSettled();
+        const stats = screen.getByTestId("token-stats");
+        expect(stats).toHaveTextContent("Staked5 TOK");
+        expect(stats).not.toHaveTextContent("compounded reward");
+    });
+});
 
 describe("token page: the seven admin states", () => {
     it("your token, you are admin: mint, edit, Permissions with transfer and renounce", async () => {

@@ -111,7 +111,7 @@ describe("ProposalPage", () => {
 
     it("while voting, says until when a failed execution could be retried (voting end + the execution window)", async () => {
         renderPage(deps());
-        const item = await screen.findByText("If the actions fail, anyone can retry until then");
+        const item = await screen.findByText("If the actions fail, anyone can retry");
         expect(item.closest("[data-kind]")).toHaveAttribute("data-kind", "retry-until");
     });
 

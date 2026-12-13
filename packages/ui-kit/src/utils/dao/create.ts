@@ -10,6 +10,7 @@ import {
     DaoType,
 } from "../../types/dao";
 import {prettyAmount, uAmountToBigNumberAmount} from "../amount";
+import type {Asset} from "../../types/asset";
 import {
     buildCreateDaoMsg,
     durationSeconds,
@@ -120,6 +121,8 @@ export interface CreateDaoContext {
     nativeDenom: string;
     decimalsOf: (denom: string) => number;
     tickerOf: (denom: string) => string;
+    /** A token's total supply (`DaoSupplyOf`): the Token community preset's deposit follows it. */
+    supplyOf?: DaoSupplyOf;
 }
 
 // ---------------------------------------------------------------------------
@@ -161,14 +164,54 @@ export const DAO_RULE_PRESETS: {id: Exclude<DaoRulePresetId, 'custom'>; name: st
         id: 'token-community',
         name: 'Token community',
         forWhom: 'Stakers DAOs with many voters',
-        summary: '7-day vote · 33.4 % turnout · more than half yes · expedited after 1 day with 66.7 % of all stake · 1,000-token deposit, kept if rejected',
+        summary: '7-day vote · 33.4 % turnout · more than half yes · expedited after 1 day with 66.7 % of all stake · a deposit, kept if rejected',
     },
 ];
 
-const TOKEN_COMMUNITY_DEPOSIT = '1000';
+/** The names of the voting rules, the same everywhere: the rules form, the DAO page and the tally. */
+export const DAO_RULE_NAMES = {
+    turnout: 'Turnout',
+    yes: 'Yes',
+    votingTime: 'Voting time',
+    expeditedVotingTime: 'Expedited voting time',
+} as const;
 
-/** The rules of a preset. `depositDenom` is the token a Token community deposit is paid in. */
-export const presetRules = (id: DaoRulePresetId, depositDenom?: string): DaoRulesDraft => {
+/** A token's total supply in display units ("20000000"), undefined while it is unknown. */
+export type DaoSupplyOf = (denom: string) => string | undefined;
+
+/** The `DaoSupplyOf` of the app's assets: an asset's supply (base units) shifted by its exponent. */
+export const daoSupplyOf = (getAsset: (denom: string) => Pick<Asset, 'supply' | 'decimals'> | undefined): DaoSupplyOf => (denom) => {
+    const asset = getAsset(denom);
+    if (!asset || !(asset.supply > BigInt(0))) return undefined;
+    return uAmountToBigNumberAmount(asset.supply.toString(), asset.decimals).toFixed();
+};
+
+/** The share of the total supply the Token community preset suggests as a deposit: 0.005 %. */
+const TOKEN_COMMUNITY_DEPOSIT_SHARE = '0.00005';
+
+/**
+ * The Token community preset's deposit: 0.005 % of the token's total supply, rounded to one significant digit
+ * (20,000,000 → "1000", 64,000,000 → "3000"), at least one whole token. '' while the supply is unknown.
+ */
+const tokenCommunityDeposit = (supply?: string): string => {
+    const share = new BigNumber(supply ?? '').times(TOKEN_COMMUNITY_DEPOSIT_SHARE);
+    if (!share.isFinite() || !share.isGreaterThan(0)) return '';
+    if (share.isLessThan(1)) return '1';
+    return share.precision(1, BigNumber.ROUND_HALF_UP).toFixed();
+};
+
+/** The Token community deposit coin: none without a token, or while its supply is unknown. */
+const tokenCommunityDepositOf = (depositDenom?: string, supplyOf?: DaoSupplyOf): Pick<DaoRulesDraft, 'depositAmount' | 'depositDenom'> => {
+    if (!depositDenom) return {depositAmount: '', depositDenom: ''};
+    const amount = tokenCommunityDeposit(supplyOf?.(depositDenom));
+    return {depositAmount: amount, depositDenom: amount ? depositDenom : ''};
+};
+
+/**
+ * The rules of a preset. `depositDenom` is the token a Token community deposit is paid in, and its supply
+ * (`supplyOf`) sets the deposit; with the supply unknown the preset asks no deposit yet.
+ */
+export const presetRules = (id: DaoRulePresetId, depositDenom?: string, supplyOf?: DaoSupplyOf): DaoRulesDraft => {
     switch (id) {
         case 'small-council':
             return {...BASE_RULES, quorumPct: '50', thresholdPct: '50', votingDays: '3', allowExpedite: true, expeditedDays: '1', expediteQuorumPct: '50', expediteThresholdPct: '50'};
@@ -182,8 +225,7 @@ export const presetRules = (id: DaoRulePresetId, depositDenom?: string): DaoRule
                 expeditedDays: '1',
                 expediteQuorumPct: '66.7',
                 expediteThresholdPct: '66.7',
-                depositAmount: depositDenom ? TOKEN_COMMUNITY_DEPOSIT : '',
-                depositDenom: depositDenom ?? '',
+                ...tokenCommunityDepositOf(depositDenom, supplyOf),
                 refundPolicy: 'ONLY_PASSED',
                 keptDepositDestination: 'TREASURY',
             };
@@ -391,7 +433,7 @@ export const freeProposalsWarning = (config: DaoConfig, maxOpen?: string): strin
 // ---------------------------------------------------------------------------
 // The draft
 
-export const initialDraft = (input: {creator: string; preset?: CreateDaoPreset; locked?: CreateDaoLocked; ctx?: Pick<CreateDaoContext, 'decimalsOf' | 'nativeDenom'>}): CreateDaoDraft => {
+export const initialDraft = (input: {creator: string; preset?: CreateDaoPreset; locked?: CreateDaoLocked; ctx?: Pick<CreateDaoContext, 'decimalsOf' | 'nativeDenom' | 'supplyOf'>}): CreateDaoDraft => {
     const {creator, preset} = input;
     const depositDenom = input.locked?.stakingDenom ?? preset?.stakingDenom;
     const decimalsOf = input.ctx?.decimalsOf ?? (() => 6);
@@ -399,6 +441,8 @@ export const initialDraft = (input: {creator: string; preset?: CreateDaoPreset; 
     const admin = preset?.admin ?? '';
     const adminChoice: DaoAdminChoice = admin === '' ? 'voters' : admin.toLowerCase() === creator.toLowerCase() ? 'me' : 'other';
     const hasConfig = !!preset?.config;
+    const supplyOf = input.ctx?.supplyOf;
+    const stakeRules = presetRules('token-community', depositDenom, supplyOf);
     return {
         type,
         name: preset?.name ?? '',
@@ -408,19 +452,20 @@ export const initialDraft = (input: {creator: string; preset?: CreateDaoPreset; 
         adminChoice,
         adminAddress: adminChoice === 'other' ? admin : '',
         ...(hasConfig
-            ? hostRules(rulesFromConfig(preset!.config!, decimalsOf), type === 'DAO_TYPE_STAKE' ? depositDenom : undefined, input.ctx?.nativeDenom ?? '')
+            ? hostRules(rulesFromConfig(preset!.config!, decimalsOf), type === 'DAO_TYPE_STAKE', depositDenom, input.ctx?.nativeDenom ?? '', supplyOf)
             : {
                 presetId: type === 'DAO_TYPE_STAKE' ? 'token-community' : 'simple-majority',
-                rules: presetRules(type === 'DAO_TYPE_STAKE' ? 'token-community' : 'simple-majority', type === 'DAO_TYPE_STAKE' ? depositDenom : undefined),
-                presetDepositDenom: type === 'DAO_TYPE_STAKE' ? depositDenom ?? null : null,
+                rules: type === 'DAO_TYPE_STAKE' ? stakeRules : presetRules('simple-majority'),
+                // only a deposit actually filled is remembered: one the supply could not give yet is filled later
+                presetDepositDenom: type === 'DAO_TYPE_STAKE' ? stakeRules.depositDenom || null : null,
             }),
     };
 }
 
 /** Rules a host brings: they show as the preset they match exactly, else with no preset picked. */
-const hostRules = (rules: DaoRulesDraft, depositDenom: string | undefined, nativeDenom: string): Pick<CreateDaoDraft, 'presetId' | 'rules' | 'presetDepositDenom'> => {
-    const presetId = matchingRulesPreset(rules, {depositDenom, nativeDenom}) ?? 'custom';
-    return {presetId, rules, presetDepositDenom: presetId === 'token-community' ? depositDenom ?? null : null};
+const hostRules = (rules: DaoRulesDraft, stake: boolean, stakingDenom: string | undefined, nativeDenom: string, supplyOf?: DaoSupplyOf): Pick<CreateDaoDraft, 'presetId' | 'rules' | 'presetDepositDenom'> => {
+    const presetId = matchingRulesPreset(rules, {depositDenom: stake ? stakingDenom : undefined, nativeDenom, supplyOf, stake}) ?? 'custom';
+    return {presetId, rules, presetDepositDenom: presetId === 'token-community' ? rules.depositDenom || null : null};
 };
 
 /**
@@ -451,18 +496,20 @@ export const restoreDraft = (
  * no deposit or the preset's deposit in whatever token it was filled in with. Only then may the app fill or drop
  * that deposit; rules the user edited are left alone.
  */
-const uneditedTokenCommunity = (draft: CreateDaoDraft): boolean => {
+const uneditedTokenCommunity = (draft: CreateDaoDraft, supplyOf?: DaoSupplyOf): boolean => {
     if (draft.presetId !== 'token-community') return false;
     // the token the app filled the deposit with; when it remembers none (an older draft, or one that never had a
-    // fill) the draft's own deposit coin stands in, so the preset's own 1,000-token deposit still counts as unedited
+    // fill) the draft's own deposit coin stands in, so the preset's own deposit still counts as unedited
     const filled = draft.presetDepositDenom || draft.rules.depositDenom || undefined;
-    return rulesEdits(draft.rules, presetRules('token-community', filled), '').length === 0;
+    return rulesEdits(draft.rules, presetRules('token-community', filled, supplyOf), '').length === 0;
 };
 
 /** The draft with the rules a preset card (or the app) just filled: it remembers which token the deposit is in. */
-export const withFilledRules = (draft: CreateDaoDraft, presetId: DaoRulePresetId, rules: DaoRulesDraft, depositDenom: string | undefined): CreateDaoDraft => {
-    const filled = presetId !== 'custom' && rulesEdits(rules, presetRules(presetId, depositDenom), '').length === 0;
-    return {...draft, presetId, rules, ...(filled ? {presetDepositDenom: presetId === 'token-community' ? depositDenom ?? null : null} : {})};
+export const withFilledRules = (draft: CreateDaoDraft, presetId: DaoRulePresetId, rules: DaoRulesDraft, depositDenom: string | undefined, supplyOf?: DaoSupplyOf): CreateDaoDraft => {
+    if (presetId === 'custom') return {...draft, presetId, rules};
+    const preset = presetRules(presetId, depositDenom, supplyOf);
+    const filled = rulesEdits(rules, preset, '').length === 0;
+    return {...draft, presetId, rules, ...(filled ? {presetDepositDenom: presetId === 'token-community' ? preset.depositDenom || null : null} : {})};
 };
 
 /**
@@ -470,12 +517,12 @@ export const withFilledRules = (draft: CreateDaoDraft, presetId: DaoRulePresetId
  * once the voters are picked. Once it is known (and again if the voters change token), an
  * unedited Token community preset gets its deposit; edited rules are left alone.
  */
-export const withPresetDeposit = (draft: CreateDaoDraft, stakingDenom: string | undefined): CreateDaoDraft => {
+export const withPresetDeposit = (draft: CreateDaoDraft, stakingDenom: string | undefined, supplyOf?: DaoSupplyOf): CreateDaoDraft => {
     if (draft.type !== 'DAO_TYPE_STAKE' || draft.presetId !== 'token-community' || !stakingDenom) return draft;
     if (draft.rules.depositDenom === stakingDenom && draft.rules.depositAmount !== '') return draft;
-    if (!uneditedTokenCommunity(draft)) return draft;
-    const {depositAmount, depositDenom} = presetRules('token-community', stakingDenom);
-    return {...draft, rules: {...draft.rules, depositAmount, depositDenom}, presetDepositDenom: stakingDenom};
+    if (!uneditedTokenCommunity(draft, supplyOf)) return draft;
+    const {depositAmount, depositDenom} = presetRules('token-community', stakingDenom, supplyOf);
+    return {...draft, rules: {...draft.rules, depositAmount, depositDenom}, presetDepositDenom: depositDenom || null};
 }
 
 // ---------------------------------------------------------------------------
@@ -653,9 +700,9 @@ export const subDaoHasNoVoters = (draft: CreateDaoDraft): boolean => draft.type 
  * Decision of the SubDAO design: with no voters yet the rules preset asks no deposit (there is no staking token
  * to take it in). An unedited Token community preset loses the deposit it got from rewards picked before.
  */
-export const withoutVotersDeposit = (draft: CreateDaoDraft): CreateDaoDraft => {
+export const withoutVotersDeposit = (draft: CreateDaoDraft, supplyOf?: DaoSupplyOf): CreateDaoDraft => {
     if (!subDaoHasNoVoters(draft) || draft.presetId !== 'token-community' || draft.rules.depositAmount === '') return draft;
-    if (!uneditedTokenCommunity(draft)) return draft;
+    if (!uneditedTokenCommunity(draft, supplyOf)) return draft;
     return {...draft, rules: {...draft.rules, depositAmount: '', depositDenom: ''}, presetDepositDenom: null};
 }
 
@@ -744,9 +791,14 @@ export interface DaoRulesPreset {
     resetLabel?: string;
 }
 
-/** The three presets of the rules form, the Token community deposit in `depositDenom` (none without it). */
-export const daoRulesPresets = (depositDenom?: string): DaoRulesPreset[] =>
-    DAO_RULE_PRESETS.map((p) => ({id: p.id, name: p.name, line: p.forWhom, tip: p.summary, rules: presetRules(p.id, depositDenom)}));
+/**
+ * The presets of the rules form: Small council and Simple majority, plus Token community for a Stakers DAO only
+ * (a member list has no token). Its deposit is in `depositDenom` and follows that token's supply (none without them).
+ */
+export const daoRulesPresets = (input: {stake: boolean; depositDenom?: string; supplyOf?: DaoSupplyOf}): DaoRulesPreset[] =>
+    DAO_RULE_PRESETS
+        .filter((p) => input.stake || p.id !== 'token-community')
+        .map((p) => ({id: p.id, name: p.name, line: p.forWhom, tip: p.summary, rules: presetRules(p.id, input.depositDenom, input.supplyOf)}));
 
 /** A field of the rules form as the user sees it (an amount and its coin are one field). */
 export type DaoRulesField =
@@ -830,19 +882,30 @@ export const sameRulesField = (field: DaoRulesField, a: DaoRulesDraft, b: DaoRul
 export const rulesEdits = (rules: DaoRulesDraft, base: DaoRulesDraft, nativeDenom: string): DaoRulesField[] =>
     visibleRulesFields(rules).filter((f) => !sameRulesField(f, rules, base, nativeDenom));
 
+/** What the presets are compared in: the Token community deposit's token and that token's supply. */
+export interface DaoPresetMatchContext {
+    depositDenom?: string;
+    nativeDenom: string;
+    supplyOf?: DaoSupplyOf;
+    /** false: a member list, which is never matched to the Token community preset (it has no token). */
+    stake?: boolean;
+}
+
 /** The preset whose fields the rules match exactly, if one does. */
 export const matchingRulesPreset = (
     rules: DaoRulesDraft,
-    ctx: {depositDenom?: string; nativeDenom: string},
+    ctx: DaoPresetMatchContext,
 ): Exclude<DaoRulePresetId, 'custom'> | undefined =>
-    DAO_RULE_PRESETS.find((p) => rulesEdits(rules, presetRules(p.id, ctx.depositDenom), ctx.nativeDenom).length === 0)?.id;
+    DAO_RULE_PRESETS
+        .filter((p) => ctx.stake !== false || p.id !== 'token-community')
+        .find((p) => rulesEdits(rules, presetRules(p.id, ctx.depositDenom, ctx.supplyOf), ctx.nativeDenom).length === 0)?.id;
 
 /** Whether the rules differ from the preset they started from (rules with no preset count as the user's own). */
-export const isRulesEdited = (presetId: DaoRulePresetId, rules: DaoRulesDraft, ctx: {depositDenom?: string; nativeDenom: string}): boolean =>
-    presetId === 'custom' || rulesEdits(rules, presetRules(presetId, ctx.depositDenom), ctx.nativeDenom).length > 0;
+export const isRulesEdited = (presetId: DaoRulePresetId, rules: DaoRulesDraft, ctx: DaoPresetMatchContext): boolean =>
+    presetId === 'custom' || rulesEdits(rules, presetRules(presetId, ctx.depositDenom, ctx.supplyOf), ctx.nativeDenom).length > 0;
 
 /** The rules' short name for summaries: "<preset>", "<preset>, edited", or "Custom rules" when no preset fits. */
-export const rulesPresetLabel = (presetId: DaoRulePresetId, rules: DaoRulesDraft, ctx: {depositDenom?: string; nativeDenom: string}): string => {
+export const rulesPresetLabel = (presetId: DaoRulePresetId, rules: DaoRulesDraft, ctx: DaoPresetMatchContext): string => {
     const id = presetId === 'custom' ? matchingRulesPreset(rules, ctx) : presetId;
     const name = DAO_RULE_PRESETS.find((p) => p.id === id)?.name;
     if (!id || !name) return 'Custom rules';

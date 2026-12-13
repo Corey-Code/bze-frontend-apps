@@ -21,7 +21,7 @@ describe("retry until", () => {
     it("while voting: voting_end + the execution window, as the last upcoming step", () => {
         const items = buildTimeline(voting, withWindow, NOW);
         expect(kinds(items)).toEqual(["submitted", "voting-end", "settle-next", "retry-until"]);
-        expect(items.at(-1)).toMatchObject({label: "If the actions fail, anyone can retry until then", time: "2026-11-16T10:00:00.000Z", upcoming: true});
+        expect(items.at(-1)).toMatchObject({label: "If the actions fail, anyone can retry", time: "2026-11-16T10:00:00.000Z", upcoming: true});
         expect(retryUntil(voting, withWindow)).toBe("2026-11-16T10:00:00.000Z");
     });
 
@@ -113,6 +113,39 @@ describe("buildTimeline", () => {
     });
 });
 
+describe("buildTimeline with the real close time", () => {
+    const early = {...base, expedited: true, outcome: outcome({settledHeight: 1500, expeditedEarly: true})};
+    const PAST_END = Date.parse("2026-11-05T00:00:00Z");
+    const voteEnd = (items: ReturnType<typeof buildTimeline>) => items.find((i) => i.kind === "voting-end")!;
+
+    it("settled before its planned end: still 'not reached' once that end has passed, with the real day", () => {
+        const items = buildTimeline({...early, status: "EXECUTED"}, params, PAST_END, {time: "2026-10-31T09:00:00Z", day: "31 Oct"});
+        expect(voteEnd(items)).toMatchObject({label: "Planned voting end (not reached)", detail: "Settled early on 31 Oct, once it met the expedite bars."});
+        expect(items.find((i) => i.kind === "settled")).toMatchObject({time: "2026-10-31T09:00:00Z", height: 1500});
+    });
+
+    it("cancelled before its planned end: 'Cancelled on <day>', and the Cancelled step carries the time", () => {
+        const items = buildTimeline({...base, status: "CANCELLED", outcome: outcome({cancelledHeight: 300})}, params, PAST_END, {time: "2026-10-31T08:00:00Z", day: "31 Oct"});
+        expect(voteEnd(items)).toMatchObject({label: "Planned voting end (not reached)", detail: "Cancelled on 31 Oct."});
+        expect(items.find((i) => i.kind === "cancelled")).toMatchObject({time: "2026-10-31T08:00:00Z", height: 300});
+    });
+
+    it("settled after its planned end: voting ended, even while now is still before that end", () => {
+        const items = buildTimeline({...base, status: "REJECTED", outcome: outcome({settledHeight: 2000})}, params, NOW, {time: "2026-11-02T11:00:00Z", day: "2 Nov"});
+        expect(voteEnd(items)).toMatchObject({label: "Voting ended", detail: ""});
+    });
+
+    it("without the close time (Scan unreachable) the words are today's: the planned end against now", () => {
+        expect(voteEnd(buildTimeline({...early, status: "EXECUTED"}, params, NOW, null))).toMatchObject({label: "Planned voting end (not reached)", detail: "It was settled early, once it met the expedite bars."});
+        expect(voteEnd(buildTimeline({...early, status: "EXECUTED"}, params, PAST_END, null)).label).toBe("Voting ended");
+        expect(voteEnd(buildTimeline({...early, status: "EXECUTED"}, params, PAST_END, {time: "not a time", day: ""})).label).toBe("Voting ended");
+    });
+
+    it("a close time is ignored while it votes", () => {
+        expect(voteEnd(buildTimeline(base, params, NOW, {time: "2026-10-31T09:00:00Z", day: "31 Oct"}))).toMatchObject({label: "Voting ends", detail: ""});
+    });
+});
+
 describe("buildTimeline with every settle from Scan", () => {
     const ended = {...base, votingEnd: "2026-10-31T10:00:00.000Z", msgs: [{"@type": "/cosmos.bank.v1beta1.MsgSend"}]};
     const attempt = (over: Partial<SettleAttempt>): SettleAttempt => ({
@@ -140,7 +173,7 @@ describe("buildTimeline with every settle from Scan", () => {
             {kind: "settled", label: "Settled", height: 4555797, time: "2026-10-31T10:05:00Z", txHash: "9C8C", detail: ""},
             {
                 kind: "failed", label: "Execution failed", height: 4555797, time: "2026-10-31T10:05:00Z", txHash: "9C8C",
-                detail: "Reason: a message failed (for example a spend from an empty treasury) (message failed).",
+                detail: "Reason: a message failed (for example a spend from an empty treasury).",
             },
             {kind: "retried", label: "Retried: actions executed", height: 4555821, time: "2026-10-31T10:07:00Z", txHash: null, detail: ""},
         ]);
@@ -206,8 +239,9 @@ describe("describeExecutionError", () => {
         "unauthorized signer", "message not allowed", "execution nested too deep", "message panicked", "invalid message", "message failed",
     ])("explains the chain's fixed reason %s", (reason) => {
         const text = describeExecutionError(`${reason}: details`);
-        expect(text).toContain(`(${reason})`);
-        expect(text.length).toBeGreaterThan(reason.length + 4);
+        expect(text).not.toContain(`(${reason})`);
+        expect(text).not.toContain("details");
+        expect(text.length).toBeGreaterThan(reason.length);
     });
 
     it("keeps an unknown error as it is and says nothing for none", () => {

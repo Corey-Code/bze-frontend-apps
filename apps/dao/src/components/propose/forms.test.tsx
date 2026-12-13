@@ -1,8 +1,8 @@
 import {useState} from "react";
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
-import {fireEvent, render, screen, within} from "@testing-library/react";
+import {cleanup, fireEvent, render, screen, waitFor, within} from "@testing-library/react";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
-import {ctxWith, DAO_ADDRESS, FOURTH, OTHER, THIRD, WALLET} from "@/test/composer-fixtures";
+import {ctxWith, DAO_ADDRESS, FOURTH, OTHER, STAKE_DAO, THIRD, WALLET} from "@/test/composer-fixtures";
 import {membersEntry} from "@/lib/actions/members";
 import {rulesEntry} from "@/lib/actions/rules";
 import type {ActionContext, ActionFields} from "@/lib/actions/types";
@@ -256,7 +256,7 @@ describe("the change-the-rules form", () => {
 
     it("its explanations open on click and name the term", () => {
         renderRules();
-        const [tip] = screen.getAllByRole("button", {name: "About Turnout needed"});
+        const [tip] = screen.getAllByRole("button", {name: "About Turnout"});
         fireEvent.click(tip);
         expect(screen.getByRole("status").textContent).toBe("Quorum: the share of all members that must vote.");
     });
@@ -264,15 +264,16 @@ describe("the change-the-rules form", () => {
     it("starts on Current rules, the first preset, with nothing marked as edited", () => {
         renderRules();
         const cards = within(screen.getByRole("radiogroup", {name: "Rules preset"})).getAllByRole("radio");
-        expect(cards.map((c) => c.querySelector("strong")?.textContent)).toEqual(["Current rules", "Small council", "Simple majority", "Token community"]);
+        // a member list has no token: no Token community preset
+        expect(cards.map((c) => c.querySelector("strong")?.textContent)).toEqual(["Current rules", "Small council", "Simple majority"]);
         expect(screen.getByTestId("preset-current").getAttribute("aria-checked")).toBe("true");
         expect(screen.queryByTestId("rules-edited")).toBeNull();
-        expect((screen.getAllByLabelText("Turnout needed")[0] as HTMLInputElement).value).toBe("40");
+        expect((screen.getAllByLabelText("Turnout")[0] as HTMLInputElement).value).toBe("40");
     });
 
     it("an edit is compared with today's rules, and Reset to current brings them back", () => {
         const {last} = renderRules();
-        fireEvent.change(screen.getAllByLabelText("Turnout needed")[0], {target: {value: "45"}});
+        fireEvent.change(screen.getAllByLabelText("Turnout")[0], {target: {value: "45"}});
         expect(last()).toMatchObject({preset: "current", quorumPct: "45"});
         expect(screen.getByTestId("rules-edited").textContent).toContain("Changed from the current rules · 1 field");
         expect(screen.getByTestId("rules-quorumPct").textContent).toContain("Edited · was 40 %");
@@ -301,10 +302,40 @@ describe("the change-the-rules form", () => {
         expect(listed).toEqual(["BZE", "ATOM", "ULMN"]);
     });
 
-    it("the Token community card of a member list asks the 1,000 BZE deposit its card names", () => {
-        const {last} = renderRules();
-        fireEvent.click(screen.getByTestId("preset-token-community"));
-        expect(last()).toMatchObject({preset: "token-community", depositAmount: "1000", depositDenom: "ubze"});
+    describe("a Stakers DAO", () => {
+        const HONEY = "factory/bze1x/honey";
+        const stakeCtx = (supply: string | undefined) => ctxWith({
+            dao: STAKE_DAO,
+            sources: [{kind: "sr", id: "000000000017", stakingDenom: HONEY, lock: 7, staked: "1000", own: "0"}],
+            supplyOf: (d) => (d === HONEY ? supply : undefined),
+        });
+
+        it("is offered the Token community preset too", () => {
+            renderRules(stakeCtx("20000000"));
+            const cards = within(screen.getByRole("radiogroup", {name: "Rules preset"})).getAllByRole("radio");
+            expect(cards.map((c) => c.querySelector("strong")?.textContent)).toEqual(["Current rules", "Small council", "Simple majority", "Token community"]);
+        });
+
+        it("a supply that loads after the card was picked fills the deposit, and the card is not edited", async () => {
+            const onFields = vi.fn();
+            const tree = (ctx: ActionContext) => <Harness form={RulesForm} initial={rulesEntry.initialFields(ctx)} ctx={ctx} onFields={onFields} />;
+            const view = render(tree(stakeCtx(undefined)));
+            fireEvent.click(screen.getByTestId("preset-token-community"));
+            expect(onFields.mock.lastCall?.[0]).toMatchObject({preset: "token-community", depositAmount: "", depositDenom: ""});
+            view.rerender(tree(stakeCtx("20000000")));
+            await waitFor(() => expect(onFields.mock.lastCall?.[0]).toMatchObject({preset: "token-community", depositAmount: "1000", depositDenom: HONEY}));
+            expect(screen.queryByTestId("preset-edited")).toBeNull();
+        });
+
+        it("the Token community deposit is in the staked token and follows its supply", () => {
+            const {last} = renderRules(stakeCtx("20000000"));
+            fireEvent.click(screen.getByTestId("preset-token-community"));
+            expect(last()).toMatchObject({preset: "token-community", depositAmount: "1000", depositDenom: HONEY});
+            cleanup();
+            const bigger = renderRules(stakeCtx("640000000"));
+            fireEvent.click(screen.getByTestId("preset-token-community"));
+            expect(bigger.last()).toMatchObject({preset: "token-community", depositAmount: "30000", depositDenom: HONEY});
+        });
     });
 
     it("an amount is read in the exponent of the coin picked, and an unknown coin is refused", () => {
