@@ -240,7 +240,7 @@ describe("Swap page fee summary", () => {
         fireEvent.change(fromInput(), { target: { value: "1000" } });
 
         // 0.3 % of the 1000 BZE sold, in BZE; one pool, so no pool count.
-        expect(row("Swap Fee").textContent).toMatch(/≈ 2\.99\d* BZE$|≈ 3 BZE$/);
+        expect(row("Swap Fee").textContent).toMatch(/≈ (2\.99\d*|3) ubze$/);
         // The row (with its details dialog) is handed the page's own estimate, the one the summary line is built from.
         expect(row("Taker Fee")).toHaveTextContent("250000 uusdc");
         expect(row("Network fee")).toHaveTextContent("≈ 0.02 BZE");
@@ -258,9 +258,9 @@ describe("Swap page fee summary", () => {
 
         const text = row("Swap Fee").textContent ?? "";
         expect(text).toContain("(2 pools)");
-        expect(text).toContain("ATOM");
-        // Two 0.3 % hops of 1 ATOM: just under 0.006 ATOM, which the first hop alone (0.003) is not.
-        const amount = Number(/≈ ([\d.]+) ATOM/.exec(text)?.[1]);
+        expect(text).toContain("uatom");
+        // Two 0.3 % hops of 1 ATOM: just under 0.006 (the mocked ticker is the denom), which the first hop alone (0.003) is not.
+        const amount = Number(/≈ ([\d.]+) uatom/.exec(text)?.[1]);
         expect(amount).toBeGreaterThan(0.0058);
         expect(amount).toBeLessThan(0.006);
     });
