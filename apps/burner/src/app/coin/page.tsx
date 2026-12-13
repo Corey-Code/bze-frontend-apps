@@ -9,10 +9,11 @@ import {
     Table,
 } from "@chakra-ui/react";
 import {LuArrowLeft, LuClock, LuFlame, LuInfo, LuLock, LuTicket} from "react-icons/lu";
+import NextLink from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {useCallback, useMemo, useState, Suspense, type ReactNode} from "react";
 import { useChain } from "@interchain-kit/react";
-import { getChainName, prettyAmount, uAmountToBigNumberAmount, toBigNumber, truncateDenom, isLpDenom, isIbcDenom, formatTimeRemainingFromEpochs, truncateAddress, useAssetsValue, useEpochs, useAssets, FeaturedCard, HeroGlow, Notice, PageContainer, PageState, Shimmer, hgVariant, VerifiedBadge } from "@bze/bze-ui-kit";
+import { getChainName, prettyAmount, uAmountToBigNumberAmount, toBigNumber, truncateDenom, isLpDenom, isIbcDenom, formatTimeRemainingFromEpochs, truncateAddress, useAssetsValue, useEpochs, useAssets, FeaturedCard, HeroGlow, Notice, NotFoundCard, PageContainer, PageState, Shimmer, hgVariant, VerifiedBadge } from "@bze/bze-ui-kit";
 import { useBurnerContext } from "@/hooks/useBurnerContext";
 import { BurnModal } from "@/components/burn-modal";
 import { RaffleModal } from "@/components/raffle-modal";
@@ -311,14 +312,13 @@ function CoinDetailContent() {
     if (!asset) {
         return (
             <CoinFrame>
-                <Box bg="hg.card" borderWidth="1px" borderColor="hg.hairline" borderRadius="hg.lg">
-                    <PageState
-                        kind="not-found"
-                        title="Coin not found"
-                        description={`The coin "${denom}" does not exist.`}
-                        action={<Button variant={hgVariant('primary')} onClick={() => router.push('/')}>Go Home</Button>}
-                    />
-                </Box>
+                <NotFoundCard
+                    title="Coin not found"
+                    description="We couldn't find one for this link. It may be on mainnet or testnet only."
+                    actionLabel="Browse all coins"
+                    href="/"
+                    linkAs={NextLink}
+                />
             </CoinFrame>
         );
     }

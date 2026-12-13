@@ -4,8 +4,9 @@ import { render, screen } from "@testing-library/react";
 import { ChakraProvider, defaultSystem } from "@chakra-ui/react";
 import BigNumber from "bignumber.js";
 
-const { coinParam, pausedMock, lockBalance, usdPerCoin, history } = vi.hoisted(() => ({
+const { coinParam, assetsLoading, pausedMock, lockBalance, usdPerCoin, history } = vi.hoisted(() => ({
     coinParam: { current: "ubze" },
+    assetsLoading: { current: false },
     // USD per whole coin; 0 until prices "arrive".
     usdPerCoin: { current: 0 },
     history: { current: [] as { denom: string; amount: BigNumber; usdValue: BigNumber; blockHeight: string; timestamp: string }[] },
@@ -52,7 +53,7 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => {
     const actual = await importActual<typeof import("@bze/bze-ui-kit")>();
     return {
         ...actual,
-        useAssets: () => ({ getAsset: (d: string) => ASSETS[d], denomDecimals: () => 6, isLoading: false }),
+        useAssets: () => ({ getAsset: (d: string) => ASSETS[d], denomDecimals: () => 6, isLoading: assetsLoading.current }),
         // A new function each render, like the real hook when prices change.
         useAssetsValue: () => ({
             totalUsdValue: (items: { amount: BigNumber }[]) =>
@@ -72,6 +73,7 @@ function renderPage(denom: string) {
 }
 
 beforeEach(() => {
+    assetsLoading.current = false;
     usdPerCoin.current = 0;
     history.current = [];
     pausedMock.mockReturnValue(false);
@@ -191,5 +193,32 @@ describe("Burner coin page, automation pause", () => {
         renderPage("ubze");
 
         expect(screen.queryByText("Paused")).not.toBeInTheDocument();
+    });
+});
+
+describe("Burner coin page, unknown coin", () => {
+    it("shows the shared not found card with a link back to the coin list", () => {
+        renderPage("factory/x/unknown");
+
+        expect(screen.getByTestId("not-found-card")).toBeInTheDocument();
+        expect(screen.getByText("Coin not found")).toBeInTheDocument();
+        expect(screen.getByText("We couldn't find one for this link. It may be on mainnet or testnet only.")).toBeInTheDocument();
+        expect(screen.getByRole("link", { name: /Browse all coins/ })).toHaveAttribute("href", "/");
+        expect(screen.queryByRole("button", { name: /Burn/ })).not.toBeInTheDocument();
+    });
+
+    it("does not show the card while the assets load", () => {
+        assetsLoading.current = true;
+        renderPage("factory/x/unknown");
+
+        expect(screen.getByTestId("coin-loading")).toBeInTheDocument();
+        expect(screen.queryByTestId("not-found-card")).not.toBeInTheDocument();
+        expect(screen.queryByText("Coin not found")).not.toBeInTheDocument();
+    });
+
+    it("does not show the card for a known coin", () => {
+        renderPage("ubze");
+
+        expect(screen.queryByTestId("not-found-card")).not.toBeInTheDocument();
     });
 });
