@@ -128,16 +128,22 @@ describe("describeOrderResult", () => {
 
     it("adds what was placed after a partial fill", async () => {
         expect(await text([executed("1000000", "2"), saved("250000", "3")]))
-            .toBe("Bought 1 BZE at an average price of 2 USDC. 0.250000 BZE placed on the order book at 3.");
+            .toBe("Bought 1 BZE at an average price of 2 USDC. 0.25 BZE placed on the order book at 3.");
     });
 
     it("says the order is on the book when nothing filled", async () => {
-        expect(await text([saved("250000", "3")])).toBe("Your order is on the book: 0.250000 BZE at 3.");
+        expect(await text([saved("250000", "3")])).toBe("Your order is on the book: 0.25 BZE at 3.");
+    });
+
+    // regression (D6): a 0.0000005 price was shown as "0.000001", and a price below 1e-7 in exponent form
+    it("keeps the digits of a small price", async () => {
+        expect(await text([saved("1000000", "0.0000005")])).toBe("Your order is on the book: 1 BZE at 0.0000005.");
+        expect(await text([saved("1000000", "0.00000006006")])).toBe("Your order is on the book: 1 BZE at 0.00000006.");
     });
 
     it("describes a merge", async () => {
         expect(await text([amended("3", "250000", "600000")]))
-            .toBe("Added 0.250000 BZE to your order at 3 (now 0.600000 BZE; it moved to the back of the queue at this price).");
+            .toBe("Added 0.25 BZE to your order at 3 (now 0.6 BZE; it moved to the back of the queue at this price).");
     });
 
     it("appends the fill-cap sentence for max_fills_reached", async () => {
