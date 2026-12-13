@@ -294,9 +294,17 @@ describe("Create a liquidity pool (/pool/new)", { timeout: 20_000 }, () => {
             await userEvent.type(within(q).getByLabelText("TOK"), "100");
             await userEvent.type(within(q).getByLabelText("BZE"), "50");
             // 1 TOK = 0.5 BZE, 1 BZE = $2 in the mock.
-            expect(within(q).getByTestId("starting-price")).toHaveTextContent(/Starting price\s*1 TOK = 0\.500000 BZE ≈ \$1/);
+            expect(within(q).getByTestId("starting-price")).toHaveTextContent(/Starting price\s*1 TOK = 0\.5 BZE ≈ \$1/);
             await userEvent.click(button(q, "Continue"));
-            expect(step("Starting amounts")).toHaveTextContent("100 TOK + 50 BZE · 0.500000 BZE per TOK");
+            expect(step("Starting amounts")).toHaveTextContent("100 TOK + 50 BZE · 0.5 BZE per TOK");
+        });
+
+        it("shows the starting price exact, not cut to 3 digits", async () => {
+            renderPage();
+            const q = step("Starting amounts");
+            await userEvent.type(within(q).getByLabelText("TOK"), "32");
+            await userEvent.type(within(q).getByLabelText("BZE"), "1");
+            expect(within(q).getByTestId("starting-price")).toHaveTextContent(/1 TOK = 0\.03125 BZE/);
         });
 
         it("Max leaves the creation fee when the amount is in the fee denom", async () => {
@@ -385,7 +393,7 @@ describe("Create a liquidity pool (/pool/new)", { timeout: 20_000 }, () => {
             expect(leaves).toHaveTextContent(/Creation fee\s*BZE\s*25 BZE/);
             expect(leaves).toHaveTextContent(/Starting TOK\s*TOK\s*1,000 TOK/);
             expect(leaves).toHaveTextContent(/Starting BZE\s*BZE\s*50 BZE/);
-            expect(leaves).toHaveTextContent("Network fee≈ 0.004000 BZE");
+            expect(leaves).toHaveTextContent("Network fee≈ 0.004 BZE");
             expect(within(review).getByRole("region", { name: "You get" })).toHaveTextContent("Liquidity poolTOK/BZE");
             expect(review).toHaveTextContent("Swap fee0.2% · 50% to providers, 25% burned, 25% treasury");
             const permanent = within(review).getByRole("region", { name: "Permanent" });
@@ -562,7 +570,7 @@ describe("Create a liquidity pool (/pool/new)", { timeout: 20_000 }, () => {
             await createPool();
 
             expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("The TOK/BZE pool is open.");
-            expect(screen.getByText("People can swap TOK for BZE right now, starting at 0.002000 BZE per TOK.")).toBeInTheDocument();
+            expect(screen.getByText("People can swap TOK for BZE right now, starting at 0.002 BZE per TOK.")).toBeInTheDocument();
             expect(screen.getByRole("button", { name: "Copy pool link" })).toBeInTheDocument();
             expect(screen.getByRole("link", { name: /Explorer/ })).toHaveAttribute("href", "https://explorer.test/txs/HASH1");
             expect(getLiquidityPoolMock).toHaveBeenCalledWith("ubze_utok");

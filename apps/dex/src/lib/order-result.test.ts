@@ -128,16 +128,31 @@ describe("describeOrderResult", () => {
 
     it("adds what was placed after a partial fill", async () => {
         expect(await text([executed("1000000", "2"), saved("250000", "3")]))
-            .toBe("Bought 1 BZE at an average price of 2 USDC. 0.250000 BZE placed on the order book at 3.");
+            .toBe("Bought 1 BZE at an average price of 2 USDC. 0.25 BZE placed on the order book at 3.");
     });
 
     it("says the order is on the book when nothing filled", async () => {
-        expect(await text([saved("250000", "3")])).toBe("Your order is on the book: 0.250000 BZE at 3.");
+        expect(await text([saved("250000", "3")])).toBe("Your order is on the book: 0.25 BZE at 3.");
+    });
+
+    // regression (D6): a 0.0000005 price was shown as "0.000001"; a price below 1e-7 must not use exponent form
+    it("keeps the digits of a small price", async () => {
+        expect(await text([saved("1000000", "0.0000005")])).toBe("Your order is on the book: 1 BZE at 0.0000005.");
+        expect(await text([saved("1000000", "0.00000006006")])).toBe("Your order is on the book: 1 BZE at 0.00000006006.");
+    });
+
+    // the price the user typed shows exact; only the computed average fill price is shortened
+    it("shows the placed price exact and the average price short", async () => {
+        expect(await text([saved("1000000", "0.1234")])).toBe("Your order is on the book: 1 BZE at 0.1234.");
+        expect(await text([executed("1000000", "0.1234"), saved("250000", "0.1234")]))
+            .toBe("Bought 1 BZE at an average price of 0.123 USDC. 0.25 BZE placed on the order book at 0.1234.");
+        expect(await text([amended("0.1234", "250000", "600000")]))
+            .toBe("Added 0.25 BZE to your order at 0.1234 (now 0.6 BZE; it moved to the back of the queue at this price).");
     });
 
     it("describes a merge", async () => {
         expect(await text([amended("3", "250000", "600000")]))
-            .toBe("Added 0.250000 BZE to your order at 3 (now 0.600000 BZE; it moved to the back of the queue at this price).");
+            .toBe("Added 0.25 BZE to your order at 3 (now 0.6 BZE; it moved to the back of the queue at this price).");
     });
 
     it("appends the fill-cap sentence for max_fills_reached", async () => {

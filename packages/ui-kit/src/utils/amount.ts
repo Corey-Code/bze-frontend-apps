@@ -44,6 +44,11 @@ export function uPriceToMsgPrice(uPrice: string | number | BigNumber): string {
     return toBigNumber(uPrice).decimalPlaces(MSG_PRICE_DECIMALS, BigNumber.ROUND_DOWN).toFixed();
 }
 
+const PRETTY_SIGNIFICANT_DIGITS = 3;
+
+// Display only: never feed the result back into a transaction. Below 1 it keeps 3 significant
+// digits counted from the first non-zero decimal, cut (never rounded up, so it can't reach "1"),
+// without trailing zeros and in plain notation (toString() gives "5e-7" below 1e-7).
 export function prettyAmount(amount: number | string | BigNumber | bigint): string {
     const num = toBigNumber(amount)
     if (num.isNaN()) {
@@ -51,7 +56,7 @@ export function prettyAmount(amount: number | string | BigNumber | bigint): stri
     }
 
     if (num.lt(1) && num.gt(0)) {
-        return num.toFixed(6);
+        return num.precision(PRETTY_SIGNIFICANT_DIGITS, BigNumber.ROUND_DOWN).toFixed();
     }
 
     return Intl.NumberFormat('en', {notation: 'standard'}).format(num.toNumber());
@@ -67,8 +72,9 @@ export const priceToBigNumberUPrice = (price: BigNumber | number | string, quote
     return price.multipliedBy(Math.pow(10, (quoteExponent - baseExponent)));
 }
 
+// Plain notation: toString() switches to exponent form ("6.006e-7") below 1e-7. Same value.
 export const uPriceToPrice = (price: BigNumber | string, quoteExponent: number, baseExponent: number): string => {
-    return uPriceToBigNumberPrice(toBigNumber(price), quoteExponent, baseExponent).toString()
+    return uPriceToBigNumberPrice(toBigNumber(price), quoteExponent, baseExponent).toFixed()
 }
 
 export const uPriceToBigNumberPrice = (price: BigNumber|number|bigint|string, quoteExponent: number, baseExponent: number): BigNumber => {

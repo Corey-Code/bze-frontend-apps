@@ -326,7 +326,7 @@ describe("order book after the v8.3.0 in-tx execution", () => {
 
         await waitFor(() => expect(mocks.clickable).toHaveBeenCalledWith(
             "Order result", expect.any(Function), "View on Explorer",
-            "Bought 1 HALT at an average price of 2 BZE. 0.250000 HALT placed on the order book at 3.", expect.anything(),
+            "Bought 1 HALT at an average price of 2 BZE. 0.25 HALT placed on the order book at 3.", expect.anything(),
         ));
     });
 
