@@ -5,7 +5,7 @@ export interface UseStakedAmountResult {
     /** Undefined while loading or when the read failed. */
     stakedAmount?: StakedAmount;
     isLoading: boolean;
-    /** The DR of the token could not be read, so the amount is unknown. */
+    /** The last read of the DR failed: the amount is unknown, or (after a failed reload) the previous one. */
     hasError: boolean;
     /** Reads the amount again (e.g. after a transaction); the current value stays until it answers. */
     reload: () => Promise<void>;
@@ -39,7 +39,14 @@ export function useStakedAmount(denom: string, queries?: StakedAmountQueries): U
             if (request === latestRequest.current) setState({denom, stakedAmount, hasError: false});
         } catch (e) {
             console.error('failed to load the staked amount of', denom, e);
-            if (request === latestRequest.current) setState({denom, hasError: true});
+            // A failed reload keeps the amount already shown (flagged by hasError).
+            if (request === latestRequest.current) {
+                setState((previous) => ({
+                    denom,
+                    stakedAmount: previous?.denom === denom ? previous.stakedAmount : undefined,
+                    hasError: true,
+                }));
+            }
         }
     }, [denom]);
 

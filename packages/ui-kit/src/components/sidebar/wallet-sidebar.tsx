@@ -6,15 +6,12 @@ import {
     Box,
     Button,
     chakra,
-    createListCollection,
     Field,
     Flex,
     HStack,
     IconButton,
     Image,
     Input,
-    Portal,
-    Select,
     Text,
     Textarea,
     VStack,
@@ -55,6 +52,8 @@ import {isCrossChainEnabled, isSkipEnabled} from '../../constants/cross_chain';
 import {useBridgeAvailability} from '../../hooks/useBridgeAvailability';
 import {MaxInputGroup} from '../max-input-group';
 import {isBeePocketWallet, walletNameOf} from '../../utils/wallet_sign_mode';
+import {CoinPicker} from '../coin-picker';
+import {coinOptionFromAsset} from '../../utils/coin-options';
 
 type ViewState = 'balances' | 'send' | 'transfer' | 'buy' | 'txDetails'
 
@@ -209,14 +208,11 @@ export const WalletSendForm = ({balances, onClose, selectedTicker}: WalletSendFo
     });
     const amountErrorText = sendAmountError !== '' ? sendAmountError : (sendAmount !== '' ? affordability.message : '');
 
-    // Create collections for selects
-    const coinsCollection = createListCollection({
-        items: balances.map(item => ({
-            label: `${item.ticker} - ${shortNumberFormat(uAmountToBigNumberAmount(item.amount, item?.decimals ?? 0))}`,
-            value: item.ticker,
-            logo: item.logo
-        }))
-    })
+    // The coin picker's rows, in the order the balances come in: balance on the right, USD value under the name.
+    const coinOptions = useMemo(() => balances.map(item => coinOptionFromAsset(item, {
+        balance: shortNumberFormat(uAmountToBigNumberAmount(item.amount, item?.decimals ?? 0)),
+        note: item.USDValue.gt(0) ? `≈ $${shortNumberFormat(item.USDValue)}` : undefined,
+    })), [balances])
 
     const isValidForm = useMemo(() => {
         return selectedCoin &&
@@ -292,15 +288,22 @@ export const WalletSendForm = ({balances, onClose, selectedTicker}: WalletSendFo
         setSendAmountError('')
     }, [selectedCoin?.decimals])
 
+    const selectCoin = useCallback((coin: AssetBalance | undefined) => {
+        if (!coin) return
+
+        setSelectedCoin(coin)
+        validateAmount(sendAmount, coin, setSendAmountError)
+    }, [sendAmount])
+
     const onCoinSelectChange = useCallback((ticker: string) => {
         if (ticker === "") return
 
-        const selectedCoin = balances.find(item => item.ticker === ticker)
-        if (selectedCoin) {
-            setSelectedCoin(selectedCoin)
-            validateAmount(sendAmount, selectedCoin, setSendAmountError)
-        }
-    }, [sendAmount, balances])
+        selectCoin(balances.find(item => item.ticker === ticker))
+    }, [balances, selectCoin])
+
+    const onCoinPick = useCallback((denom: string) => {
+        selectCoin(balances.find(item => item.denom === denom))
+    }, [balances, selectCoin])
 
     const setMaxAmount = useCallback(() => {
         if (!selectedCoin) return
@@ -329,44 +332,19 @@ export const WalletSendForm = ({balances, onClose, selectedTicker}: WalletSendFo
             <DrawerViewHeader title="Send Coins" onClose={handleCancel} disabled={isLoading}/>
 
             <Box>
-                <Select.Root
-                    collection={coinsCollection}
+                <CoinPicker
+                    label="Coin"
+                    value={selectedCoin?.denom ?? ''}
+                    onChange={onCoinPick}
+                    options={coinOptions}
+                    compare={null}
+                    search={true}
+                    showBalance={true}
+                    showType={false}
                     size="sm"
-                    value={selectedCoin?.ticker ? [selectedCoin.ticker] : []}
-                    onValueChange={(details) => onCoinSelectChange(details.value[0] || '')}
-                >
-                    <Select.Label>Coin</Select.Label>
-                    <Select.HiddenSelect />
-                    <Select.Control>
-                        <Select.Trigger>
-                            <Select.ValueText placeholder="Select coin" />
-                        </Select.Trigger>
-                        <Select.IndicatorGroup>
-                            <Select.Indicator />
-                        </Select.IndicatorGroup>
-                    </Select.Control>
-                    <Portal>
-                        <Select.Positioner>
-                            <Select.Content>
-                                {coinsCollection.items.map((item) => (
-                                    <Select.Item key={item.value} item={item}>
-                                        <HStack gap="2">
-                                            <Image
-                                                src={item.logo}
-                                                alt={item.value}
-                                                width="16px"
-                                                height="16px"
-                                                borderRadius="full"
-                                            />
-                                            <Text>{item.label}</Text>
-                                        </HStack>
-                                        <Select.ItemIndicator />
-                                    </Select.Item>
-                                ))}
-                            </Select.Content>
-                        </Select.Positioner>
-                    </Portal>
-                </Select.Root>
+                    placeholder="Select coin"
+                    testId="send-coin-picker"
+                />
 
                 {selectedCoin && (
                     <DrawerInset mt="6px" px="12px" py="10px">

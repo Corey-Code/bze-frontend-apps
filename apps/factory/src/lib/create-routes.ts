@@ -56,11 +56,11 @@ export function rewardTargets(query: QueryReader) {
 }
 
 /**
- * The simple reward form with the staked token (`?staking=`) and the reward token (`?prize=`)
- * preselected; the user can still change either.
+ * The simple reward form with the staked token (`?staking=`), the reward token (`?prize=`) and the
+ * unstaking lock in days (`?lock=`) prefilled; the user can still change each of them.
  */
-export const simpleRewardHref = ({ staking, prize }: { staking?: string; prize?: string } = {}) =>
-    withQuery('/reward/new', { staking, prize })
+export const simpleRewardHref = ({ staking, prize, lock }: { staking?: string; prize?: string; lock?: number } = {}) =>
+    withQuery('/reward/new', { staking, prize, lock: lock === undefined ? undefined : String(lock) })
 
 export const GROW_TARGETS = {
     airdrop: AIRDROP_PATH,

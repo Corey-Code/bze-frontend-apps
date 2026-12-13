@@ -37,7 +37,7 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => {
     const gasFee = { denom: "ubze", amount: new BigNumber(0), displayAmount: new BigNumber(0), ticker: "BZE", isNative: true, isLoading: false };
     return {
         ...actual,
-        useMarket: () => ({ market: MARKET, marketId: MARKET_ID, marketData: undefined }),
+        useMarket: () => ({ market: MARKET, marketId: MARKET_ID, marketData: undefined, isLoading: false }),
         // The markets have loaded, so the page shows the market, not the not-found card.
         useAssetsContext: () => ({ isLoadingData: false, isLoading: false }),
         useAsset: (denom: string) => ({ asset: assets[denom], isLoading: false }),

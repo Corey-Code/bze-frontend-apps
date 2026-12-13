@@ -1,4 +1,5 @@
 import {beforeEach, describe, expect, it, vi} from "vitest";
+import BigNumber from "bignumber.js";
 import {fireEvent, render, screen, waitFor, within} from "@testing-library/react";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
 
@@ -9,7 +10,18 @@ vi.mock("next/navigation", () => ({
     useRouter: () => ({push: nav.push, replace: nav.replace}),
 }));
 
+vi.mock("@bze/bze-ui-kit", async (importActual) => ({
+    ...(await importActual<typeof import("@bze/bze-ui-kit")>()),
+    useAssets: () => ({
+        getAsset: (denom: string) => (denom === "ubze" ? {denom, decimals: 6} : undefined),
+        denomTicker: (denom: string) => (denom === "ubze" ? "BZE" : denom),
+    }),
+    useAssetsValue: () => ({denomUsdValue: () => new BigNumber(0)}),
+}));
+
 import type {DaoPageScan} from "@/lib/dao-page-scan";
+import type {DaoProposalScan} from "@/lib/dao-proposal-scan";
+import type {ScanProposalDetail} from "@/lib/proposal-types";
 import type {ScanDaoEvent, ScanDaoEventList} from "@/lib/dao-types";
 import type {DaoViewDeps} from "@/lib/dao-view-loader";
 import {getExplorerBlockURL, getExplorerTxURL} from "@bze/bze-ui-kit";
@@ -26,11 +38,11 @@ function deps(history: DaoPageScan["history"]): DaoViewDeps {
     };
 }
 
-function renderTab(d: DaoViewDeps, search = "tab=history") {
+function renderTab(d: DaoViewDeps, search = "tab=history", proposals?: Pick<DaoProposalScan, "detail">) {
     nav.search = search;
     return render(
         <ChakraProvider value={defaultSystem}>
-            <HistoryTab deps={d} daoId="2" daoAddress={DAO} nameOf={(a) => (a === "bze1hive" ? "Hive Council" : undefined)} />
+            <HistoryTab deps={d} daoId="2" daoAddress={DAO} nameOf={(a) => (a === "bze1hive" ? "Hive Council" : undefined)} proposals={proposals} />
         </ChakraProvider>,
     );
 }
@@ -80,9 +92,12 @@ describe("the History tab", () => {
         expect(blockLink).toHaveAttribute("href", getExplorerBlockURL(6));
         expect(members).not.toHaveTextContent(/\bTx\b/);
         expect(rules).not.toHaveTextContent(/\bBlock\b/);
-        // the faint third line: the event's name and its raw fields
-        expect(within(members).getByTestId("history-meta")).toHaveTextContent(/^EventDaoMembersUpdated$/);
-        expect(within(rules).getByTestId("history-meta")).toHaveTextContent(/^EventDaoConfigUpdated · min_quorum$/);
+        // the faint third line: only the raw extras, never the event's name; none, no line
+        expect(within(members).queryByTestId("history-meta")).toBeNull();
+        expect(within(rules).getByTestId("history-meta")).toHaveTextContent(/^min_quorum$/);
+        expect(screen.getByTestId("history-tab")).not.toHaveTextContent(/Event[A-Z]/);
+        // an answer without the proposals (an older Scan) links no proposal
+        expect(screen.queryByTestId("history-proposal")).toBeNull();
     });
 
     it("the created event names the creator Scan knows", async () => {
@@ -134,6 +149,108 @@ describe("the History tab", () => {
         fail = false;
         fireEvent.click(screen.getByText("Retry"));
         expect(await screen.findAllByTestId("history-item")).toHaveLength(1);
+    });
+
+    it("with the proposals included: a settle names the proposal, how it ended, and links it", async () => {
+        const settle = (height: number, id: number, status: string, error: string | null = null): ScanDaoEvent => ({
+            ...event(height, "ProposalSettled", {proposal_id: id, status, executed: status === "executed", execution_error: error}),
+            message: {sender: "bze1s", proposal_id: String(id)},
+            proposal_id: id,
+        });
+        renderTab(deps(async () => ({
+            items: [settle(9, 12, "executed"), settle(8, 11, "execution_failed", "insufficient funds"), settle(7, 10, "rejected"), settle(6, 9, "expired")],
+            next_cursor: null,
+            total: 4,
+        })));
+        const [executed, failed, rejected, expired] = await screen.findAllByTestId("history-item");
+        expect(within(executed).getByTestId("history-title")).toHaveTextContent("Proposal #12 passed and its actions ran");
+        expect(executed).toHaveAttribute("data-icon", "proposal");
+        expect(within(within(executed).getByTestId("history-proposal")).getByRole("link")).toHaveAttribute("href", "/proposal/12");
+        expect(within(executed).getByTestId("history-link")).toHaveTextContent("Explorer");
+        expect(within(failed).getByTestId("history-title")).toHaveTextContent("Proposal #11 passed, but its actions failed");
+        expect(within(failed).getByTestId("history-details")).toHaveTextContent("Error: insufficient funds");
+        expect(within(rejected).getByTestId("history-title")).toHaveTextContent("Proposal #10 was rejected");
+        expect(within(expired).getByTestId("history-title")).toHaveTextContent("Proposal #9 expired");
+        expect(screen.queryAllByTestId("history-meta")).toHaveLength(0);
+    });
+
+    it("with the proposals included: a change says its new values, an admin execute what it ran, a proposal's change links the proposal", async () => {
+        renderTab(deps(async () => ({
+            items: [
+                {...event(9, "EventDaoConfigUpdated", {fields: ["proposal_deposit", "min_quorum"]}), proposal_id: null,
+                    message: {authority: "bze1hive", dao_id: "2", config: {proposal_deposit: {denom: "ubze", amount: "3000000"}, min_quorum: "0.400000000000000000"}}},
+                {...event(8, "EventAdminExecuted", {admin: "bze1hive", msg_count: "1"}), proposal_id: null,
+                    message: {admin: "bze1hive", dao_id: "2", msgs: [{"@type": "/cosmos.bank.v1beta1.MsgSend", from_address: DAO, to_address: "bze1hive", amount: [{denom: "ubze", amount: "5000000"}]}]}},
+                {...event(7, "EventDaoConfigUpdated", {fields: ["min_quorum"]}), proposal_id: 12, message: {sender: "bze1s", proposal_id: "12"}},
+            ],
+            next_cursor: null,
+            total: 3,
+        })));
+        const [rules, executed, byProposal] = await screen.findAllByTestId("history-item");
+        expect(within(rules).getByTestId("history-details")).toHaveTextContent("Changed: proposal deposit → 3 BZE, quorum → 40");
+        expect(within(rules).queryByTestId("history-proposal")).toBeNull();
+        expect(within(executed).getByTestId("history-title")).toHaveTextContent("Hive Council ran an action as this DAO");
+        expect(within(executed).getByTestId("history-details")).toHaveTextContent("Ran: pay 5 BZE to Hive Council");
+        expect(within(byProposal).getByTestId("history-details")).toHaveTextContent(/^Changed: quorum$/);
+        expect(within(within(byProposal).getByTestId("history-proposal")).getByRole("link")).toHaveAttribute("href", "/proposal/12");
+    });
+
+    const byProposal = (): ScanDaoEvent[] => [
+        {...event(7, "EventDaoConfigUpdated", {fields: ["proposal_deposit"]}), proposal_id: 12, message: {sender: "bze1s", proposal_id: "12"}},
+        {...event(6, "EventDaoMetadataUpdated", {id: "2"}), proposal_id: 12, message: {sender: "bze1s", proposal_id: "12"}},
+        {...event(5, "EventDaoMembersUpdated", {added: ["bze1hive"]}), proposal_id: 13, message: {sender: "bze1s", proposal_id: "13"}},
+    ];
+
+    it("a change a proposal made: its new values come from the proposal's messages, read once per proposal", async () => {
+        const detail = vi.fn(async (id: string) => ({
+            id: Number(id),
+            msgs: [
+                {"@type": "/bze.dao.MsgUpdateDaoConfig", authority: DAO, dao_id: "2", config: {proposal_deposit: {denom: "ubze", amount: "3000000"}}},
+                {"@type": "/bze.dao.MsgUpdateMetadata", authority: DAO, dao_id: "2", name: "Hive", description: ""},
+            ],
+        }) as unknown as ScanProposalDetail);
+        renderTab(deps(async () => ({items: byProposal(), next_cursor: null, total: 3})), "tab=history", {detail});
+        const [rules, rename] = await screen.findAllByTestId("history-item");
+        await waitFor(() => expect(within(rules).getByTestId("history-details")).toHaveTextContent(/^Changed: proposal deposit → 3 BZE$/));
+        expect(within(rename).getByTestId("history-details")).toHaveTextContent(/^Name → Hive$/);
+        expect(within(within(rules).getByTestId("history-proposal")).getByRole("link")).toHaveAttribute("href", "/proposal/12");
+        // only the rules and name changes need it: proposal 13's members change carries its own values
+        expect(detail).toHaveBeenCalledTimes(1);
+        expect(detail).toHaveBeenCalledWith("12");
+    });
+
+    it("a change a proposal made, while its proposal loads or when it cannot be read: the plain words and the link, no error", async () => {
+        const pending = vi.fn(() => new Promise<ScanProposalDetail | null>(() => undefined));
+        const {unmount} = renderTab(deps(async () => ({items: byProposal(), next_cursor: null, total: 3})), "tab=history", {detail: pending});
+        const [loading] = await screen.findAllByTestId("history-item");
+        await waitFor(() => expect(pending).toHaveBeenCalled());
+        expect(within(loading).getByTestId("history-details")).toHaveTextContent(/^Changed: proposal deposit$/);
+        expect(within(loading).getByTestId("history-proposal")).toHaveTextContent("Proposal #12");
+        unmount();
+
+        const failing = vi.fn(async () => { throw new Error("down"); });
+        renderTab(deps(async () => ({items: byProposal(), next_cursor: null, total: 3})), "tab=history", {detail: failing});
+        const [failed] = await screen.findAllByTestId("history-item");
+        await waitFor(() => expect(failing).toHaveBeenCalled());
+        expect(within(failed).getByTestId("history-details")).toHaveTextContent(/^Changed: proposal deposit$/);
+        expect(within(failed).getByTestId("history-proposal")).toHaveTextContent("Proposal #12");
+        expect(screen.queryByTestId("scan-retry")).toBeNull();
+    });
+
+    it("a settle and the change it ran share the event's position: both rows render with their own key", async () => {
+        const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+        renderTab(deps(async () => ({
+            items: [
+                {...event(9, "ProposalSettled", {proposal_id: 12, status: "executed"}), message: null, proposal_id: 12},
+                {...event(9, "ProposalSettled", {proposal_id: 13, status: "rejected"}), message: null, proposal_id: null},
+                {...event(9, "EventDaoMetadataUpdated", {id: "2"}), message: null, proposal_id: null},
+            ],
+            next_cursor: null,
+            total: 3,
+        })));
+        expect(await screen.findAllByTestId("history-item")).toHaveLength(3);
+        expect(error.mock.calls.flat().join(" ")).not.toMatch(/same key/);
+        error.mockRestore();
     });
 
     it("an empty history says so", async () => {

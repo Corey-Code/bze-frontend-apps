@@ -1,5 +1,5 @@
 import {Box, Button, chakra, Flex, type FlexProps} from "@chakra-ui/react";
-import {HighlightText, sanitizeNumberInput} from "@bze/bze-ui-kit";
+import {HighlightText, sanitizeNumberInput, Shimmer} from "@bze/bze-ui-kit";
 import {LuInfo} from "react-icons/lu";
 import BigNumber from "bignumber.js";
 import {type ComponentProps, type ReactNode, useId} from "react";
@@ -29,11 +29,13 @@ export const Panel = ({label, children, ...props}: FlexProps & { label: string }
 );
 
 /** One of the 24h figures in the market header. */
-export const MarketStat = ({label, color, usd, last, children}: {
+export const MarketStat = ({label, color, usd, last, loading, children}: {
     label: string;
     color?: string;
     usd?: string;
     last?: boolean;
+    /** Until the market's data has loaded: a shimmer instead of the figure. */
+    loading?: boolean;
     children: ReactNode;
 }) => (
     <Flex
@@ -45,8 +47,10 @@ export const MarketStat = ({label, color, usd, last, children}: {
         borderColor="hg.hairline"
     >
         <chakra.span fontSize="12px" color="hg.text.faint">{label}</chakra.span>
-        <HighlightText fontSize="16px" fontWeight="700" color={color}>{children}</HighlightText>
-        {usd !== undefined && (
+        {loading ? <Shimmer w="72px" h="20px" aria-busy="true"/> : (
+            <HighlightText fontSize="16px" fontWeight="700" color={color}>{children}</HighlightText>
+        )}
+        {!loading && usd !== undefined && (
             <HighlightText fontSize="12px" color="hg.text.faint">${usd}</HighlightText>
         )}
     </Flex>
@@ -97,6 +101,30 @@ export const OrderBookRow = ({side, price, amount, depth, onClick}: {
         <chakra.span position="relative" color={sideColor(side)}>{price}</chakra.span>
         <HighlightText as="span" position="relative" fontSize="12px">{amount}</HighlightText>
     </chakra.button>
+);
+
+/** Order book rows until the book has loaded. */
+export const OrderBookLoading = () => (
+    <Flex direction="column" gap="6px" py="8px" px="8px" aria-busy="true" data-testid="order-book-loading">
+        {[0, 1, 2].map((i) => (
+            <Flex key={i} justify="space-between">
+                <Shimmer w="72px" h="14px"/>
+                <Shimmer w="56px" h="14px"/>
+            </Flex>
+        ))}
+    </Flex>
+);
+
+/** Table rows until a list has loaded. */
+export const LoadingTableRow = ({colSpan}: { colSpan: number }) => (
+    <chakra.tr>
+        <chakra.td colSpan={colSpan} py="10px">
+            <Flex direction="column" gap="8px" aria-busy="true" data-testid="table-loading">
+                <Shimmer h="14px"/>
+                <Shimmer h="14px"/>
+            </Flex>
+        </chakra.td>
+    </chakra.tr>
 );
 
 /** The centred grey line of an empty list. */

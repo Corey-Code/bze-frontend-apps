@@ -47,18 +47,22 @@ const ICONS: Record<string, ReactNode> = {
     [CREATE_SUB_DAO_ID]: <LuGitBranchPlus />,
 };
 
-/** The boards' words for each entry: the picker row and the card title, and the form card's header. */
-const COPY: Record<string, {title: string; hint?: string; form: string; tag?: string}> = {
-    [PAY_ID]: {title: 'Pay from the treasury', hint: 'Send tokens the DAO holds to an address.', form: 'Pay from the treasury', tag: "cosmos.bank MsgSend from the DAO's address"},
-    [CUSTOM_ID]: {title: 'Custom message (advanced)', hint: 'Any chain message, written as JSON, signed by the DAO.', form: 'Custom message'},
-    [METADATA_ID]: {title: 'Rename or edit the description', form: 'Rename or edit the description', tag: 'MsgUpdateMetadata'},
-    [RULES_ID]: {title: 'Change the voting rules', form: 'Change the voting rules', tag: 'MsgUpdateDaoConfig (whole config)'},
-    [MEMBERS_ID]: {title: 'Add or remove members', form: 'Add or remove members', tag: 'MsgUpdateMembers · member lists only'},
-    [ELECTORATE_ID]: {title: 'Change the voters', form: 'Change the voters', tag: 'MsgUpdateElectorate · Stakers DAOs only'},
-    [NOMINATE_ID]: {title: 'Nominate an admin', form: 'Hand over this DAO', tag: 'Only while it governs itself'},
-    [WITHDRAW_ID]: {title: 'Withdraw the admin nomination', form: 'Withdraw the admin nomination', tag: 'MsgWithdrawAdminNomination'},
-    [ACCEPT_ID]: {title: 'Accept: become the admin of another DAO', form: 'Become the admin of another DAO', tag: 'MsgAcceptAdminNomination'},
-    [CREATE_SUB_DAO_ID]: {title: 'Create a SubDAO', form: 'Create a SubDAO'},
+/**
+ * What the composer adds to an entry's name (the name itself is the registry's `label`, the one name of the
+ * action everywhere): the picker's hint, the form card's heading where it differs, and the plain-words tag
+ * beside that heading (the raw message stays in the review's JSON).
+ */
+const COPY: Record<string, {hint?: string; form?: string; tag?: string}> = {
+    [PAY_ID]: {hint: 'Send tokens the DAO holds to an address.', tag: "Paid from the DAO's address"},
+    [CUSTOM_ID]: {hint: 'Any chain message, written as JSON, signed by the DAO.', form: 'Custom message'},
+    [METADATA_ID]: {},
+    [RULES_ID]: {tag: 'Replaces all the rules'},
+    [MEMBERS_ID]: {tag: 'Member lists only'},
+    [ELECTORATE_ID]: {tag: 'Stakers DAOs only'},
+    [NOMINATE_ID]: {tag: 'Only while it governs itself'},
+    [WITHDRAW_ID]: {},
+    [ACCEPT_ID]: {form: 'Become the admin of another DAO'},
+    [CREATE_SUB_DAO_ID]: {},
 };
 
 const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
@@ -73,7 +77,7 @@ function cardTitle(draft: ActionDraft, entry: ActionEntry, ctx: ActionContext, n
     const daoName = daoNameIn(ctx);
     if (draft.type === ACCEPT_ID && draft.fields.daoId) return `Become the admin of ${daoName(draft.fields.daoId)}`;
     if (SUB_IDS.includes(draft.type)) return `Manage ${draft.fields.daoId ? daoName(draft.fields.daoId) : 'a SubDAO'} (SubDAO)`;
-    const title = COPY[draft.type]?.title ?? entry.label;
+    const title = entry.label;
     return nested ? `As ${ctx.dao.name}: ${lowerFirst(title).replace('the treasury', 'its treasury')}` : title;
 }
 
@@ -363,10 +367,10 @@ const Picker = ({open, onClose, ctx, entries, stale, onPick}: PickerProps) => {
             ));
         }
         if (entry.id === CREATE_SUB_DAO_ID) {
-            return <PickerRow key={entry.id} id={entry.id} title="Create a SubDAO" hint={`A new DAO that ${ctx.dao.name} runs.`} testId={`add-${entry.id}`} onClick={() => onPick(entry.id)} />;
+            return <PickerRow key={entry.id} id={entry.id} title={entry.label} hint={`A new DAO that ${ctx.dao.name} runs.`} testId={`add-${entry.id}`} onClick={() => onPick(entry.id)} />;
         }
         const copy = COPY[entry.id];
-        return <PickerRow key={entry.id} id={entry.id} title={copy?.title ?? entry.label} hint={copy ? copy.hint : entry.description} testId={`add-${entry.id}`} onClick={() => onPick(entry.id)} />;
+        return <PickerRow key={entry.id} id={entry.id} title={entry.label} hint={copy ? copy.hint : entry.description} testId={`add-${entry.id}`} onClick={() => onPick(entry.id)} />;
     });
 
     return (

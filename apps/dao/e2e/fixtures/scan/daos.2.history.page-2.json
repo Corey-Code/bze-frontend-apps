@@ -1,9 +1,10 @@
 {
-  "source": "hand-written (BZE Scan numbered-pages shape, not recorded)",
+  "source": "hand-written (BZE Scan numbered-pages shape with include=proposals, not recorded)",
   "recorded": "2026-11-28",
   "method": "GET",
   "path": "/api/scan/daos/2/history",
   "query": {
+    "include": "proposals",
     "page": "2",
     "limit": "20"
   },
@@ -23,7 +24,12 @@
           "type": "DAO_TYPE_STATIC_LIST"
         },
         "tx_hash": "AB12",
-        "time": "2026-11-04T10:00:00Z"
+        "time": "2026-11-04T10:00:00Z",
+        "message": {
+          "creator": "bze1qqq3kg3fxqmnu32v2ddxz6r0we7cfzujuzps7g",
+          "name": "Founders"
+        },
+        "proposal_id": null
       }
     ],
     "next_cursor": null,

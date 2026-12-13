@@ -217,7 +217,7 @@ export function StakeDialog({asset, target, action, onClose, onDone}: StakeDialo
             source={daoSource}
             action={action === "stake" ? "stake" : "exit"}
             render={({tone, body}) => tone === "warning"
-                ? <TsNotice data-testid="dao-source-notice">{body}</TsNotice>
+                ? <TsNotice tone="warning" data-testid="dao-source-notice">{body}</TsNotice>
                 : <chakra.p m="0" color={ts.muted} fontSize="13px" data-testid="dao-source-notice">{body}</chakra.p>}
         />
     );
