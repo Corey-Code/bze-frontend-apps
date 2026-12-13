@@ -1,6 +1,6 @@
 import type {ReactNode} from "react";
 import {describe, expect, it, vi} from "vitest";
-import {render, screen, waitFor, within} from "@testing-library/react";
+import {act, render, screen, waitFor, within} from "@testing-library/react";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
 import BigNumber from "bignumber.js";
 import type {DaoVotingPowerResponse} from "@bze/bze-ui-kit";
@@ -205,6 +205,54 @@ describe("Your voting power", () => {
         wrap(<MyPower
             deps={powerDeps({current: "1", proposals: [{proposal_id: "25", eligible_weight: "1", shares: []}]}, [vote(25, "YES", "Pay the audit"), vote(19, "NO", "Buy back HONEY")])}
             dao={pageDao()} wallet={WALLET} sources={{ok: true, value: []}} openProposals={open} />);
+        const votes = await screen.findAllByTestId("my-vote");
+        expect(votes).toHaveLength(1);
+        expect(votes[0]).toHaveTextContent("#19 Buy back HONEYNo");
+        expect(screen.getByText("Your votes here")).toBeInTheDocument();
+    });
+
+    it("R24, stake DAO: a line with the wallet's vote shows its pill next to the weight, the vote leaves 'Your votes here', an unvoted line has no pill", async () => {
+        const dao = pageDao({type: "DAO_TYPE_STAKE", members: []});
+        const sources = {ok: true as const, value: [{kind: "dr" as const, stakingDenom: "uhoney", lockDays: 7, staked: "1", own: "0"}]};
+        const open = {ok: true as const, value: [{id: "21", title: "Fund the liquidity push"}, {id: "22", title: "Rename"}] as never};
+        wrap(<MyPower
+            deps={powerDeps({current: "5000000", proposals: [{proposal_id: "21", eligible_weight: "5000000", shares: []}, {proposal_id: "22", eligible_weight: "5000000", shares: []}]}, [vote(21, "NO", "Fund the liquidity push"), vote(17, "YES", "Raise the deposit")])}
+            dao={dao} wallet={WALLET} sources={sources} openProposals={open} />);
+        await waitFor(() => expect(screen.getAllByTestId("power-proposal")[0]).toHaveTextContent("No"));
+        const [p21, p22] = screen.getAllByTestId("power-proposal");
+        expect(within(p21).getByTestId("power-voted")).toHaveTextContent("No");
+        expect(within(p22).queryByTestId("power-voted")).toBeNull();
+        const votes = screen.getAllByTestId("my-vote");
+        expect(votes).toHaveLength(1);
+        expect(votes[0]).toHaveTextContent("#17 Raise the depositYes");
+    });
+
+    it("R24, stake DAO: every vote is on a listed proposal, so 'Your votes here' is hidden", async () => {
+        const dao = pageDao({type: "DAO_TYPE_STAKE", members: []});
+        const sources = {ok: true as const, value: [{kind: "dr" as const, stakingDenom: "uhoney", lockDays: 7, staked: "1", own: "0"}]};
+        const open = {ok: true as const, value: [{id: "21", title: "Fund"}] as never};
+        wrap(<MyPower
+            deps={powerDeps({current: "5000000", proposals: [{proposal_id: "21", eligible_weight: "5000000", shares: []}]}, [vote(21, "ABSTAIN", "Fund")])}
+            dao={dao} wallet={WALLET} sources={sources} openProposals={open} />);
+        expect(await screen.findByTestId("power-voted")).toHaveTextContent("Abstain");
+        expect(screen.queryByTestId("my-vote")).toBeNull();
+        expect(screen.queryByText("Your votes here")).toBeNull();
+    });
+
+    it("votes that answer before the voting power: 'Your votes here' waits for both, never lists an open proposal for a moment", async () => {
+        let answerPower!: (p: DaoVotingPowerResponse) => void;
+        const deps = {
+            chain: {getVotingPower: vi.fn(() => new Promise<DaoVotingPowerResponse>((resolve) => { answerPower = resolve; }))},
+            scan: {votesByVoter: vi.fn(async () => ({items: [vote(25, "YES", "Pay the audit"), vote(19, "NO", "Buy back HONEY")], next_cursor: null, supported: true}))},
+        } as unknown as DaoViewDeps;
+        const open = {ok: true as const, value: [{id: "25", title: "Pay the audit"}] as never};
+        wrap(<MyPower deps={deps} dao={pageDao()} wallet={WALLET} sources={{ok: true, value: []}} openProposals={open} />);
+        await waitFor(() => expect(deps.scan.votesByVoter).toHaveBeenCalled());
+        // the votes are in, the power is not: nothing of the list shows yet
+        await act(async () => { await Promise.resolve(); });
+        expect(screen.queryByText("Your votes here")).toBeNull();
+        expect(screen.queryByTestId("my-vote")).toBeNull();
+        await act(async () => answerPower({current: "1", proposals: [{proposal_id: "25", eligible_weight: "1", shares: []}]}));
         const votes = await screen.findAllByTestId("my-vote");
         expect(votes).toHaveLength(1);
         expect(votes[0]).toHaveTextContent("#19 Buy back HONEYNo");

@@ -85,7 +85,9 @@ export const MyPower = ({deps, dao, wallet, sources, openProposals, nowMs}: {
     // R24: a vote on a proposal already listed under "On open proposals" is not listed again; nothing left hides the list
     const listed = new Set(view?.lines.map((l) => l.proposalId) ?? []);
     const otherVotes = votes.data ? votes.data.items.filter((v) => !listed.has(String(v.proposal.id))) : [];
-    const showVotes = !(votes.data && votes.data.items.length > 0 && otherVotes.length === 0);
+    // shown only once both reads have settled, so a vote is never listed for a moment before power names it as open
+    const settled = !power.loading && !votes.loading;
+    const showVotes = settled && !(votes.data && votes.data.items.length > 0 && otherVotes.length === 0);
 
     // I2's one line under the amount on a phone: the first proposal where not all of the stake counts
     const partialLine = view?.lines.find((l) => l.value.kind === 'weight' && l.value.of !== null);
@@ -96,11 +98,15 @@ export const MyPower = ({deps, dao, wallet, sources, openProposals, nowMs}: {
                 ? `On #${view.zeroWeight[0].proposalId} your stake doesn't count: you joined after it started.`
                 : view.notes[0] ?? null;
 
-    const valueOf = (value: PowerOnProposal): ReactNode => {
+    const valueOf = (value: PowerOnProposal, proposalId: string): ReactNode => {
         if (value.kind === 'weight') {
-            return value.of
+            // the wallet's vote, when it has one, next to the weight (the same pill as a member's line)
+            const voted = votedOn(proposalId);
+            const o = voted ? optionOf(voted) : null;
+            const weight = value.of
                 ? <>{amount(value.amount)} <chakra.span color="hg.text.faint">{`of ${amount(value.of)}`}</chakra.span></>
                 : amount(value.amount);
+            return o ? <>{weight}{' '}<Pill tone={o.tone} testId="power-voted">{o.label}</Pill></> : weight;
         }
         if (value.kind === 'member') {
             if (value.voted === undefined) return <Pill tone="neutral">Can vote</Pill>;
@@ -141,7 +147,7 @@ export const MyPower = ({deps, dao, wallet, sources, openProposals, nowMs}: {
                         label: line.votingEnded
                             ? <><ProposalLink id={line.proposalId} label={line.label} />{' '}<chakra.span fontSize="12px" color="hg.text.faint" whiteSpace="nowrap" data-testid="power-voting-ended">voting ended, not settled yet</chakra.span></>
                             : <ProposalLink id={line.proposalId} label={line.label} />,
-                        value: valueOf(line.value),
+                        value: valueOf(line.value, line.proposalId),
                     }))} />
                     {view.notes.map((note) => (
                         <chakra.span key={note} fontSize="12px" lineHeight="1.5" color="hg.text.faint" data-testid="power-note">{note}</chakra.span>
@@ -158,8 +164,7 @@ export const MyPower = ({deps, dao, wallet, sources, openProposals, nowMs}: {
                 <>
                     <Rule />
                     <Eyebrow>Your votes here</Eyebrow>
-                    {votes.loading && <Shimmer h="40px" borderRadius="12px" aria-hidden />}
-                    {!votes.loading && !!votes.error && <ScanRetry what="Your votes" onRetry={() => setRetry((n) => n + 1)} />}
+                    {!!votes.error && <ScanRetry what="Your votes" onRetry={() => setRetry((n) => n + 1)} />}
                     {votes.data && votes.data.items.length === 0 && (
                         <chakra.p m="0" fontSize="13px" color="hg.text.faint" data-testid="no-votes">You haven&apos;t voted here yet.</chakra.p>
                     )}
