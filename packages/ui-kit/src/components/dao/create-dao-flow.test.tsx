@@ -14,8 +14,10 @@ const addr = (n: number) => toBech32('bze', new Uint8Array(20).fill(n))
 const CREATOR = addr(1)
 
 // The wallet, assets and fee hooks are fed directly; the chain reads go through `services`.
-const {txMock, chain, supply} = vi.hoisted(() => ({
+const {txMock, chain, supply, wallet} = vi.hoisted(() => ({
     txMock: {current: undefined as unknown as CreateDaoTx},
+    // the wallet's BZE (base units) and what the fee engine answers for it
+    wallet: {ubze: '900000000000', method: 'native' as 'native' | 'insufficient'},
     chain: {address: undefined as string | undefined},
     // HONEY's total supply in base units (6 decimals): 20,000,000 HONEY, a 1,000 HONEY Token community deposit
     supply: {honey: BigInt('20000000000000')},
@@ -29,10 +31,13 @@ vi.mock('../../hooks/useAssets', () => ({
         getAsset: (d: string) => (d === 'factory/bze1x/honey' ? {denom: d, decimals: 6, supply: supply.honey} : undefined),
     }),
 }))
-vi.mock('../../hooks/useBalances', () => ({useBalance: (denom: string) => ({balance: {denom, amount: new BigNumber('900000000000')}})}))
+vi.mock('../../hooks/useBalances', () => ({
+    useBalance: (denom: string) => ({balance: {denom, amount: new BigNumber(denom === 'ubze' ? wallet.ubze : '0')}}),
+    useBalances: () => ({getBalanceByDenom: (denom: string) => ({denom, amount: new BigNumber(denom === 'ubze' ? wallet.ubze : '0')})}),
+}))
 vi.mock('../../hooks/useTx', () => ({useBZETx: () => ({tx: (...a: Parameters<CreateDaoTx>) => txMock.current(...a)})}))
 vi.mock('../../hooks/useFeeEstimate', () => ({
-    useFeeEstimate: () => ({method: 'native', isLoading: false, resolvedFee: {denom: 'ubze', amount: '50000000000'}}),
+    useFeeEstimate: () => ({method: wallet.method, isLoading: false, resolvedFee: {denom: 'ubze', amount: '50000000000'}}),
 }))
 vi.mock('../../hooks/useGasFeeEstimate', () => ({useGasFeeEstimate: () => ({estimate: undefined})}))
 vi.mock('../../hooks/useTxFeeDenom', () => ({useTxFeeDenom: () => ({denom: 'ubze'})}))
@@ -75,6 +80,8 @@ beforeEach(() => {
     txMock.current = vi.fn(async () => true)
     chain.address = undefined
     supply.honey = BigInt('20000000000000')
+    wallet.ubze = '900000000000'
+    wallet.method = 'native'
     // jsdom lacks what Chakra's Select (zag, the rules step's selects) touches
     Element.prototype.scrollTo = vi.fn()
     Element.prototype.scrollIntoView = vi.fn()
@@ -181,6 +188,18 @@ const toReview = async (props: Partial<CreateDaoFlowProps> = {}) => {
 }
 
 describe('the review', () => {
+    it('says the wallet holds enough BZE for the fee in one line', async () => {
+        await toReview()
+        expect(screen.getByTestId('fee-balance').textContent).toBe('You hold enough BZE')
+    })
+
+    it('says how much BZE the wallet is short of', async () => {
+        wallet.ubze = '14928347000'
+        wallet.method = 'insufficient'
+        await toReview()
+        expect(screen.getByTestId('fee-balance').textContent).toBe('You hold 14,928.347 BZE: 35,071.653 BZE short.')
+    })
+
     it('shows the proposal cost and deposit that will be signed and the free-proposals warning', async () => {
         await toReview()
         expect(screen.getByTestId('review-proposal cost').textContent).toContain('None')
@@ -310,7 +329,7 @@ describe('the SubDAO mode', () => {
         expect(screen.getByTestId('review-rules').textContent).toContain('Token community')
         expect(screen.getByTestId('review-proposal deposit').textContent).toContain('None')
         expect(screen.getByTestId('fee-amount').textContent).toBe("Paid from Hive Council's treasury: 50,000 BZE, burned")
-        expect(screen.getByTestId('fee-balance').textContent).toContain('Treasury holds 250,000 BZE ✓ enough')
+        expect(screen.getByTestId('fee-balance').textContent).toBe('Treasury holds enough BZE')
         expect(txMock.current).not.toHaveBeenCalled()
 
         fireEvent.click(screen.getByRole('button', {name: /Add to proposal/}))
@@ -373,6 +392,7 @@ describe('the SubDAO mode', () => {
         renderSub(mode)
         await stakersToReview()
         expect(screen.getByTestId('treasury-short').textContent).toBe('Not enough today: with the fee this proposal spends 260,000 BZE, the treasury holds 250,000 BZE. If it is still short when it passes, the actions fail and anyone can retry until the deadline.')
+        expect(screen.getByTestId('fee-balance').textContent).toBe('Treasury holds 250,000 BZE: 10,000 BZE short.')
         fireEvent.click(screen.getByRole('button', {name: /Add to proposal/}))
         expect(mode.onAdd).toHaveBeenCalledTimes(1)
     })
@@ -507,7 +527,7 @@ describe('the wizard steps (Factory flow)', () => {
         next()
         await waitFor(() => expect(onPanel).toHaveBeenLastCalledWith(expect.objectContaining({rows: [{label: 'Name', value: 'Hive Council'}]})))
         const last = onPanel.mock.calls[onPanel.mock.calls.length - 1][0]
-        expect(last.pay).toEqual(expect.objectContaining({enough: true}))
+        expect(last.pay).toEqual(expect.objectContaining({enough: true, feeCoin: {denom: 'ubze', amount: '50000000000'}}))
     })
 
     it('counts characters, and refuses multibyte text over the byte limit', async () => {

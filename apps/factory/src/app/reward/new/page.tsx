@@ -119,7 +119,6 @@ function RewardNewContent() {
 
     const fee = fees.createStakingRewardFee
     const { balance: feeBalance, isLoading: isFeeBalanceLoading } = useBalance(fee?.denom ?? '')
-    const { asset: feeAsset } = useAsset(fee?.denom ?? '')
     const connected = Boolean(address)
     const stakeTicker = stakingAsset?.ticker ?? ''
     const prizeTicker = prizeAsset?.ticker ?? ''
@@ -212,8 +211,6 @@ function RewardNewContent() {
     const prizeBalanceText = prizeAsset
         ? prettyAmount(uAmountToBigNumberAmount(prizeBalance.amount, prizeAsset.decimals))
         : ''
-    const feeTicker = feeAsset?.ticker ?? fee?.denom ?? ''
-    const feeBalanceText = prettyAmount(uAmountToBigNumberAmount(feeBalance.amount, feeAsset?.decimals ?? 6))
     // The same rows, in the same order, in the pay panel and in Review.
     const payRows = [
         ...(escrow && prizeDenom ? [{ label: 'Rewards', coin: { denom: prizeDenom, amount: escrow.toFixed() } }] : []),
@@ -363,7 +360,7 @@ function RewardNewContent() {
                     {!address ? (
                         <SubmitNote>Connect your wallet.</SubmitNote>
                     ) : isComplete && !isFeeBalanceLoading && !canPayFee && (
-                        <SubmitNote tone="error">{notEnoughText(feeTicker, feeBalanceText)}</SubmitNote>
+                        <SubmitNote tone="error">{feePayment.shortMessage}</SubmitNote>
                     )}
                 </ReviewStep>
             )}

@@ -10,9 +10,6 @@ import {
     prettyAmount,
     toBigNumber,
     truncateAddress,
-    uAmountToBigNumberAmount,
-    useAsset,
-    useBalance,
     useCreationFees,
 } from '@bze/bze-ui-kit'
 import { useChain } from '@interchain-kit/react'
@@ -48,7 +45,6 @@ import {
     loadTokenDraft,
     saveTokenDraft,
 } from '@/lib/token-draft'
-import { notEnoughText } from '@/lib/format'
 import { ADMIN_POWERS } from '@/lib/permissions'
 
 const CREATE_KINDS: TxSpec = ['create-denom', 'mint', 'set-denom-metadata']
@@ -92,9 +88,7 @@ function TokenNewContent() {
 
     const fee = fees.createDenomFee
     const txKind = form.adminChoice === 'other' ? CREATE_AND_HAND_OVER_KINDS : CREATE_KINDS
-    const { canPayFee, isLoading: isBalanceLoading } = useFeePayment(fee, txKind)
-    const { asset: feeAsset } = useAsset(fee?.denom ?? '')
-    const { balance: feeBalance } = useBalance(fee?.denom ?? '')
+    const { canPayFee, isLoading: isBalanceLoading, shortMessage } = useFeePayment(fee, txKind)
 
     const buildMsgs = useCallback(() => (address ? createTokenMsgs(form, address) : undefined), [address, form])
     const { refreshAssetsAfterTx } = useFactoryContext()
@@ -154,8 +148,6 @@ function TokenNewContent() {
 
     const chooseAdmin = (adminChoice: AdminChoice) => update({ adminChoice })
 
-    const feeTicker = feeAsset?.ticker ?? fee?.denom ?? ''
-    const feeBalanceText = prettyAmount(uAmountToBigNumberAmount(feeBalance.amount, feeAsset?.decimals ?? 6))
     const payRows = [{ label: 'Creation fee', coin: fee }]
 
     const aside = (
@@ -324,7 +316,7 @@ function TokenNewContent() {
                     {!address ? (
                         <SubmitNote>Connect your wallet.</SubmitNote>
                     ) : !isBalanceLoading && !canPayFee && (
-                        <SubmitNote tone="error">{notEnoughText(feeTicker, feeBalanceText)}</SubmitNote>
+                        <SubmitNote tone="error">{shortMessage}</SubmitNote>
                     )}
                 </ReviewStep>
             )}

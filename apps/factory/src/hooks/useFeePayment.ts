@@ -11,6 +11,7 @@ import {
     useFeeEstimate,
     useGasFeeEstimate,
 } from '@bze/bze-ui-kit'
+import { notEnoughShortText } from '@/lib/format'
 
 /**
  * How the chain will charge a creation fee, mirroring the keeper's charging order: when
@@ -52,24 +53,27 @@ export function useFeePayment(fee?: FeeCoin, txKind?: TxSpec, spent?: FeeCoin[],
     const { getBalanceByDenom } = useBalances()
     const { denomTicker, denomDecimals } = useAssets()
 
-    // Fee first: the fee token is settled, now everything the tx takes must fit together.
-    const afford = feeFirst && fee && estimate.resolvedFee
+    // Everything the tx takes, per denom: the spend, the gas and the fee the chain will take (the
+    // native one until the fee token is settled). Fee first, this decides whether it is payable;
+    // otherwise it only says how much is missing when the balance check fails.
+    const afford = fee
         ? canAffordTx({
             spend: spent,
             gasFee: { denom: gasFee.denom, amount: gasFee.amount },
-            moduleFee: estimate.resolvedFee,
+            moduleFee: estimate.resolvedFee ?? fee,
             balanceOf: denom => getBalanceByDenom(denom).amount,
         })
         : undefined
-    const shortfall = afford?.shortfalls[0]
+    const feeDenom = (estimate.resolvedFee ?? fee)?.denom
+    const shortfall = afford?.shortfalls.find(s => s.denom === feeDenom) ?? afford?.shortfalls[0]
     const shortMessage = shortfall
-        ? `Not enough ${denomTicker(shortfall.denom)}: ${prettyAmount(uAmountToBigNumberAmount(shortfall.missing, denomDecimals(shortfall.denom)))} ${denomTicker(shortfall.denom)} short.`
+        ? notEnoughShortText(denomTicker(shortfall.denom), prettyAmount(uAmountToBigNumberAmount(shortfall.missing, denomDecimals(shortfall.denom))))
         : undefined
 
     const resolved: FeePaymentMethod = estimate.method === 'preferred'
         ? 'alt'
         : (estimate.method ?? 'insufficient')
-    const method: FeePaymentMethod = afford && !afford.canAfford ? 'insufficient' : resolved
+    const method: FeePaymentMethod = feeFirst && estimate.resolvedFee && afford && !afford.canAfford ? 'insufficient' : resolved
 
     return {
         isLoading: estimate.isLoading || gasFee.isLoading,
@@ -86,7 +90,7 @@ export function useFeePayment(fee?: FeeCoin, txKind?: TxSpec, spent?: FeeCoin[],
         canPayFee: Boolean(fee) && method !== 'insufficient',
         /** The gas fee reserved by the check (zero when no `txKind` was given). */
         gasFee,
-        /** Fee first only: what the wallet is short of once fee, gas and `spent` are summed. */
+        /** "Not enough BZE: 6 BZE short.": what the wallet is short of once fee, gas and `spent` are summed; undefined when it holds enough. */
         shortMessage,
         /** The raw shared-engine result, for callers that need more detail. */
         estimate,

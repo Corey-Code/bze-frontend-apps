@@ -197,19 +197,21 @@ describe("PayPanel", () => {
         expect(screen.getByText("You hold enough BZE")).toBeInTheDocument();
     });
 
-    it("insufficient with an alt token: red line with both balances", () => {
+    it("insufficient with an alt token: the one sentence with what is missing", () => {
         payment.current = pay({
             method: "insufficient", isAltSelected: true, canPayFee: false, altAsset: { ticker: "ATOM" },
-            altBalanceDisplay: new BigNumber(2),
+            altBalanceDisplay: new BigNumber(2), shortMessage: "Not enough BZE: 24,997 BZE short.",
         });
-        renderPanel();
-        expect(screen.getByText("Not enough ATOM or BZE: you hold 2 ATOM and 3 BZE.")).toBeInTheDocument();
+        const { container } = renderPanel();
+        expect(screen.getByText("Not enough BZE: 24,997 BZE short.")).toBeInTheDocument();
+        expect(container.textContent).not.toMatch(/you hold/i);
     });
 
-    it("insufficient native: red line with the balance", () => {
-        payment.current = pay({ method: "insufficient", canPayFee: false });
-        renderPanel();
-        expect(screen.getByText("Not enough BZE: you hold 3 BZE.")).toBeInTheDocument();
+    it("insufficient native: the one sentence with what is missing", () => {
+        payment.current = pay({ method: "insufficient", canPayFee: false, shortMessage: "Not enough BZE: 24,997 BZE short." });
+        const { container } = renderPanel();
+        expect(screen.getByText("Not enough BZE: 24,997 BZE short.")).toBeInTheDocument();
+        expect(container.textContent).not.toMatch(/you hold/i);
     });
 
     // Regression: pool creation takes its fee before the starting amounts, so the panel must

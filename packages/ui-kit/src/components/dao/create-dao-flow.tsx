@@ -11,13 +11,14 @@ import {DaoModuleNotSupportedError, getDaoByAddress, getDaoParams} from '../../q
 import {getDaoStakeSources, getTxEvents, getTxLanding, type TxLanding} from '../../query/dao_sources';
 import {useAssets} from '../../hooks/useAssets';
 import {useCoinOptions} from '../../hooks/useCoinOptions';
-import {useBalance} from '../../hooks/useBalances';
+import {useBalance, useBalances} from '../../hooks/useBalances';
 import {useBZETx} from '../../hooks/useTx';
 import {useCreateDao} from '../../hooks/useCreateDao';
 import {useFeeEstimate} from '../../hooks/useFeeEstimate';
 import {useGasFeeEstimate} from '../../hooks/useGasFeeEstimate';
 import {useTxFeeDenom} from '../../hooks/useTxFeeDenom';
 import {FeeEstimateRow} from '../fee-estimate';
+import {canAffordTx} from '../../utils/gas_fee';
 import {prettyAmount, uAmountToBigNumberAmount} from '../../utils/amount';
 import {DaoCreated, FetchTxEvents} from '../../utils/dao/created';
 import {plural} from '../../utils/plural';
@@ -147,7 +148,11 @@ interface FlowBaseProps {
 /** The answers so far and what the wallet pays: the data of a host's "Your DAO" panel. Plain strings only. */
 export interface CreateDaoPanel {
     rows: {label: string; value: string}[];
-    pay?: {fee: string; holds: string; enough: boolean | null};
+    pay?: {
+        fee: string; holds: string; enough: boolean | null;
+        /** The creation fee as the chain asks it (native denom, base units); absent when there is none. */
+        feeCoin?: {denom: string; amount: string};
+    };
 }
 
 export type CreateDaoFlowProps = FlowBaseProps & (
@@ -283,6 +288,20 @@ const WalletWizard = (props: FlowBaseProps & {onCreated: (created: DaoCreated) =
     const {balance} = useBalance(payDenom);
     const feeText = daoCreationFeeText({fee, destination: params.dao_creation_fee_destination, txFeeDenom, decimalsOf: denomDecimals, tickerOf: denomTicker});
     const cannotPay = hasFee && !estimate.isLoading && estimate.method === 'insufficient';
+    const {getBalanceByDenom} = useBalances();
+    // how much is missing once the gas and the fee are summed, preferring the denom the fee is taken in
+    const shortfalls = cannotPay
+        ? canAffordTx({
+            gasFee: {denom: gas.denom, amount: gas.amount},
+            moduleFee: estimate.resolvedFee ?? {denom: fee.denom, amount: fee.amount},
+            balanceOf: denom => getBalanceByDenom(denom).amount,
+        }).shortfalls
+        : [];
+    const shortfall = shortfalls.find(s => s.denom === payDenom) ?? shortfalls[0];
+    const heldText = `${prettyAmount(uAmountToBigNumberAmount(balance.amount, denomDecimals(payDenom)))} ${denomTicker(payDenom)}`;
+    const shortText = shortfall
+        ? `${prettyAmount(uAmountToBigNumberAmount(shortfall.missing, denomDecimals(shortfall.denom)))} ${denomTicker(shortfall.denom)} short.`
+        : 'not enough.';
     const done = status === 'created' || status === 'unread' || status === 'pending';
 
     const end = (result: {status: string; created?: DaoCreated}) => {
@@ -302,6 +321,7 @@ const WalletWizard = (props: FlowBaseProps & {onCreated: (created: DaoCreated) =
                 fee: hasFee ? feeText.amount : 'No creation fee',
                 holds: `${prettyAmount(uAmountToBigNumberAmount(balance.amount, denomDecimals(payDenom)))} ${denomTicker(payDenom)}`,
                 enough: hasFee ? !cannotPay : null,
+                ...(hasFee ? {feeCoin: {denom: fee.denom, amount: fee.amount}} : {}),
             },
             fee: (
                 <Flex direction="column" gap="8px" p="16px" borderRadius="hg.md" bg="hg.inset" data-testid="review-fee">
@@ -309,9 +329,8 @@ const WalletWizard = (props: FlowBaseProps & {onCreated: (created: DaoCreated) =
                     {hasFee && <FeeEstimateRow txKind="create-dao" fee={{denom: fee.denom, amount: fee.amount}} label="Creation fee" description={`A one-time payment to create the DAO. It ${feeText.destination}.`}/>}
                     <chakra.span fontSize="14px" data-testid="fee-amount">{hasFee ? <><strong>{feeText.amount}</strong>, {daoFeeDestinationTail(params.dao_creation_fee_destination)}</> : 'No creation fee'}</chakra.span>
                     {hasFee && <chakra.span fontSize="13px" color="fg.muted">Paid in: {feeText.paidIn} {feeText.transferFeeNote}</chakra.span>}
-                    <chakra.span fontSize="14px" data-testid="fee-balance">
-                        You hold {prettyAmount(uAmountToBigNumberAmount(balance.amount, denomDecimals(payDenom)))} {denomTicker(payDenom)}{' '}
-                        {hasFee && (cannotPay ? <chakra.span color="hg.danger">not enough</chakra.span> : <chakra.span color="hg.success">✓ enough</chakra.span>)}
+                    <chakra.span fontSize="14px" data-testid="fee-balance" color={!hasFee ? undefined : cannotPay ? 'hg.danger' : 'hg.success'}>
+                        {!hasFee ? `You hold ${heldText}` : cannotPay ? `You hold ${heldText}: ${shortText}` : `You hold enough ${denomTicker(payDenom)}`}
                     </chakra.span>
                 </Flex>
             ),
@@ -384,10 +403,12 @@ const SubDaoWizard = (props: FlowBaseProps & {subDao: SubDaoMode; services: Crea
                             : 'No creation fee'}
                     </chakra.span>
                     {hasFee && (
-                        <chakra.span fontSize="13px" color="fg.muted" data-testid="fee-balance">
+                        <chakra.span fontSize="13px" color={held === null ? 'fg.muted' : short ? 'hg.warning' : 'hg.success'} data-testid="fee-balance">
                             {held === null
                                 ? 'The treasury could not be read right now.'
-                                : <>{`Treasury holds ${coin(fee.denom, held)} `}{short ? <chakra.span color="hg.warning">not enough</chakra.span> : <chakra.span color="hg.success">✓ enough</chakra.span>}</>}
+                                : short
+                                    ? `Treasury holds ${coin(fee.denom, held)}: ${coin(fee.denom, spends.minus(held))} short.`
+                                    : `Treasury holds enough ${denomTicker(fee.denom)}`}
                         </chakra.span>
                     )}
                 </Flex>

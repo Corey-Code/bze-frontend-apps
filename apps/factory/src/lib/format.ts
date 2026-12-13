@@ -16,3 +16,6 @@ export const youHoldText = (held: string, ticker: string) => `You hold ${held} $
 
 /** "Not enough HONEY: you hold 12 HONEY." */
 export const notEnoughText = (ticker: string, held: string) => `Not enough ${ticker}: you hold ${held} ${ticker}.`
+
+/** "Not enough BZE: 10,200.985 BZE short.": too little to pay a creation fee, and how much to top up. */
+export const notEnoughShortText = (ticker: string, short: string) => `Not enough ${ticker}: ${short} ${ticker} short.`

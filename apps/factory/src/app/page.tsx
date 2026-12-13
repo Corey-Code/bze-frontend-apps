@@ -119,8 +119,9 @@ function Footer() {
  */
 export default function FactoryHomePage() {
     const { hint, dismiss } = useLastWizard()
-    // The DAO tile is live only once the node is known to run x/dao (v8.3.0); while that loads, failed or on a v8.2.x node it is "Coming soon".
-    const daoLive = useDaoParams().status === 'ready'
+    // The DAO tile is "Coming soon" only on a node known not to run x/dao (v8.2.x). While the check loads
+    // (also the server render) or after it failed it stays live: /dao/new explains both cases itself.
+    const daoLive = useDaoParams().status !== 'unsupported'
     const points = STARTING_POINTS.map(p => (p.id === 'dao' && !daoLive ? { ...p, href: undefined } : p))
 
     return (
