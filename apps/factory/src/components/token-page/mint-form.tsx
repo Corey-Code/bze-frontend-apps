@@ -29,7 +29,6 @@ export function MintForm({ asset, currentSupply, onDone }: {
     const { gasFee } = useMaxSpendable(asset.denom, 'mint')
 
     const [amount, setAmount] = useState('')
-    const [touched, setTouched] = useState(false)
     const [isSubmitting, setIsSubmitting] = useState(false)
 
     const error = mintAmountError(amount, asset.decimals)
@@ -44,7 +43,6 @@ export function MintForm({ asset, currentSupply, onDone }: {
             await tx([mint({ creator: address, coins: supplyCoins(amount, asset.decimals, asset.denom) })], {
                 onSuccess: () => {
                     setAmount('')
-                    setTouched(false)
                     onDone()
                 },
             })
@@ -56,14 +54,13 @@ export function MintForm({ asset, currentSupply, onDone }: {
     return (
         <Box as="form" aria-label="Mint tokens" bg="hg.inset" borderRadius="14px" p="16px" data-testid="mint-form" onSubmit={(e: React.FormEvent) => { e.preventDefault(); void submit() }}>
             <VStack align="stretch" gap="14px">
-                <Field.Root invalid={touched && amount.trim() !== '' && !isValid}>
+                <Field.Root invalid={amount.trim() !== '' && !isValid}>
                     <Field.Label fontSize="14px" fontWeight="600">How many?</Field.Label>
                     <Input
                         placeholder="e.g. 1000"
                         inputMode="decimal"
                         value={amount}
                         onChange={(e) => setAmount(e.target.value)}
-                        onBlur={() => setTouched(true)}
                         h="46px"
                         borderRadius="12px"
                         fontSize="16px"

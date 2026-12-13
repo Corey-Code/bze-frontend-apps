@@ -21,8 +21,8 @@ export const validateBech32Address = (address: string, prefix: string): AddressV
         }
 
         result.message = `This address is from another network (${addressPrefix}). Please use an address from the destination network (${prefix}).`
-    } catch (e) {
-        console.error("invalid address ", e);
+    } catch {
+        // An invalid address is expected while someone types one: no logging.
         result.message = "Invalid address"
     }
 
