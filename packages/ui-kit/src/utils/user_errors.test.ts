@@ -170,14 +170,15 @@ describe('prettyError — wallet and connection', () => {
         ['The request was rejected.', /You declined the request in your wallet/],
         ['No encoder found for type /bze.dao.v1.MsgFoo', /can't send this kind of action/],
         ['account sequence mismatch, expected 12, got 11: incorrect account sequence', /too soon after another transaction/],
-        ['Failed to fetch', /check your transactions before trying again/],
-        ['TypeError: NetworkError when attempting to fetch resource.', /check your transactions before trying again/],
+        ['Failed to fetch', /connection to the network dropped/],
+        ['TypeError: NetworkError when attempting to fetch resource.', /connection to the network dropped/],
     ])('maps %s', (raw, expected) => {
         expect(prettyError(raw)).toMatch(expected)
     })
 
-    it('says the transaction may have gone through when the connection drops', () => {
-        expect(prettyError('Failed to fetch')).toMatch(/may have gone through/)
+    // Only a broadcast timeout (a hash, the wait gave up) says the transaction may have landed; that lives in the panels.
+    it('does not claim the transaction may have gone through when the connection drops', () => {
+        expect(prettyError('Failed to fetch')).not.toMatch(/gone through|check your transactions/i)
     })
 
     it('shows an unknown error with its own text', () => {

@@ -168,6 +168,19 @@ describe("useWizardTx", () => {
         expect(result.current.panelProps?.hash).toBeUndefined();
     });
 
+    it("a connection failure with no hash: Not sent with the error and Try again, no warning that it may have landed", async () => {
+        const { result } = setup();
+        act(() => result.current.submit());
+        await act(async () => {
+            last().opts.onFailure?.("The connection to the network dropped. Check your connection and try again.", { stage: "sign", rawLog: "Failed to fetch" });
+            last().resolve(false);
+        });
+        expect(result.current.panelProps?.status).toBe("declined");
+        expect(result.current.panelProps?.error?.reason).not.toMatch(/gone through|check your transactions/i);
+        expect(result.current.panelProps?.onRetry).toBeTypeOf("function");
+        expect(store.getSnapshot()).toEqual([]);
+    });
+
     it("60 s after broadcast with no result: Taking longer (the wait's own timeout keeps watching)", async () => {
         vi.useFakeTimers();
         const { result } = setup();

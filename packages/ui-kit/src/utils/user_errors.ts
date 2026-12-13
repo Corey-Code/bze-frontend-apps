@@ -108,7 +108,7 @@ const WALLET_AND_NETWORK: Array<[RegExp, string]> = [
     [/wallet is locked|keplr is locked|unlock your wallet|locked-timeout/i,
         "Your wallet is locked or disconnected. Unlock or reconnect it and try again."],
     [/failed to fetch|fetch failed|networkerror|network error|network request failed|load failed|econnrefused|econnreset|socket hang up/i,
-        "The connection to the network dropped. If it dropped while sending, the transaction may have gone through: check your transactions before trying again."],
+        "The connection to the network dropped. Check your connection and try again."],
 ];
 
 export const prettyError = (err: string|undefined): string|undefined => {
