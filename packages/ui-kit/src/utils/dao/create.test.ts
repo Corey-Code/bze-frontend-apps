@@ -359,6 +359,12 @@ describe('the message', () => {
     it('refuses an invalid draft instead of building it', () => {
         expect(buildCreateDaoFromDraft(stakeDraft({electorate: {sr_ids: [], dr_denom: ''}}), ctx())).toHaveProperty('error')
     })
+
+    it('sends the name without spaces at the start and end, and refuses a name of only spaces', () => {
+        expect(decode(stakeDraft({name: '  Hive Council  '})).name).toBe('Hive Council')
+        expect(validateCreateDaoStep('name', stakeDraft({name: '   '}), ctx())).toBe('Enter a name.')
+        expect(buildCreateDaoFromDraft(stakeDraft({name: '   '}), ctx())).toEqual({error: 'Enter a name.'})
+    })
 })
 
 describe('preset and locked', () => {
@@ -545,6 +551,11 @@ describe('a SubDAO draft', () => {
         expect(built).toMatchObject({args: {creator: PARENT, admin: PARENT, type: 'DAO_TYPE_STAKE', members: [], electorate: {sr_ids: [], dr_denom: ''}}})
         expect(subDaoArgsFromDraft(sub(), subCtx)).toEqual({error: 'Add at least one member.'})
         expect(subDaoArgsFromDraft(sub({membersText: addr(3)}), subCtx)).toMatchObject({args: {type: 'DAO_TYPE_STATIC_LIST', members: [addr(3)], electorate: null}})
+    })
+
+    it('sends the name without spaces at the start and end, and refuses a name of only spaces', () => {
+        expect(subDaoArgsFromDraft(sub({name: ' Bounty Board ', type: 'DAO_TYPE_STAKE'}), subCtx)).toMatchObject({args: {name: 'Bounty Board'}})
+        expect(subDaoArgsFromDraft(sub({name: '   ', type: 'DAO_TYPE_STAKE'}), subCtx)).toEqual({error: 'Enter a name.'})
     })
 
     it('a Stakers SubDAO refuses an expedited duration shorter than the minimum expedite delay; a member list does not', () => {

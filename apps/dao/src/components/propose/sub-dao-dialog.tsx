@@ -50,7 +50,7 @@ export const SubDaoDialog = ({ctx, fields, otherSpend, addLabel, onAdd, onClose}
                 <Dialog.Backdrop />
                 <Dialog.Positioner p={{base: 0, md: undefined}}>
                     <Dialog.Content
-                        w={{base: '100vw', md: 'auto'}} maxW={{base: '100vw', md: '760px'}} h={{base: '100dvh', md: 'auto'}} maxH={{base: '100dvh', md: '90vh'}}
+                        w={{base: '100vw', md: '760px'}} maxW="100vw" h={{base: '100dvh', md: 'auto'}} maxH={{base: '100dvh', md: '90vh'}}
                         m={{base: 0, md: undefined}} borderRadius={{base: 0, md: '20px'}} bg="hg.card" borderWidth={{base: 0, md: '1px'}} borderColor="hg.hairline"
                         data-testid="sub-dao-dialog"
                     >

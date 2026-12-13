@@ -63,6 +63,13 @@ describe('metadata', () => {
         expect(validateDaoName('a' + 'é'.repeat(32))).toBeDefined()
     })
 
+    it('name: spaces at the start and end are dropped before checking', () => {
+        expect(validateDaoName('   ')).toBe('Enter a name.')
+        expect(validateDaoName(' \t\n ')).toBe('Enter a name.')
+        expect(validateDaoName(`  ${'a'.repeat(64)}  `)).toBeUndefined()
+        expect(validateDaoName(` ${'a'.repeat(65)} `)).toBe('The name can have at most 64 bytes (it has 65).')
+    })
+
     it('description: up to 2,000 bytes, empty allowed', () => {
         expect(validateDaoDescription('')).toBeUndefined()
         expect(validateDaoDescription('a'.repeat(2000))).toBeUndefined()
