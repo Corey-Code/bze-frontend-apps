@@ -41,7 +41,9 @@ vi.mock('../../hooks/useFeeEstimate', () => ({
 }))
 vi.mock('../../hooks/useGasFeeEstimate', () => ({useGasFeeEstimate: () => ({estimate: undefined})}))
 vi.mock('../../hooks/useTxFeeDenom', () => ({useTxFeeDenom: () => ({denom: 'ubze'})}))
-vi.mock('../fee-estimate', () => ({FeeEstimateRow: () => null}))
+vi.mock('../fee-estimate', () => ({
+    FeeEstimateRow: ({label, description}: {label: string; description: string}) => <span data-testid="fee-row">{`${label}: ${description}`}</span>,
+}))
 
 const HONEY = 'factory/bze1x/honey'
 const SOURCES: DaoStakeSource[] = [
@@ -354,7 +356,7 @@ describe('the SubDAO mode', () => {
         next(); fillName(); next()
         expect(screen.getByTestId('voters-later').textContent).toContain('None yet, Hive Council runs it')
         expect(screen.getByTestId('voters-later').textContent).toContain('Default')
-        expect(screen.getByTestId('voters-later').querySelector('input')!.checked).toBe(true)
+        expect(screen.getByTestId('voters-later').getAttribute('aria-checked')).toBe('true')
         expect(screen.queryByTestId('source-picker')).toBeNull()
         next()
         next('Continue to review')
@@ -383,7 +385,7 @@ describe('the SubDAO mode', () => {
         await screen.findByTestId('create-dao-flow')
         fireEvent.click(screen.getByTestId('type-stake'))
         next(); fillName(); next()
-        fireEvent.click(screen.getByTestId('voters-now').querySelector('input')!)
+        fireEvent.click(screen.getByTestId('voters-now'))
         await screen.findByTestId('source-picker')
         fireEvent.click(screen.getByTestId('source-sr-1').querySelector('input')!)
         next()
@@ -392,7 +394,7 @@ describe('the SubDAO mode', () => {
         expect((await screen.findByTestId('review-proposal deposit')).textContent).toContain('1,000 HONEY')
 
         fireEvent.click(screen.getByRole('button', {name: 'Edit Voters'}))
-        fireEvent.click(screen.getByTestId('voters-later').querySelector('input')!)
+        fireEvent.click(screen.getByTestId('voters-later'))
         next()
         next('Continue to review')
         expect((await screen.findByTestId('review-proposal deposit')).textContent).toContain('None')
@@ -405,7 +407,7 @@ describe('the SubDAO mode', () => {
         await screen.findByTestId('create-dao-flow')
         fireEvent.click(screen.getByTestId('type-stake'))
         next(); fillName(); next()
-        fireEvent.click(screen.getByTestId('voters-now').querySelector('input')!)
+        fireEvent.click(screen.getByTestId('voters-now'))
         await screen.findByTestId('source-picker')
         expect(screen.getByTestId('step-error').textContent).toBe('Pick at least one staking reward, or choose "None yet".')
     })
@@ -419,10 +421,15 @@ describe('the SubDAO mode', () => {
         expect(screen.getByTestId('step-voters').textContent).toContain('Step 3 of 5 · Members')
         expect((screen.getByRole('textbox', {name: 'Members'}) as HTMLTextAreaElement).value).toBe('')
         expect(screen.queryByTestId('voters-later')).toBeNull()
-        expect(screen.getByTestId('step-error').textContent).toBe('Add at least one member.')
+        // nothing typed yet: no error text, but Continue waits
+        expect(screen.queryByTestId('step-error')).toBeNull()
+        expect((screen.getByRole('button', {name: 'Continue'}) as HTMLButtonElement).disabled).toBe(true)
         expect(screen.getByRole('button', {name: 'About Members'})).toBeTruthy()
         fireEvent.change(screen.getByRole('textbox', {name: 'Members'}), {target: {value: MEMBER}})
         expect(screen.queryByTestId('step-error')).toBeNull()
+        expect((screen.getByRole('button', {name: 'Continue'}) as HTMLButtonElement).disabled).toBe(false)
+        fireEvent.change(screen.getByRole('textbox', {name: 'Members'}), {target: {value: ''}})
+        expect(screen.getByTestId('step-error').textContent).toBe('Add at least one member.')
     })
 
     it('warns when the treasury is short but still adds, counting the rest of the proposal', async () => {
@@ -564,7 +571,7 @@ describe('the wizard steps (Factory flow)', () => {
         await screen.findByTestId('create-dao-flow')
         next(); next()
         await waitFor(() => expect(current()).toBe('step-admin'))
-        fireEvent.click(screen.getByTestId('admin-other').querySelector('input')!)
+        fireEvent.click(screen.getByTestId('admin-other'))
         fireEvent.change(screen.getByTestId('admin-field'), {target: {value: 'Hive'}})
         fireEvent.click(await screen.findByTestId('admin-result-4'))
         expect(await screen.findByTestId('admin-picked-name')).toHaveProperty('textContent', 'Hive Council')
@@ -604,11 +611,15 @@ describe('the wizard steps (Factory flow)', () => {
         expect(last.pay).toEqual(expect.objectContaining({enough: true, feeCoin: {denom: 'ubze', amount: '50000000000'}}))
     })
 
-    it('counts characters, and refuses multibyte text over the byte limit', async () => {
+    it('counts the bytes the chain counts, called characters, and says why multibyte text is too long', async () => {
         renderFlow({preset: {name: 'é'.repeat(40), members: [CREATOR]}, locked: {type: true}})
         await screen.findByTestId('create-dao-flow')
-        // 40 characters, 80 bytes: under the character counter's 64, over the chain's 64 bytes
-        expect(screen.getByTestId('name-count').textContent).toBe('40 / 64 characters')
+        // 40 characters, 80 bytes: over the chain's 64 bytes
+        expect(screen.getByTestId('name-count').textContent).toBe('80 / 64 characters. Too long: accents and emoji count as 2–4 characters.')
+        expect((screen.getByRole('button', {name: 'Continue'}) as HTMLButtonElement).disabled).toBe(true)
+        // the step's error waits until the field was left
+        expect(screen.queryByTestId('step-error')).toBeNull()
+        fireEvent.blur(screen.getByPlaceholderText('Hive Council'))
         expect(screen.getByTestId('step-error').textContent).toBeTruthy()
     })
 
@@ -693,7 +704,7 @@ describe('the wizard steps (Factory flow)', () => {
         next(); next()
         await waitFor(() => expect(current()).toBe('step-admin'))
         expect(screen.queryByTestId('admin-warning')).toBeNull()
-        fireEvent.click(screen.getByTestId('admin-me').querySelector('input')!)
+        fireEvent.click(screen.getByTestId('admin-me'))
         expect(screen.getByTestId('admin-warning').textContent).toContain('An admin can run anything as the DAO, including spending the treasury.')
         expect(screen.getByTestId('admin-warning').textContent).not.toContain('superuser')
         expect(screen.getByTestId('step-admin').textContent).not.toContain(CREATOR.slice(0, 8))
@@ -715,5 +726,118 @@ describe('the wizard steps (Factory flow)', () => {
         await waitFor(() => expect(rows().find(r => r.label === 'Rules')?.value).toBe('Simple majority'))
         expect(screen.getByTestId('step-rules').textContent).toContain('Simple majority')
         expect(screen.getByTestId('step-rules').textContent).not.toContain('A proposal passes')
+    })
+})
+
+describe('errors wait for an edit (F15)', () => {
+    it('the name step shows no error before anything is typed, then after an edit or a blur', async () => {
+        renderFlow({preset: {members: [CREATOR]}, locked: {type: true}})
+        await screen.findByTestId('create-dao-flow')
+        expect(current()).toBe('step-name')
+        expect(screen.queryByTestId('step-error')).toBeNull()
+        expect((screen.getByRole('button', {name: 'Continue'}) as HTMLButtonElement).disabled).toBe(true)
+
+        fireEvent.blur(screen.getByPlaceholderText('Hive Council'))
+        expect(screen.getByTestId('step-error').textContent).toBe('Enter a name.')
+        fireEvent.change(screen.getByPlaceholderText('Hive Council'), {target: {value: 'Hive'}})
+        expect(screen.queryByTestId('step-error')).toBeNull()
+        expect((screen.getByRole('button', {name: 'Continue'}) as HTMLButtonElement).disabled).toBe(false)
+    })
+
+    it('"Another address or DAO" shows no error until the address is edited', async () => {
+        renderFlow({preset: {name: 'Mine', members: [CREATOR]}, locked: {type: true}})
+        await screen.findByTestId('create-dao-flow')
+        next(); next()
+        await waitFor(() => expect(current()).toBe('step-admin'))
+        fireEvent.click(screen.getByTestId('admin-other'))
+        expect(screen.queryByTestId('step-error')).toBeNull()
+        expect((screen.getByRole('button', {name: 'Continue'}) as HTMLButtonElement).disabled).toBe(true)
+        fireEvent.change(screen.getByRole('textbox', {name: 'Admin address'}), {target: {value: 'bze1abc'}})
+        expect(screen.getByTestId('step-error').textContent).toBe('Enter a valid BZE address.')
+    })
+
+    it('a DAO name typed but not picked gets a neutral hint, not the address error', async () => {
+        const search = {
+            search: vi.fn(async () => ({state: 'ok' as const, items: [{id: '4', name: 'Hive Council', address: addr(9), governed: 'Governed by stakers'}]})),
+            byAddress: vi.fn(async () => null),
+        }
+        renderFlow({preset: {name: 'Mine', members: [CREATOR]}, locked: {type: true}, daoSearch: search})
+        await screen.findByTestId('create-dao-flow')
+        next(); next()
+        await waitFor(() => expect(current()).toBe('step-admin'))
+        fireEvent.click(screen.getByTestId('admin-other'))
+        expect(screen.queryByTestId('admin-pick-hint')).toBeNull()
+        fireEvent.change(screen.getByTestId('admin-field'), {target: {value: 'Hive'}})
+        fireEvent.blur(screen.getByTestId('admin-field'))
+        expect(screen.getByTestId('admin-pick-hint').textContent).toBe('Pick a DAO from the list, or paste an address.')
+        expect(screen.queryByTestId('step-error')).toBeNull()
+        expect((screen.getByRole('button', {name: 'Continue'}) as HTMLButtonElement).disabled).toBe(true)
+        // a pasted address that is not one is an error again
+        fireEvent.change(screen.getByTestId('admin-field'), {target: {value: 'bze1qqqqqqqqqqqq'}})
+        expect(screen.queryByTestId('admin-pick-hint')).toBeNull()
+        expect(screen.getByTestId('step-error').textContent).toBe('Enter a valid BZE address.')
+    })
+})
+
+describe('the Admin step', () => {
+    it('refuses your own address as "Another address or DAO" (F13)', async () => {
+        renderFlow({preset: {name: 'Mine', members: [CREATOR]}, locked: {type: true}})
+        await screen.findByTestId('create-dao-flow')
+        next(); next()
+        await waitFor(() => expect(current()).toBe('step-admin'))
+        fireEvent.click(screen.getByTestId('admin-other'))
+        fireEvent.change(screen.getByRole('textbox', {name: 'Admin address'}), {target: {value: CREATOR}})
+        expect(screen.getByTestId('step-error').textContent).toBe("That's you: pick Me instead.")
+        expect((screen.getByRole('button', {name: 'Continue'}) as HTMLButtonElement).disabled).toBe(true)
+    })
+
+    // a reward with nothing staked: a DAO governed by nobody could not vote
+    const EMPTY_SOURCES: DaoStakeSource[] = [{kind: 'sr', id: '1', stakingDenom: HONEY, lock: 14, staked: '0'}]
+    const stakePreset = {type: 'DAO_TYPE_STAKE' as const, name: 'HONEY Holders', electorate: {sr_ids: ['1'], dr_denom: ''}}
+    const toAdmin = async (props: Partial<CreateDaoFlowProps> = {}) => {
+        renderFlow({preset: stakePreset, locked: {type: true, stakingDenom: HONEY}, services: services({getSources: async () => EMPTY_SOURCES}), ...props})
+        await screen.findByTestId('create-dao-flow')
+        next(); await screen.findByTestId('source-picker')
+        next()
+        await waitFor(() => expect(current()).toBe('step-admin'))
+    }
+
+    it('a disabled "Nobody" says why once, inside the card, and nothing is picked until you pick (F19)', async () => {
+        await toAdmin()
+        const nobody = screen.getByTestId('admin-voters') as HTMLButtonElement
+        expect(nobody.disabled).toBe(true)
+        expect(nobody.textContent).toContain('With nobody as admin the voters must be able to vote from day one')
+        expect(screen.getByTestId('step-admin').textContent!.split('With nobody as admin').length).toBe(2)
+        expect(screen.queryByTestId('step-error')).toBeNull()
+        for (const id of ['admin-voters', 'admin-me', 'admin-other']) expect(screen.getByTestId(id).getAttribute('aria-checked')).toBe('false')
+        expect(screen.queryByTestId('admin-warning')).toBeNull()
+        expect((screen.getByRole('button', {name: 'Continue'}) as HTMLButtonElement).disabled).toBe(true)
+
+        fireEvent.click(screen.getByTestId('admin-me'))
+        expect(screen.getByTestId('admin-me').getAttribute('aria-checked')).toBe('true')
+        expect((screen.getByRole('button', {name: 'Continue'}) as HTMLButtonElement).disabled).toBe(false)
+    })
+
+    it('a saved draft without an admin choice comes back with nothing picked when "Nobody" is disabled', async () => {
+        const saved: Partial<ReturnType<typeof initialDraft>> = {...initialDraft({creator: CREATOR, preset: stakePreset}), typeChosen: true}
+        delete saved.adminChoice
+        await toAdmin({draft: saved as ReturnType<typeof initialDraft>})
+        for (const id of ['admin-voters', 'admin-me', 'admin-other']) expect(screen.getByTestId(id).getAttribute('aria-checked')).toBe('false')
+        expect((screen.getByRole('button', {name: 'Continue'}) as HTMLButtonElement).disabled).toBe(true)
+    })
+})
+
+describe('the review fee (F17)', () => {
+    it('writes the creation fee once: the fee row has the amount and where it goes', async () => {
+        await toReview()
+        expect(screen.getByTestId('fee-row').textContent).toBe('Creation fee: A one-time payment to create the DAO. It is burned.')
+        expect(screen.queryByTestId('fee-amount')).toBeNull()
+    })
+
+    it('still says when there is no creation fee', async () => {
+        const free = {...RECORDED_PARAMS.params, dao_creation_fee: {denom: 'ubze', amount: '0'}}
+        await toReview({services: services({getParams: async () => free})})
+        expect(screen.queryByTestId('fee-row')).toBeNull()
+        expect(screen.getByTestId('fee-amount').textContent).toBe('No creation fee')
     })
 })

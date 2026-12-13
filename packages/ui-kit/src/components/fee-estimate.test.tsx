@@ -68,3 +68,19 @@ describe('FeeEstimateRow surcharge note', () => {
         expect(screen.getByText('includes +<0.01% HONEY surcharge')).toBeTruthy()
     })
 })
+
+describe('FeeEstimateRow with a caller-supplied estimate', () => {
+    it('shows the supplied estimate instead of its own', () => {
+        estimateMock.mockReturnValue({ ...estimated, preferredDisplayAmount: new BigNumber(10) })
+        configsMock.mockReturnValue(new Map())
+        render(
+            <FeeEstimateRow
+                fee={{ denom: 'ubze', amount: '1000000' }}
+                label="Fee"
+                description="d"
+                estimate={{ ...estimated, preferredDisplayAmount: new BigNumber(42) } as never}
+            />, { wrapper })
+        expect(screen.getByText(/≈ 42 HONEY/)).toBeTruthy()
+        expect(screen.queryByText(/≈ 10 HONEY/)).toBeNull()
+    })
+})

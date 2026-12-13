@@ -22,6 +22,8 @@ import {canAffordTx} from '../../utils/gas_fee';
 import {prettyAmount, uAmountToBigNumberAmount} from '../../utils/amount';
 import {DaoCreated, FetchTxEvents} from '../../utils/dao/created';
 import {plural} from '../../utils/plural';
+import {textCount} from '../../utils/text-count';
+import {DAO_MAX_DESCRIPTION_BYTES, DAO_MAX_NAME_BYTES} from '../../utils/dao/validate';
 import BigNumber from 'bignumber.js';
 import {buildCreateDaoMsg} from '../../utils/dao/msgs';
 import {
@@ -71,8 +73,8 @@ import {hgVariant} from '../../theme/variants';
 import {Notice, PageState} from '../hive-glow/status';
 import {Shimmer} from '../hive-glow/cards';
 import {InfoTip} from '../info-tip';
-import {DaoVotersChoice, WizardBackButton, WizardStep} from '../wizard-steps';
-import {Choice, Field, TextArea, TextInput} from './dao-form-parts';
+import {DaoVotersChoice, WizardBackButton, WizardChoiceCard, WizardStep} from '../wizard-steps';
+import {Field, TextArea, TextInput} from './dao-form-parts';
 import {MemberCsvImport} from './member-csv-import';
 import {DaoRulesForm} from './dao-rules-form';
 import {DaoNameField, type DaoNameSearch} from './dao-name-field';
@@ -212,6 +214,7 @@ export const CreateDaoFlow = (props: CreateDaoFlowProps) => {
     return <WalletWizard {...props} onCreated={onCreated} services={services} params={params.data} creator={address}/>;
 };
 
+/** A step's footer: the error text it shows (if any), Back and the primary button. `disabled` alone decides the button. */
 const Nav = ({onBack, backLabel = 'Back', onNext, nextLabel = 'Continue', error, disabled}: {
     onBack?: () => void; backLabel?: string; onNext: () => void; nextLabel?: string; error?: string; disabled?: boolean;
 }) => (
@@ -219,7 +222,7 @@ const Nav = ({onBack, backLabel = 'Back', onNext, nextLabel = 'Continue', error,
         {error && <chakra.span fontSize="13px" color="hg.danger" role="alert" data-testid="step-error">{error}</chakra.span>}
         <Flex justify="space-between" align="center" gap="12px" wrap="wrap">
             {onBack ? <WizardBackButton onClick={onBack}>{backLabel}</WizardBackButton> : <span/>}
-            <Button variant={hgVariant('primary')} onClick={onNext} disabled={disabled || !!error}>{nextLabel}</Button>
+            <Button variant={hgVariant('primary')} onClick={onNext} disabled={disabled}>{nextLabel}</Button>
         </Flex>
     </Flex>
 );
@@ -312,7 +315,8 @@ const WalletWizard = (props: FlowBaseProps & {onCreated: (created: DaoCreated) =
                 <Flex direction="column" gap="8px" p="16px" borderRadius="hg.md" bg="hg.inset" data-testid="review-fee">
                     <chakra.span fontSize="12px" fontWeight="700" letterSpacing="0.12em" textTransform="uppercase" color="fg.muted">What leaves your wallet</chakra.span>
                     {hasFee && <FeeEstimateRow txKind="create-dao" fee={{denom: fee.denom, amount: fee.amount}} label="Creation fee" description={`A one-time payment to create the DAO. It ${feeText.destination}.`}/>}
-                    <chakra.span fontSize="14px" data-testid="fee-amount">{hasFee ? <><strong>{feeText.amount}</strong>, {daoFeeDestinationTail(params.dao_creation_fee_destination)}</> : 'No creation fee'}</chakra.span>
+                    {/* the Creation fee row already says the amount and where it goes */}
+                    {!hasFee && <chakra.span fontSize="14px" data-testid="fee-amount">No creation fee</chakra.span>}
                     {hasFee && <chakra.span fontSize="13px" color="fg.muted">Paid in: {feeText.paidIn} {feeText.transferFeeNote}</chakra.span>}
                     <chakra.span fontSize="14px" data-testid="fee-balance" color={!hasFee ? undefined : cannotPay ? 'hg.danger' : 'hg.success'}>
                         {!hasFee ? `You hold ${heldText}` : cannotPay ? `You hold ${nativeHeldText}: ${shortText}` : `You hold enough ${denomTicker(payDenom)}`}
@@ -341,7 +345,7 @@ const WalletWizard = (props: FlowBaseProps & {onCreated: (created: DaoCreated) =
                         onNext={create}
                         nextLabel={status === 'signing' ? 'Waiting for your wallet…' : `Create DAO${hasFee ? ` · pay ${feeText.amount}` : ''}`}
                         error={reviewError}
-                        disabled={status === 'signing' || done || cannotPay}
+                        disabled={status === 'signing' || done || cannotPay || !!reviewError}
                     />
                 </>
             ),
@@ -410,7 +414,7 @@ const SubDaoWizard = (props: FlowBaseProps & {subDao: SubDaoMode; services: Crea
                             <span data-testid="treasury-short">{`The treasury holds ${coin(fee.denom, held ?? 0)}; ${others.gt(0) ? `with the fee these actions spend ${coin(fee.denom, spends)}` : `the fee is ${feeAmount}`}. Add funds first: this runs now, all or nothing.`}</span>
                         </Notice>
                     )}
-                    <Nav onBack={back} onNext={add} nextLabel={subDao.addLabel ?? 'Add to proposal'} error={reviewError} disabled={blocked}/>
+                    <Nav onBack={back} onNext={add} nextLabel={subDao.addLabel ?? 'Add to proposal'} error={reviewError} disabled={blocked || !!reviewError}/>
                 </>
             ),
         };
@@ -443,6 +447,8 @@ const Wizard = ({preset, locked, draft: savedDraft, onDraftChange, services, par
         return {...restored, typeChosen};
     });
     const [step, setStep] = useState<CreateDaoStep>(subDao?.startAt === 'review' && savedDraft ? 'review' : locked?.type ? 'name' : 'type');
+    // what the DAO name field holds: a name waiting for a pick leaves the address empty
+    const [adminText, setAdminText] = useState('');
     // a SubDAO that starts with no voters reads no rewards until they are wanted
     const wantsSources = draft.type === 'DAO_TYPE_STAKE' && !(subDao && subDaoHasNoVoters(draft));
     const [attempt, setAttempt] = useState(wantsSources ? 1 : 0);
@@ -474,16 +480,31 @@ const Wizard = ({preset, locked, draft: savedDraft, onDraftChange, services, par
     // a SubDAO that starts with no voters needs no rewards read
     const noVoters = !!subDao && subDaoHasNoVoters(draft);
     const sourcesPending = stake && !noVoters && sources.status !== 'ready';
+    const sourcesNote = sources.status === 'error' ? 'The rewards could not be read.' : 'Loading the rewards…';
     const errorOf = (s: CreateDaoStep): string | undefined => {
-        if (sourcesPending && (s === 'voters' || s === 'admin' || s === 'review')) return sources.status === 'error' ? 'The rewards could not be read.' : 'Loading the rewards…';
+        if (sourcesPending && (s === 'voters' || s === 'admin' || s === 'review')) return sourcesNote;
         return validate(s, draft, ctx);
     };
+    // a step's error text waits until one of its fields was edited or left (Continue stays off meanwhile)
+    const [touched, setTouched] = useState<Partial<Record<CreateDaoStep, boolean>>>({});
+    const touch = (s: CreateDaoStep) => setTouched(t => (t[s] ? t : {...t, [s]: true}));
+    const shownErrorOf = (s: CreateDaoStep): string | undefined => {
+        if (sourcesPending && (s === 'voters' || s === 'admin')) return sourcesNote;
+        return touched[s] ? errorOf(s) : undefined;
+    };
 
-    const patch = (p: Partial<CreateDaoDraft>) => setDraft(d => ({...d, ...p}));
+    const patch = (p: Partial<CreateDaoDraft>) => {
+        setDraft(d => ({...d, ...p}));
+        if ('name' in p || 'description' in p) touch('name');
+        if ('membersText' in p || 'electorate' in p || 'votersLater' in p) touch('voters');
+        if ('adminAddress' in p) touch('admin');
+    };
     const idx = steps.indexOf(step);
     // the Token community deposit is paid in the staking token, known once the voters are picked
     // (a SubDAO with no voters yet has none: its preset asks no deposit)
     const goTo = (s: CreateDaoStep) => {
+        // the admin field starts again from the draft's address when it opens
+        setAdminText('');
         if (s === 'rules' || s === 'review') setDraft(d => (subDao ? withoutVotersDeposit(withPresetDeposit(d, stakingDenomOf(d, ctx), supplyOf), supplyOf) : withPresetDeposit(d, stakingDenomOf(d, ctx), supplyOf)));
         setStep(s);
     };
@@ -627,32 +648,28 @@ const Wizard = ({preset, locked, draft: savedDraft, onDraftChange, services, par
                     );
                 }
                 if (s === 'name') {
-                    const nameError = errorOf('name');
+                    const nameCount = textCount(draft.name, DAO_MAX_NAME_BYTES);
+                    const descriptionCount = textCount(draft.description, DAO_MAX_DESCRIPTION_BYTES);
                     return (
                         <WizardStep key={s} {...common} question="What is it called?">
-                            <Field label="Name" hint={<span data-testid="name-count">{`${[...draft.name].length} / 64 characters`}</span>}>
-                                <TextInput value={draft.name} onChange={(e) => patch({name: e.target.value})} placeholder="Hive Council"/>
+                            <Field label="Name" hint={<chakra.span color={nameCount.over ? 'hg.danger' : undefined} data-testid="name-count">{nameCount.text}</chakra.span>}>
+                                <TextInput value={draft.name} onChange={(e) => patch({name: e.target.value})} onBlur={() => touch('name')} placeholder="Hive Council"/>
                             </Field>
-                            <Field label="Description (optional)" hint={<span data-testid="description-count">{`${[...draft.description].length} / 2,000 characters`}</span>}>
-                                <TextArea rows={4} value={draft.description} onChange={(e) => patch({description: e.target.value})}/>
+                            <Field label="Description (optional)" hint={<chakra.span color={descriptionCount.over ? 'hg.danger' : undefined} data-testid="description-count">{descriptionCount.text}</chakra.span>}>
+                                <TextArea rows={4} value={draft.description} onChange={(e) => patch({description: e.target.value})} onBlur={() => touch('name')}/>
                             </Field>
                             <chakra.span fontSize="12px" color="hg.text.faint">Both can change later by proposal.</chakra.span>
-                            <Nav onBack={locked?.type ? undefined : back} onNext={next} error={nameError}/>
+                            <Nav onBack={locked?.type ? undefined : back} onNext={next} error={shownErrorOf('name')} disabled={!!errorOf('name')}/>
                         </WizardStep>
                     );
                 }
                 if (s === 'voters') {
-                    const votersError = errorOf('voters');
                     return (
                         <WizardStep key={s} {...common} question={stake ? 'Whose stake votes?' : 'Who are the members?'}>
                             {stake && subDao && (
                                 <Flex direction="column" gap="10px" role="radiogroup" aria-label="Voters">
-                                    <Choice type="radio" name="subdao-voters" testId="voters-later" checked={noVoters} onChange={() => patch({votersLater: true})} title={`None yet, ${parentName} runs it`} badge="Default">
-                                        Add voters later by proposal.
-                                    </Choice>
-                                    <Choice type="radio" name="subdao-voters" testId="voters-now" checked={!noVoters} onChange={() => { patch({votersLater: false}); loadSources(); }} title="Pick staking rewards now">
-                                        Same picker as in the Factory.
-                                    </Choice>
+                                    <WizardChoiceCard testId="voters-later" selected={noVoters} onSelect={() => patch({votersLater: true})} title={`None yet, ${parentName} runs it`} badge="Default" text="Add voters later by proposal."/>
+                                    <WizardChoiceCard testId="voters-now" selected={!noVoters} onSelect={() => { patch({votersLater: false}); loadSources(); }} title="Pick staking rewards now" text="Same picker as in the Factory."/>
                                 </Flex>
                             )}
                             {stake ? (
@@ -681,11 +698,11 @@ const Wizard = ({preset, locked, draft: savedDraft, onDraftChange, services, par
                                             ? 'The chain needs at least one member for a member list, even when another DAO runs it. A Stakers SubDAO can start with none.'
                                             : 'Every member gets one vote. A member added later votes only on proposals submitted after they joined.'}
                                     >
-                                        <TextArea rows={6} value={draft.membersText} onChange={(e) => patch({membersText: e.target.value})} placeholder="bze1…" style={{fontFamily: 'monospace'}} aria-label="Members"/>
+                                        <TextArea rows={6} value={draft.membersText} onChange={(e) => patch({membersText: e.target.value})} onBlur={() => touch('voters')} placeholder="bze1…" style={{fontFamily: 'monospace'}} aria-label="Members"/>
                                     </Field>
                                     <MemberCsvImport
                                         listed={members.filter(r => !r.error).map(r => r.address)}
-                                        onImport={(addresses) => setDraft(d => ({...d, membersText: [d.membersText.trim(), ...addresses].filter(Boolean).join('\n')}))}
+                                        onImport={(addresses) => { setDraft(d => ({...d, membersText: [d.membersText.trim(), ...addresses].filter(Boolean).join('\n')})); touch('voters'); }}
                                     />
                                     <chakra.span fontSize="13px" color="fg.muted" data-testid="member-count">
                                         {members.filter(r => !r.error).length} valid · {members.filter(r => r.error).length} to fix · up to {params.max_static_members} members
@@ -695,45 +712,55 @@ const Wizard = ({preset, locked, draft: savedDraft, onDraftChange, services, par
                                     ))}
                                 </>
                             )}
-                            <Nav onBack={back} onNext={next} error={votersError}/>
+                            <Nav onBack={back} onNext={next} error={shownErrorOf('voters')} disabled={!!errorOf('voters')}/>
                         </WizardStep>
                     );
                 }
                 if (s === 'admin') {
-                    const live = validateCreateDaoStep('admin', {...draft, adminChoice: 'voters'}, ctx);
-                    const adminError = errorOf('admin');
+                    // "Nobody" needs voters who can vote today: it is then disabled, says why, and is not picked
+                    const live = sourcesPending ? undefined : validateCreateDaoStep('admin', {...draft, adminChoice: 'voters'}, ctx);
+                    const picked = draft.adminChoice === 'voters' && live ? undefined : draft.adminChoice;
+                    const choose = (adminChoice: CreateDaoDraft['adminChoice']) => {
+                        if (adminChoice !== draft.adminChoice) setAdminText('');
+                        patch({adminChoice});
+                    };
+                    // a DAO name typed but no DAO picked yet: the field has no address, and says what to do
+                    const namePending = !!daoSearch && picked === 'other' && adminText.trim() !== '' && draft.adminAddress.trim() === '';
                     return (
                         <WizardStep key={s} {...common} question="Who can change the DAO without a vote?">
                             <Flex direction="column" gap="10px" role="radiogroup" aria-label="Admin">
-                                <Choice type="radio" name="dao-admin" testId="admin-voters" checked={draft.adminChoice === 'voters'} disabled={!!live} onChange={() => patch({adminChoice: 'voters'})} title="Nobody: its voters decide" badge="Most DAOs">
-                                    Every change goes through a proposal and a vote.
-                                    {live && <><br/><chakra.span fontSize="12px" color="hg.warning">{live}</chakra.span></>}
-                                </Choice>
-                                <Choice type="radio" name="dao-admin" testId="admin-me" checked={draft.adminChoice === 'me'} onChange={() => patch({adminChoice: 'me'})} title="Me, for now">
-                                    You can run anything as the DAO while you set it up.
-                                </Choice>
-                                <Choice type="radio" name="dao-admin" testId="admin-other" checked={draft.adminChoice === 'other'} onChange={() => patch({adminChoice: 'other'})} title="Another address or DAO">
-                                    A person, or a DAO that oversees this one.
-                                </Choice>
+                                <WizardChoiceCard
+                                    testId="admin-voters" selected={picked === 'voters'} disabled={!!live} onSelect={() => choose('voters')}
+                                    title="Nobody: its voters decide" badge="Most DAOs" text="Every change goes through a proposal and a vote." note={live}
+                                />
+                                <WizardChoiceCard testId="admin-me" selected={picked === 'me'} onSelect={() => choose('me')} title="Me, for now" text="You can run anything as the DAO while you set it up."/>
+                                <WizardChoiceCard testId="admin-other" selected={picked === 'other'} onSelect={() => choose('other')} title="Another address or DAO" text="A person, or a DAO that oversees this one."/>
                             </Flex>
-                            {draft.adminChoice === 'other' && (
-                                <chakra.div display="flex" flexDirection="column" gap="6px">
+                            {picked === 'other' && (
+                                <chakra.div display="flex" flexDirection="column" gap="6px" onBlur={() => touch('admin')}>
                                     <chakra.span fontSize="14px" fontWeight="600">Admin</chakra.span>
                                     {daoSearch
-                                        ? <DaoNameField value={draft.adminAddress} onChange={(address) => patch({adminAddress: address})} search={daoSearch}/>
+                                        ? <DaoNameField value={draft.adminAddress} onChange={(address) => patch({adminAddress: address})} onTyped={setAdminText} search={daoSearch}/>
                                         : <>
                                             <TextInput value={draft.adminAddress} onChange={(e) => patch({adminAddress: e.target.value})} placeholder="bze1…" aria-label="Admin address" style={{fontFamily: 'monospace'}}/>
                                             {adminIsDao && <chakra.span fontSize="12px" color="hg.text.faint">{`${adminIsDao.name} is a DAO: its voters would run this one.`}</chakra.span>}
                                         </>}
+                                    {namePending && <chakra.span fontSize="12px" color="hg.text.faint" data-testid="admin-pick-hint">Pick a DAO from the list, or paste an address.</chakra.span>}
                                 </chakra.div>
                             )}
-                            {draft.adminChoice !== 'voters' && (
+                            {picked !== undefined && picked !== 'voters' && (
                                 <Flex align="center" gap="8px" data-testid="admin-warning">
                                     <chakra.span fontSize="13px" color="hg.warning">An admin can run anything as the DAO, including spending the treasury.</chakra.span>
                                     <InfoTip label="About admins" align="start">An admin can run any message as the DAO and change its members and rules. Voters can't remove it; only the admin can hand over, and it can later hand the DAO to its voters.</InfoTip>
                                 </Flex>
                             )}
-                            <Nav onBack={back} onNext={next} error={adminError}/>
+                            {/* the "Nobody" warning stays inside its card; only the address's own error shows here */}
+                            <Nav
+                                onBack={back}
+                                onNext={next}
+                                error={sourcesPending ? sourcesNote : picked === 'other' && !namePending ? shownErrorOf('admin') : undefined}
+                                disabled={picked === undefined || !!errorOf('admin')}
+                            />
                         </WizardStep>
                     );
                 }
@@ -761,6 +788,7 @@ const Wizard = ({preset, locked, draft: savedDraft, onDraftChange, services, par
                                 onNext={next}
                                 nextLabel="Continue to review →"
                                 error={errorOf('rules') && rulesFixCount > 0 ? `Fix ${rulesFixCount} field${rulesFixCount === 1 ? '' : 's'} to continue.` : errorOf('rules')}
+                                disabled={!!errorOf('rules')}
                             />
                         </WizardStep>
                     );

@@ -118,7 +118,7 @@ test.describe("rename and rules", () => {
         await expect(page.getByTestId("action-error")).toContainText("Enter a name.");
         await page.getByTestId("meta-name").fill("x".repeat(65));
         await expect(page.getByTestId("action-error")).toContainText("at most 64 bytes");
-        await expect(page.getByTestId("meta-name-count")).toHaveText("Too long: 65 / 64 characters");
+        await expect(page.getByTestId("meta-name-count")).toHaveText("65 / 64 characters. Too long: accents and emoji count as 2–4 characters.");
 
         await page.getByTestId("meta-name").fill("Founders of the hive");
         await expect(page.getByTestId("meta-name-count")).toHaveText("20 / 64 characters");

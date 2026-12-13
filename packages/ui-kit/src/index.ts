@@ -315,6 +315,8 @@ export {
     validateDaoName, validateDaoDescription, validateDaoConfig, validateDaoMembers,
     validateDaoMemberChanges, validateDaoElectorate, validateDaoElectorateKind, validateDaoProposalContent, validateDaoAdminExecute
 } from './utils/dao/validate';
+export {textCount} from './utils/text-count';
+export type {TextCount} from './utils/text-count';
 export {
     CREATE_DAO_STEPS, DAO_RULE_PRESETS, presetRules, rulesToConfig, rulesFromConfig, freeProposalsWarning,
     initialDraft, restoreDraft, withPresetDeposit, describeProposalMoney, validateCreateDaoStep, firstInvalidStep, liveElectorateError, buildCreateDaoFromDraft,
@@ -417,6 +419,8 @@ export { useTxFeeDenom } from './hooks/useTxFeeDenom';
 export type { UseTxFeeDenomResult } from './hooks/useTxFeeDenom';
 export { useGasPrice, useGasFeeEstimator, useGasFeeEstimate } from './hooks/useGasFeeEstimate';
 export type { UseGasFeeEstimatorResult, UseGasFeeEstimateResult } from './hooks/useGasFeeEstimate';
+export { useReviewGasFee, messagesKey } from './hooks/useReviewGasFee';
+export type { UseReviewGasFeeOptions, UseReviewGasFeeResult, SimulateFee } from './hooks/useReviewGasFee';
 export { useMaxSpendable } from './hooks/useMaxSpendable';
 export type { UseMaxSpendableResult, UseMaxSpendableOptions } from './hooks/useMaxSpendable';
 export { useCanAffordTx } from './hooks/useCanAffordTx';
@@ -474,6 +478,10 @@ export { InfoTip } from './components/info-tip';
 export type { InfoTipProps } from './components/info-tip';
 export type { TooltipProps } from './components/tooltip';
 export { FeeEstimateRow } from './components/fee-estimate';
+export { SwapFeeSummary } from './components/swap-fee-summary';
+export type { SwapFeeSummaryProps, SwapFeeRowProps } from './components/swap-fee-summary';
+export { DEFAULT_MAX_SLIPPAGE, swapFeeInPayToken, buildSwapFeeLines } from './utils/swap_fee_summary';
+export type { SwapFeeLine, SwapFeeLinesInput, SwapFeeAssetLookup } from './utils/swap_fee_summary';
 export type { FeeEstimateRowProps } from './components/fee-estimate';
 export {
     DenomRewardCoinLine, DenomRewardStakePanel, DenomRewardClaimPanel, DenomRewardClaimAllPanel, DenomRewardExitPanel

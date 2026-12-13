@@ -13,6 +13,8 @@ import {
     useBalances,
     useCanAffordTx,
     useFeeEstimate,
+    SwapFeeSummary,
+    buildSwapFeeLines,
     useGasFeeEstimate,
     useLiquidityPools,
     useMaxSpendable,
@@ -66,7 +68,7 @@ interface SwapFormProps {
 export function SwapForm({asset, direction, idPrefix, cta, notice}: SwapFormProps) {
     const {assetsBalances} = useBalances();
     const {pools} = useLiquidityPools();
-    const {getAsset} = useAssets();
+    const {getAsset, denomDecimals, denomTicker} = useAssets();
     const {fees: tradingFees} = useTradingFees();
     const [picked, setPicked] = useState<string>();
     const [amount, setAmount] = useState("");
@@ -95,6 +97,15 @@ export function SwapForm({asset, direction, idPrefix, cta, notice}: SwapFormProp
         gasFee: gasFee.estimate,
         reserved: spend ? [spend] : [],
         received: receive ? [receive] : [],
+    });
+    const feeLines = buildSwapFeeLines({
+        route: swap.route,
+        amountIn: swap.uAmountIn,
+        payDenom: spent?.denom ?? "",
+        takerFee: takerFee.resolvedFee,
+        networkFee: gasFee.estimate && {denom: gasFee.estimate.denom, amount: gasFee.estimate.amount.toFixed(0)},
+        assets: {decimals: denomDecimals, ticker: denomTicker},
+        format: walletAmount,
     });
     const maxSpendable = useMaxSpendable(spent?.denom ?? "", spec, {moduleFee: takerFee.maxSpendReserve(spent?.denom ?? "")});
     const affordability = useCanAffordTx({
@@ -185,7 +196,10 @@ export function SwapForm({asset, direction, idPrefix, cta, notice}: SwapFormProp
                     {!buying && select}
                 </Flex>
                 {swap.priceImpact && <Row label="Price impact">{formatPriceImpact(swap.priceImpact)}</Row>}
-                <Row label="Network fee">≈ {walletAmount(gasFee.displayAmount)} {gasFee.ticker}</Row>
+                <SwapFeeSummary
+                    lines={feeLines}
+                    renderRow={({feeKey, label, children}) => <Row key={feeKey} label={label}>{children}</Row>}
+                />
             </Flex>
 
             <Flex align="center" justify="space-between" gap="8px" wrap="wrap">

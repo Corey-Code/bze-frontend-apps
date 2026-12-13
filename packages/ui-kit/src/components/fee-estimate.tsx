@@ -33,6 +33,12 @@ export interface FeeEstimateRowProps {
      * details dialog names it. Omit when the gas fee is irrelevant or unknown.
      */
     txKind?: TxSpec;
+    /**
+     * The fee estimate the caller already computed for this fee (e.g. the swap form's, with its
+     * reserved and received coins). The row and its dialog show it instead of making their own,
+     * so they cannot disagree with the form's fee summary and affordability check.
+     */
+    estimate?: UseFeeEstimateResult;
 }
 
 /**
@@ -44,10 +50,11 @@ export interface FeeEstimateRowProps {
  *
  * Shared by every app; the math lives in `useFeeEstimate` / `utils/fee_conversion`.
  */
-export const FeeEstimateRow = ({fee, label, description, isLoading, size = 'sm', txKind}: FeeEstimateRowProps) => {
+export const FeeEstimateRow = ({fee, label, description, isLoading, size = 'sm', txKind, estimate: providedEstimate}: FeeEstimateRowProps) => {
     const [isOpen, setIsOpen] = useState(false);
     const gasFee = useGasFeeEstimate(txKind);
-    const estimate = useFeeEstimate(fee, {gasFee: txKind ? gasFee.estimate : undefined});
+    const ownEstimate = useFeeEstimate(fee, {gasFee: txKind ? gasFee.estimate : undefined});
+    const estimate = providedEstimate ?? ownEstimate;
     const loading = Boolean(isLoading) || (Boolean(fee) && estimate.isLoading && !estimate.nativeAsset);
     const iconSize = size === 'xs' ? 12 : 14;
 

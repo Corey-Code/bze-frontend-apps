@@ -231,7 +231,7 @@ function RewardNewContent() {
     const onDone = useCallback(({ input, hash }: WizardTxDone<SimpleRewardDoneInput>) => {
         if (input) setDone({ input, hash })
     }, [])
-    const { submit, panelProps, locked } = useWizardTx<SimpleRewardDoneInput>(buildMsgs, {
+    const { submit, panelProps, locked, simulateFee } = useWizardTx<SimpleRewardDoneInput>(buildMsgs, {
         title: stakeTicker ? `Create simple reward for ${stakeTicker}` : 'Create simple reward',
         onDone,
     })
@@ -376,6 +376,8 @@ function RewardNewContent() {
                 <TxPanel {...panelProps} />
             ) : (
                 <ReviewStep
+                    buildMessages={buildMsgs}
+                    simulateFee={simulateFee}
                     {...steps.step('review')}
                     question="Everything right?"
                     leaves={payRows}

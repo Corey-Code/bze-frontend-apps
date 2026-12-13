@@ -1,10 +1,11 @@
 import BigNumber from "bignumber.js";
+import {DEFAULT_MAX_SLIPPAGE} from "@bze/bze-ui-kit";
 
 /** Max slippage choices offered by the swap form, in percent. */
 export const SLIPPAGE_PRESETS = [0.1, 0.5, 1, 2] as const;
 
 /** Max slippage used until the user picks one, in percent. */
-export const DEFAULT_SLIPPAGE = 0.5;
+export const DEFAULT_SLIPPAGE = DEFAULT_MAX_SLIPPAGE;
 
 /** Largest custom slippage the form accepts, in percent. */
 export const MAX_SLIPPAGE = 50;
