@@ -20,6 +20,7 @@ const ASSETS: Record<string, { ticker: string; decimals: number }> = {
 // Every hook the block reads is mocked; the values below are per test.
 const tx = vi.fn();
 const reload = vi.fn();
+const connect = vi.fn();
 const updateBalances = vi.fn();
 let rewards: StakingRewardSDKType[];
 let addressData: AddressRewardsStaking | undefined;
@@ -52,7 +53,7 @@ vi.mock("@bze/bze-ui-kit", async (importOriginal) => ({
 }));
 
 vi.mock("@interchain-kit/react", () => ({
-    useChain: () => ({status, address: status === WalletState.Connected ? ME : undefined, connect: vi.fn()}),
+    useChain: () => ({status, address: status === WalletState.Connected ? ME : undefined, connect}),
 }));
 
 vi.mock("@/hooks/useRewardsStakingData", () => ({
@@ -129,17 +130,22 @@ describe("FixedTermPrograms", () => {
         expect(screen.getByTestId("token-site")).toBeEmptyDOMElement();
     });
 
-    it("shows only the running programs to a visitor, without actions", () => {
+    it("shows only the running programs to a visitor, each asking to connect to stake", async () => {
         status = WalletState.Disconnected;
         addressData = mine([["01", "2000000000"]]);
-        renderPrograms();
+        const {user} = renderPrograms();
 
         expect(screen.getByRole("heading", {name: "Fixed-term programs"})).toBeInTheDocument();
         expect(screen.getByTestId("fixed-term-programs")).toHaveTextContent(
             "PAGE you stake here is locked on its own, separate from the holders pool, with the program's own unlock time.",
         );
         expect(cardIds()).toEqual(["program-02", "program-03"]);
-        expect(buttons("02")).toEqual([]);
+        expect(buttons("02")).toEqual(["Connect to stake"]);
+        expect(buttons("03")).toEqual(["Connect to stake"]);
+
+        await user.click(within(card("02")).getByRole("button", {name: "Connect to stake"}));
+        expect(connect).toHaveBeenCalledTimes(1);
+        expect(tx).not.toHaveBeenCalled();
     });
 
     it("titles each card by what it pays in and lists its terms", () => {

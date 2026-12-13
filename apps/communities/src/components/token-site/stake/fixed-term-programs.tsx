@@ -52,10 +52,14 @@ interface ProgramCardProps {
     item: FixedTermProgram;
     connected: boolean;
     onAction: (action: StakeAction) => void;
+    onConnect: () => void;
 }
 
-/** One program: what it pays in and its APR, its terms, the viewer's part in it and the actions. */
-function ProgramCard({asset, item, connected, onAction}: ProgramCardProps) {
+/**
+ * One program: what it pays in and its APR, its terms, the viewer's part in it and the actions
+ * ("Connect to stake" without a wallet, like the holders pool).
+ */
+function ProgramCard({asset, item, connected, onAction, onConnect}: ProgramCardProps) {
     const {program, stake, unlocking, pending} = item;
     const {asset: prize} = useAsset(program.prize_denom);
     const {price: stakingPrice} = useAssetPrice(program.staking_denom);
@@ -126,6 +130,11 @@ function ProgramCard({asset, item, connected, onAction}: ProgramCardProps) {
                 </Flex>
             )}
 
+            {!connected && !finished && (
+                <Flex mt="auto">
+                    <TsButton flex="1 1 auto" variant="primary" onClick={onConnect}>Connect to stake</TsButton>
+                </Flex>
+            )}
             {connected && (!finished || stake) && (
                 <Flex wrap="wrap" gap="10px" mt="auto">
                     {!finished && (
@@ -156,7 +165,7 @@ interface Selected {
  * Hidden when T has none.
  */
 export function FixedTermPrograms({asset}: { asset: Asset }) {
-    const {status, address} = useChain(getChainName());
+    const {status, address, connect} = useChain(getChainName());
     const connected = status === WalletState.Connected && Boolean(address);
     const {programs, isLoading, reload} = useFixedTermPrograms(asset.denom, connected ? address : undefined);
     const [selected, setSelected] = useState<Selected>();
@@ -184,6 +193,7 @@ export function FixedTermPrograms({asset}: { asset: Asset }) {
                         item={item}
                         connected={connected}
                         onAction={(action) => setSelected({rewardId: item.program.reward_id, action})}
+                        onConnect={() => void connect()}
                     />
                 ))}
             </Grid>
