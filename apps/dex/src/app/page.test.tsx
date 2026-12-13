@@ -1017,4 +1017,50 @@ describe("Your Recent Swaps", () => {
         const tile = screen.getByText("10:02");
         expect(heading.compareDocumentPosition(tile) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
+
+    describe("a swap over several pools", () => {
+        const HASH = "8F3A0C2E5B7D9146A1C3E5F7092B4D6F8A1C3E5F7092B4D6F8A1C3E5F7092B4D";
+        const at = new Date(2025, 11, 3, 23, 31).getTime();
+        /** 1 CTR → 0.5 BZE on CTR/BZE, then 0.5 BZE → 130.742 VDL on VDL/BZE; newest (last hop) first, like Scan. */
+        function hops(extra: Record<string, unknown> = {}) {
+            return [
+                { ...swapAt(at, 42), order_type: "buy", base: "uvdl", quote: "ubze", base_volume: "130.742", quote_volume: "0.5", pool_id: "uvdl_ubze", ...extra },
+                { ...swapAt(at, 41), order_type: "sell", base: "uctr", quote: "ubze", base_volume: "1", quote_volume: "0.5", pool_id: "uctr_ubze", ...extra },
+            ];
+        }
+        /** B's line for one swap: "paid → got". */
+        const line = (text: string) => screen.queryAllByText((_, el) => el?.tagName === "SPAN" && el.textContent === text);
+
+        it("joins the rows of one transaction into one swap: first input to last output", async () => {
+            setupBzeUsdc();
+            mocks.swapHistory = hops({ tx_hash: HASH });
+            renderSwap();
+
+            expect(await screen.findAllByText("3 Dec 2025, 23:31")).toHaveLength(2);
+            expect(line("1 uctr → 130.742 uvdl")).toHaveLength(1);
+            expect(screen.queryAllByText(/0\.5 ubze/)).toHaveLength(0);
+            // A's Pool cell names both pools, first hop first.
+            expect(screen.getByText("uctr / ubze, uvdl / ubze")).toBeInTheDocument();
+        });
+
+        it("still shows one entry per row when the server sends no hash", async () => {
+            setupBzeUsdc();
+            mocks.swapHistory = hops();
+            renderSwap();
+
+            expect(await screen.findAllByText("3 Dec 2025, 23:31")).toHaveLength(4);
+            expect(line("0.5 ubze → 130.742 uvdl")).toHaveLength(1);
+            expect(line("1 uctr → 0.5 ubze")).toHaveLength(1);
+            expect(line("1 uctr → 130.742 uvdl")).toHaveLength(0);
+        });
+
+        it("never joins rows whose hash is empty", async () => {
+            setupBzeUsdc();
+            mocks.swapHistory = hops({ tx_hash: "" });
+            renderSwap();
+
+            expect(await screen.findAllByText("3 Dec 2025, 23:31")).toHaveLength(4);
+            expect(line("1 uctr → 130.742 uvdl")).toHaveLength(0);
+        });
+    });
 });

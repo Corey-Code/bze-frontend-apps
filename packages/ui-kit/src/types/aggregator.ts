@@ -21,4 +21,9 @@ export interface SwapHistory {
     "pool_id": string;
     "base": string;
     "quote": string;
+    /**
+     * The transaction's hash (uppercase hex). A swap over several pools is one row per pool, all with the same
+     * hash. Left out for a block-level swap, and by servers that do not send it yet.
+     */
+    "tx_hash"?: string;
 }

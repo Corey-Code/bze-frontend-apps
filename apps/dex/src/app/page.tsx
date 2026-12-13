@@ -27,6 +27,7 @@ import {SLIPPAGE_PRESETS, isSlippagePreset, minimumSwapOutput, parseCustomSlippa
 import {AMM_SLIPPAGE_KEY, createLocalSlippageStore} from "@/lib/slippage-store";
 import {sortPools} from "@/lib/pool-list";
 import {sortMarkets} from "@/lib/market-list";
+import {joinSwapsByTx, type JoinedSwap} from "@/lib/swap-history";
 import {useStoredSlippage} from "@/hooks/useStoredSlippage";
 import {marketPagePath} from "@/hooks/useNavigation";
 import {VenueTag, VenueTitle} from "@/components/ui/trading/venue";
@@ -757,14 +758,14 @@ export default function SwapPage() {
     return prettyAmount(usdValue);
   };
 
-  // Group swap history by exact timestamp (for multi-hop swaps in same transaction)
+  // One entry per swap (the rows of a swap over several pools joined by their transaction hash),
+  // grouped by exact timestamp: the swaps of one block share a tile.
   const groupedSwapHistory = useMemo(() => {
-    const timestampGroups = new Map<string, SwapHistory[]>();
+    const timestampGroups = new Map<string, JoinedSwap[]>();
     if (!swapHistory) return [];
 
-    // Group by exact timestamp
-    swapHistory.forEach((swap) => {
-      const timestampKey = swap.executed_at;
+    joinSwapsByTx(swapHistory).forEach((swap) => {
+      const timestampKey = swap.executedAt;
       if (!timestampGroups.has(timestampKey)) {
         timestampGroups.set(timestampKey, []);
       }
@@ -784,21 +785,16 @@ export default function SwapPage() {
       when: dateTimeText(executedAt),
       day: dateText(executedAt),
       time: timeText(executedAt),
-      swaps: swaps.map((swap, idx) => {
-        const isSell = swap.order_type === 'sell';
-        const paidDenom = isSell ? swap.base : swap.quote;
-        const gotDenom = isSell ? swap.quote : swap.base;
-        return {
-          key: `${swap.order_id}-${idx}`,
-          paidAmount: prettyAmount((isSell ? swap.base_volume : swap.quote_volume).toString()),
-          paidTicker: denomTicker(paidDenom),
-          paidLogo: getAsset(paidDenom)?.logo,
-          gotAmount: prettyAmount((isSell ? swap.quote_volume : swap.base_volume).toString()),
-          gotTicker: denomTicker(gotDenom),
-          gotLogo: getAsset(gotDenom)?.logo,
-          pool: `${denomTicker(swap.base)} / ${denomTicker(swap.quote)}`,
-        };
-      }),
+      swaps: swaps.map((swap) => ({
+        key: swap.key,
+        paidAmount: prettyAmount(swap.paidAmount.toString()),
+        paidTicker: denomTicker(swap.paidDenom),
+        paidLogo: getAsset(swap.paidDenom)?.logo,
+        gotAmount: prettyAmount(swap.gotAmount.toString()),
+        gotTicker: denomTicker(swap.gotDenom),
+        gotLogo: getAsset(swap.gotDenom)?.logo,
+        pool: swap.pools.map((p) => `${denomTicker(p.base)} / ${denomTicker(p.quote)}`).join(', '),
+      })),
     };
   });
 
