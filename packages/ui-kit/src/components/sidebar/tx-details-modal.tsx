@@ -16,6 +16,7 @@ import {
 import {LuCheck, LuChevronRight, LuCopy, LuExternalLink} from 'react-icons/lu';
 import type {CrossChainTxRecord, SkipTransferEvent} from '../../types/cross_chain';
 import {openExternalLink} from '../../utils/functions';
+import {dateTimeText} from '../../utils/datetime';
 import {getChainId, getExplorerTxURL} from '../../constants/chain';
 import {AppIconButton, AppLink} from '../app-identity/app-button';
 import {txStateLabel, isPendingState} from '../../utils/tx_state';
@@ -46,14 +47,6 @@ const hopStateTone = (state: string): NoticeStatus | 'neutral' => {
         case 'TRANSFER_PENDING': return 'info';
         default: return 'neutral';
     }
-};
-
-const formatTime = (timestamp: number): string => {
-    const d = new Date(timestamp);
-    return d.toLocaleString(undefined, {
-        month: 'short', day: 'numeric',
-        hour: '2-digit', minute: '2-digit',
-    });
 };
 
 const truncateHash = (hash: string, chars = 8): string => {
@@ -151,7 +144,7 @@ export const TxDetailsModal = ({tx, onClose}: TxDetailsModalProps) => {
                 <DrawerKV label="You sent"><DrawerMono>{tx.amountIn} {tx.assetTicker}</DrawerMono></DrawerKV>
                 <DrawerKV label="Estimated output"><DrawerMono>~{tx.estimatedAmountOut} BZE</DrawerMono></DrawerKV>
                 <DrawerKV label="Route">{tx.sourceChainName} → {tx.destChainName}</DrawerKV>
-                <DrawerKV label="Submitted">{formatTime(tx.timestamp)}</DrawerKV>
+                <DrawerKV label="Submitted">{dateTimeText(tx.timestamp)}</DrawerKV>
             </DrawerInset>
 
             {/* Error */}

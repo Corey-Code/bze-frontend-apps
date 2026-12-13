@@ -13,19 +13,18 @@ export interface DateTimeTextOptions {
     now?: Date;
 }
 
-/**
- * A point in time as short text, 24 h, day before month:
- * `3 Dec, 23:31` in the current year, `3 Dec 2025, 23:31` otherwise;
- * with `utc: true` `29 Nov, 12:29 UTC`.
- *
- * `time` is a `Date`, a string `new Date()` can read (ISO 8601, as the chain
- * returns it) or a number of milliseconds since the Unix epoch (as `Date.now()`;
- * chain heights or seconds are not accepted). Unreadable input returns "".
- */
-export function dateTimeText(time: Date | string | number, opts: DateTimeTextOptions = {}): string {
-    if (time === null || time === undefined || time === '') return '';
+interface DateTimeParts {
+    /** "3 Dec", or "3 Dec 2025" outside the current year. */
+    date: string;
+    /** "23:31", with " UTC" when `utc` is set. */
+    time: string;
+}
+
+// The one place that reads the fields, so the date, the time and the date-time always agree.
+function dateTimeParts(time: Date | string | number, opts: DateTimeTextOptions): DateTimeParts | null {
+    if (time === null || time === undefined || time === '') return null;
     const d = time instanceof Date ? time : new Date(time);
-    if (Number.isNaN(d.getTime())) return '';
+    if (Number.isNaN(d.getTime())) return null;
     const now = opts.now ?? new Date();
     const utc = opts.utc === true;
 
@@ -36,6 +35,39 @@ export function dateTimeText(time: Date | string | number, opts: DateTimeTextOpt
     const hours = utc ? d.getUTCHours() : d.getHours();
     const minutes = utc ? d.getUTCMinutes() : d.getMinutes();
 
-    const date = year === nowYear ? `${day} ${MONTHS[month]}` : `${day} ${MONTHS[month]} ${year}`;
-    return `${date}, ${pad(hours)}:${pad(minutes)}${utc ? ' UTC' : ''}`;
+    return {
+        date: year === nowYear ? `${day} ${MONTHS[month]}` : `${day} ${MONTHS[month]} ${year}`,
+        time: `${pad(hours)}:${pad(minutes)}${utc ? ' UTC' : ''}`,
+    };
+}
+
+/**
+ * A point in time as short text, 24 h, day before month:
+ * `3 Dec, 23:31` in the current year, `3 Dec 2025, 23:31` otherwise;
+ * with `utc: true` `29 Nov, 12:29 UTC`.
+ *
+ * `time` is a `Date`, a string `new Date()` can read (ISO 8601, as the chain
+ * returns it) or a number of milliseconds since the Unix epoch (as `Date.now()`;
+ * chain heights or seconds are not accepted). Unreadable input returns "".
+ */
+export function dateTimeText(time: Date | string | number, opts: DateTimeTextOptions = {}): string {
+    const parts = dateTimeParts(time, opts);
+    return parts ? `${parts.date}, ${parts.time}` : '';
+}
+
+/**
+ * The date part of {@link dateTimeText}: `3 Dec` in the current year, `3 Dec 2025` otherwise.
+ * With `utc: true` it reads the UTC fields (no suffix; the suffix goes with the time).
+ * Same input rules as `dateTimeText`; unreadable input returns "".
+ */
+export function dateText(time: Date | string | number, opts: DateTimeTextOptions = {}): string {
+    return dateTimeParts(time, opts)?.date ?? '';
+}
+
+/**
+ * The time part of {@link dateTimeText}: `23:31`, 24 h; with `utc: true` `12:29 UTC`.
+ * Same input rules as `dateTimeText`; unreadable input returns "".
+ */
+export function timeText(time: Date | string | number, opts: Pick<DateTimeTextOptions, 'utc'> = {}): string {
+    return dateTimeParts(time, opts)?.time ?? '';
 }

@@ -29,6 +29,8 @@ const mocks = vi.hoisted(() => ({
     bzePrice: 0,
     // The taker fee useFeeEstimate resolves (in the denom the chain takes it in).
     takerFee: undefined as { denom: string; amount: string } | undefined,
+    // What getAddressSwapHistory returns for the connected wallet.
+    swapHistory: [] as unknown[],
 }));
 
 vi.mock("@interchain-kit/react", () => ({
@@ -102,7 +104,7 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => {
             mocks.useCanAffordTx(input);
             return { canAfford: true, shortfalls: [], shortOnFees: false, message: "", gasFee: zeroGas, isLoading: false };
         },
-        getAddressSwapHistory: async () => [],
+        getAddressSwapHistory: async () => mocks.swapHistory,
         // The home page's market list and BZE price; empty here, the swap card is under test.
         useMarkets: () => ({ markets: mocks.markets, getMarketData: () => undefined, isLoading: false }),
         useAssetPrice: () => ({ price: new BigNumber(mocks.bzePrice), hasPrice: mocks.bzePrice > 0, isLoading: false }),
@@ -203,6 +205,7 @@ beforeEach(() => {
     mocks.halted = new Set();
     mocks.paused = [];
     mocks.bzePrice = 0;
+    mocks.swapHistory = [];
     localStorage.clear();
 });
 
@@ -958,5 +961,60 @@ describe("Swap page with the swap message paused", () => {
 
         expect(screen.queryByText("This action is paused on BeeZee for now.")).toBeNull();
         expect(screen.getByRole("button", { name: "Swap" })).toBeEnabled();
+    });
+});
+
+describe("Your Recent Swaps", () => {
+    /** One aggregator swap row; executed_at is milliseconds. */
+    function swapAt(executedAt: number, orderId = 1) {
+        return {
+            order_id: orderId, price: "0.0002", base_volume: "100", quote_volume: "0.02", executed_at: String(executedAt),
+            order_type: "sell", maker: "bze1maker", taker: "bze1test", pool_id: "1", base: "ubze", quote: "uusdc",
+        };
+    }
+
+    // Timestamps are built from local fields, so the expected text holds in every time zone.
+    // A table and B lines print the full date-time; the C-3 tiles print the day as a heading and
+    // only the time on each tile. All three are in the DOM (two hidden by CSS).
+    it("shows each swap's date-time as one local 24 h text, with the year when it is not this year", async () => {
+        setupBzeUsdc();
+        mocks.swapHistory = [swapAt(new Date(2025, 11, 3, 23, 31).getTime())];
+        renderSwap();
+
+        expect(await screen.findAllByText("3 Dec 2025, 23:31")).toHaveLength(2);
+        expect(screen.getAllByText("3 Dec 2025")).toHaveLength(1);
+        expect(screen.getAllByText("23:31")).toHaveLength(1);
+        expect(screen.queryByText(/Dec 3/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/11:31 PM/)).not.toBeInTheDocument();
+    });
+
+    it("leaves the year out for a swap from this year", async () => {
+        setupBzeUsdc();
+        mocks.swapHistory = [swapAt(new Date(new Date().getFullYear(), 2, 5, 9, 7).getTime())];
+        renderSwap();
+
+        expect(await screen.findAllByText("5 Mar, 09:07")).toHaveLength(2);
+        expect(screen.getAllByText("5 Mar")).toHaveLength(1);
+        expect(screen.getAllByText("09:07")).toHaveLength(1);
+    });
+
+    it("C-3: one heading per day, and the tiles under it show only the time", async () => {
+        setupBzeUsdc();
+        mocks.swapHistory = [
+            swapAt(new Date(2025, 11, 4, 8, 15).getTime(), 3),
+            swapAt(new Date(2025, 11, 3, 23, 31).getTime(), 2),
+            swapAt(new Date(2025, 11, 3, 10, 2).getTime(), 1),
+        ];
+        renderSwap();
+
+        expect(await screen.findAllByText("4 Dec 2025")).toHaveLength(1);
+        expect(screen.getAllByText("3 Dec 2025")).toHaveLength(1);
+        for (const time of ["08:15", "23:31", "10:02"]) {
+            expect(screen.getAllByText(time)).toHaveLength(1);
+        }
+        // The heading comes before its day's tiles.
+        const heading = screen.getByText("3 Dec 2025");
+        const tile = screen.getByText("10:02");
+        expect(heading.compareDocumentPosition(tile) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 });

@@ -10,7 +10,7 @@ import type { Asset } from "@bze/bze-ui-kit";
 const { mocks, HALTED, MARKET, MARKET_ID } = vi.hoisted(() => {
     const HALTED = "factory/bze1creator/uhalt";
     return {
-        mocks: { halted: new Set<string>(), tx: vi.fn(), myOrders: [] as unknown[], balance: "0", paused: [] as string[], sell: [] as unknown[], info: vi.fn(), clickable: vi.fn(), fetchOrders: vi.fn() },
+        mocks: { halted: new Set<string>(), tx: vi.fn(), myOrders: [] as unknown[], balance: "0", paused: [] as string[], sell: [] as unknown[], info: vi.fn(), clickable: vi.fn(), fetchOrders: vi.fn(), marketHistory: [] as unknown[], myHistory: [] as unknown[] },
         HALTED,
         MARKET: { base: HALTED, quote: "ubze" },
         MARKET_ID: `${HALTED}/ubze`,
@@ -61,8 +61,8 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => {
         }),
         getMarketBuyOrders: async () => ({ list: [] }),
         getMarketSellOrders: async () => ({ list: mocks.sell }),
-        getMarketHistory: async () => ({ list: [] }),
-        getAddressHistory: async () => [],
+        getMarketHistory: async () => ({ list: mocks.marketHistory }),
+        getAddressHistory: async () => mocks.myHistory,
         getAddressFullMarketOrders: async () => { mocks.fetchOrders(); return mocks.myOrders; },
         getTradingViewIntervals: async () => [],
         FeeEstimateRow: () => null,
@@ -92,6 +92,8 @@ beforeEach(() => {
     mocks.balance = "0";
     mocks.info.mockReset();
     mocks.fetchOrders.mockReset();
+    mocks.marketHistory = [];
+    mocks.myHistory = [];
 });
 
 describe("trading page on a governance-halted market", () => {
@@ -445,5 +447,33 @@ describe("trading page with paused message types", () => {
         expect(await screen.findByRole("button", { name: "Buy HALT" })).toBeEnabled();
         expect(screen.getByRole("button", { name: "Cancel All" })).toBeEnabled();
         expect(screen.queryByText(NOTICE)).toBeNull();
+    });
+});
+
+describe("trade history times", () => {
+    // Built from local fields, so the expected text holds in every time zone.
+    const LAST_YEAR = new Date(2025, 11, 3, 23, 31).getTime();
+    const THIS_YEAR = new Date(new Date().getFullYear(), 2, 5, 9, 7).getTime();
+
+    it("Market History: the chain's seconds as the shared local 24 h date-time text", async () => {
+        mocks.marketHistory = [
+            { market_id: MARKET_ID, order_type: "buy", amount: "1000000", price: "2", executed_at: String(LAST_YEAR / 1000), maker: "a", taker: "b" },
+            { market_id: MARKET_ID, order_type: "sell", amount: "1000000", price: "2", executed_at: String(THIS_YEAR / 1000), maker: "a", taker: "b" },
+        ];
+        renderPage();
+
+        expect(await screen.findByText("3 Dec 2025, 23:31")).toBeInTheDocument();
+        expect(screen.getByText("5 Mar, 09:07")).toBeInTheDocument();
+    });
+
+    it("My History: the aggregator's milliseconds as the same text", async () => {
+        mocks.myHistory = [
+            { order_id: 1, price: "2", base_volume: "1", quote_volume: "2", executed_at: String(LAST_YEAR), order_type: "buy", maker: "a", taker: "bze1owner" },
+        ];
+        renderPage();
+
+        fireEvent.click(screen.getByRole("tab", { name: "My History" }));
+
+        expect(await screen.findByText("3 Dec 2025, 23:31")).toBeInTheDocument();
     });
 });

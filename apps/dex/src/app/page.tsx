@@ -21,7 +21,7 @@ import {
 } from 'react-icons/lu';
 import { useState, useMemo, memo, useEffect, useCallback, useId, type ComponentProps, type ReactNode } from 'react';
 import NextLink from "next/link";
-import {useAssets, useBalances, prettyAmount, uAmountToBigNumberAmount, amountToBigNumberUAmount, toBigNumber, uAmountToAmount, createAmmRouter, useToast, useBZETx, getChainName, useAssetsValue, HighlightText, sanitizeNumberInput, getAddressSwapHistory, SwapHistory, addDebounce, useLiquidityPools, TokenLogo, Tooltip, FeeEstimateRow, useTradingFees, useMaxSpendable, useGasFeeEstimate, useFeeEstimate, useCanAffordTx, useHaltedDenoms, useMarkets, useAssetPrice, getChainNativeAssetDenom, createMarketId, formatUsdAmount, shortNumberFormat, LPTokenLogo, PageContainer, HeroGlow, Eyebrow, GradientText, HgCard, StatCard, StatStrip, Notice, hgVariant, usePausedMessages, PausedActionNotice} from "@bze/bze-ui-kit";
+import {useAssets, useBalances, prettyAmount, uAmountToBigNumberAmount, amountToBigNumberUAmount, toBigNumber, uAmountToAmount, createAmmRouter, useToast, useBZETx, getChainName, useAssetsValue, HighlightText, sanitizeNumberInput, getAddressSwapHistory, SwapHistory, addDebounce, useLiquidityPools, TokenLogo, Tooltip, FeeEstimateRow, useTradingFees, useMaxSpendable, useGasFeeEstimate, useFeeEstimate, useCanAffordTx, useHaltedDenoms, useMarkets, useAssetPrice, getChainNativeAssetDenom, createMarketId, formatUsdAmount, shortNumberFormat, LPTokenLogo, PageContainer, HeroGlow, Eyebrow, GradientText, HgCard, StatCard, StatStrip, Notice, hgVariant, usePausedMessages, PausedActionNotice, dateTimeText, dateText, timeText} from "@bze/bze-ui-kit";
 import {exactOutputOvershoot, parseAmountInput, quoteSwap, swapRates, SwapInput, SwapQuote} from "@/lib/swap-quote";
 import {SLIPPAGE_PRESETS, isSlippagePreset, minimumSwapOutput, parseCustomSlippage} from "@/lib/slippage";
 import {AMM_SLIPPAGE_KEY, createLocalSlippageStore} from "@/lib/slippage-store";
@@ -777,12 +777,13 @@ export default function SwapPage() {
 
   // The history as display rows, shared by the three layouts' renderers.
   const recentSwaps: RecentSwapGroup[] = groupedSwapHistory.map(([timestamp, swaps]) => {
-    const date = new Date(parseInt(timestamp));
+    // The aggregator's executed_at is milliseconds.
+    const executedAt = parseInt(timestamp);
     return {
       key: timestamp,
-      day: date.toLocaleDateString('en-US', {year: 'numeric', month: 'short', day: 'numeric'}),
-      shortDay: date.toLocaleDateString('en-US', {month: 'short', day: 'numeric'}),
-      time: date.toLocaleTimeString('en-US', {hour: '2-digit', minute: '2-digit'}),
+      when: dateTimeText(executedAt),
+      day: dateText(executedAt),
+      time: timeText(executedAt),
       swaps: swaps.map((swap, idx) => {
         const isSell = swap.order_type === 'sell';
         const paidDenom = isSell ? swap.base : swap.quote;
