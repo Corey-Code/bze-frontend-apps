@@ -134,7 +134,7 @@ describe("describeProposal", () => {
             expect(msg("/bze.guardian.v1.MsgTightenRateLimit", { denom: "uatone", channel_id: "channel-3", max_percent_send: "1", max_percent_recv: "3" }))
                 .toEqual(sentence(["Emergency: lower the IBC limit of ", { denom: "uatone" }, " on channel-3", " to 1% out / 3% in"], [], true));
             expect(msg("/bze.guardian.v1.MsgDisableMessages", { msg_type_urls: ["/bze.tradebin.MsgCreateOrder", "/bze.tradebin.MsgMultiSwap"] }))
-                .toEqual(sentence(["Emergency: switch off these actions: Create order, Multi swap"], [], true));
+                .toEqual(sentence(["Emergency: switch off these actions: DEX create order, DEX multi swap"], [], true));
             expect(msg("/bze.guardian.v1.MsgHaltTradingDenoms", { denoms: ["ubze", "uatone", "uusdc"] }))
                 .toEqual(sentence(["Emergency: halt trading of ", { denom: "ubze" }, ", ", { denom: "uatone" }, " and ", { denom: "uusdc" }], [], true));
             expect(msg("/bze.guardian.v1.MsgHaltChain", { reason: "state corruption" }))
@@ -143,9 +143,22 @@ describe("describeProposal", () => {
 
         it("reads a circuit breaker reset, an empty list meaning every action", () => {
             expect(msg("/cosmos.circuit.v1.MsgResetCircuitBreaker", { msg_type_urls: ["/bze.tradebin.MsgCreateOrder", "/bze.tradebin.MsgMultiSwap"] }))
-                .toEqual(sentence(["Switch these actions back on: Create order, Multi swap"]));
+                .toEqual(sentence(["Switch these actions back on: DEX create order, DEX multi swap"]));
             expect(msg("/cosmos.circuit.v1.MsgResetCircuitBreaker", { msg_type_urls: [] }))
                 .toEqual(sentence(["Switch every paused action back on"]));
+        });
+
+        it("names each switched-off action with its module, so none reads the same", () => {
+            expect(msg("/bze.guardian.v1.MsgDisableMessages", {
+                msg_type_urls: ["/bze.dao.v1.MsgVote", "/cosmos.gov.v1.MsgVote", "/ibc.applications.transfer.v1.MsgTransfer"],
+            })).toEqual(sentence(["Emergency: switch off these actions: DAO vote, governance vote, IBC transfer"], [], true));
+            expect(msg("/cosmos.circuit.v1.MsgResetCircuitBreaker", { msg_type_urls: ["/bze.rewards.v1.MsgJoinStaking", "/bze.tokenfactory.MsgBurn"] }))
+                .toEqual(sentence(["Switch these actions back on: rewards join staking, token factory burn"]));
+        });
+
+        it("falls back to an unknown module's own name plus the action", () => {
+            expect(msg("/cosmos.circuit.v1.MsgResetCircuitBreaker", { msg_type_urls: ["/acme.widgets.v1.MsgVote", "/cosmos.gov.v1.MsgVote"] }))
+                .toEqual(sentence(["Switch these actions back on: widgets vote, governance vote"]));
         });
 
         it("reads a token handed to a new admin", () => {

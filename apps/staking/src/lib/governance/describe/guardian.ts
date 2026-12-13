@@ -1,4 +1,5 @@
-import {denomList, token, humanise, strings, text, type Action, type Part, type Reader} from "./actions";
+import {denomList, token, strings, text, type Action, type Part, type Reader} from "./actions";
+import {actionName} from "./modules";
 
 const channelOf = (body: Parameters<Reader>[1]) => text(body, "channel_id") ?? "a channel";
 
@@ -33,7 +34,7 @@ export const readGuardian: Reader = (type, body) => {
         }
         case "/bze.guardian.v1.MsgDisableMessages": {
             const urls = strings(body.msg_type_urls);
-            return emergency(["Emergency: switch off these actions: " + (urls.length > 0 ? urls.map(humanise).join(", ") : "none listed")]);
+            return emergency(["Emergency: switch off these actions: " + (urls.length > 0 ? urls.map(actionName).join(", ") : "none listed")]);
         }
         case "/bze.guardian.v1.MsgHaltTradingDenoms":
             return emergency(["Emergency: halt trading of ", ...denomList(strings(body.denoms))]);
@@ -43,7 +44,7 @@ export const readGuardian: Reader = (type, body) => {
         }
         case "/cosmos.circuit.v1.MsgResetCircuitBreaker": {
             const urls = strings(body.msg_type_urls);
-            return plain([urls.length === 0 ? "Switch every paused action back on" : `Switch these actions back on: ${urls.map(humanise).join(", ")}`]);
+            return plain([urls.length === 0 ? "Switch every paused action back on" : `Switch these actions back on: ${urls.map(actionName).join(", ")}`]);
         }
         default:
             return null;
