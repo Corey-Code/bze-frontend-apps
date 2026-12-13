@@ -5,7 +5,7 @@ import NextLink from 'next/link';
 import {Box, chakra, Flex} from '@chakra-ui/react';
 import {LuArrowLeft, LuClock} from 'react-icons/lu';
 import {useChain} from '@interchain-kit/react';
-import {AppLink, daoFeeDestinationText, getChainName, getExplorerBaseURL, HeroGlow, PageContainer, PageState, Shimmer} from '@bze/bze-ui-kit';
+import {AppLink, daoFeeDestinationText, getChainName, getExplorerBaseURL, HeroGlow, NotFoundCard, PageContainer, PageState, Shimmer} from '@bze/bze-ui-kit';
 import {PlainText} from '@/components/ui/plain-text';
 import {useCoinFormat} from '@/components/dao/page/use-coin-format';
 import {Unsupported} from '@/components/dao/unsupported';
@@ -228,11 +228,12 @@ export const ProposalPage = ({id, deps = liveProposalDeps, onConnect = clickHead
                 )}
                 {state?.state === 'unsupported' && <Unsupported />}
                 {state?.state === 'not-found' && (
-                    <PageState
-                        kind="empty"
+                    <NotFoundCard
                         title="Proposal not found"
-                        description={`There is no proposal with the number ${id}.`}
-                        action={<chakra.a asChild color="hg.link" fontWeight="600"><NextLink href="/">Back to the DAOs</NextLink></chakra.a>}
+                        description="We couldn't find one for this link. It may be on mainnet or testnet only."
+                        actionLabel="All DAOs"
+                        href="/"
+                        linkAs={NextLink}
                     />
                 )}
                 {data && <Body deps={deps} data={data} wallet={address ?? null} nowMs={nowMs} onRetryScan={reload} refresh={refresh} version={version} peek={peek} onConnect={onConnect} />}

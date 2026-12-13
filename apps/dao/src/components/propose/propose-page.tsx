@@ -8,7 +8,7 @@ import {LuArrowLeft} from 'react-icons/lu';
 import {useChain} from '@interchain-kit/react';
 import type {DaoVotingPowerResponse} from '@bze/bze-ui-kit';
 import {
-    buildSubmitProposalMsg, getChainName, getDexApp, getTxEvents, getTxLanding, PageContainer, PageState, Shimmer, useBalances, useBZETx, useToast,
+    buildSubmitProposalMsg, getChainName, getDexApp, getTxEvents, getTxLanding, NotFoundCard, PageContainer, PageState, Shimmer, useBalances, useBZETx, useToast,
 } from '@bze/bze-ui-kit';
 import {useAsync} from '@/hooks/useAsync';
 import {useProposalRedirect} from '@/hooks/useProposalRedirect';
@@ -304,11 +304,12 @@ export const ProposePage = ({id, deps = liveDaoViewDeps, relationDeps = liveRela
                 )}
                 {data?.state === 'unsupported' && <Unsupported />}
                 {data?.state === 'not-found' && (
-                    <PageState
-                        kind="empty"
+                    <NotFoundCard
                         title="DAO not found"
-                        description={`There is no DAO with the number ${id}.`}
-                        action={<chakra.a asChild color="hg.link" fontWeight="600"><NextLink href="/">Back to the DAOs</NextLink></chakra.a>}
+                        description="We couldn't find one for this link. It may be on mainnet or testnet only."
+                        actionLabel="All DAOs"
+                        href="/"
+                        linkAs={NextLink}
                     />
                 )}
                 {data?.state === 'ok' && !relations.loading && (waitingForWallet

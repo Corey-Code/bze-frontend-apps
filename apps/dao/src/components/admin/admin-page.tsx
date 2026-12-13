@@ -4,7 +4,7 @@ import {useCallback, useEffect, useRef, useState} from 'react';
 import NextLink from 'next/link';
 import {chakra, Flex} from '@chakra-ui/react';
 import {useChain} from '@interchain-kit/react';
-import {getChainName, getTxLanding, PageContainer, PageState, Shimmer} from '@bze/bze-ui-kit';
+import {getChainName, getTxLanding, NotFoundCard, PageContainer, PageState, Shimmer} from '@bze/bze-ui-kit';
 import {useAsync} from '@/hooks/useAsync';
 import {controlFingerprint} from '@/lib/admin/access';
 import type {NominationChain} from '@/lib/admin/nomination';
@@ -85,11 +85,12 @@ export const AdminPage = ({id, deps = liveDaoViewDeps, relationDeps = liveRelati
                 )}
                 {data?.state === 'unsupported' && <Unsupported />}
                 {data?.state === 'not-found' && (
-                    <PageState
-                        kind="empty"
+                    <NotFoundCard
                         title="DAO not found"
-                        description={`There is no DAO with the number ${id}.`}
-                        action={<chakra.a asChild color="hg.link" fontWeight="600"><NextLink href="/">Back to the DAOs</NextLink></chakra.a>}
+                        description="We couldn't find one for this link. It may be on mainnet or testnet only."
+                        actionLabel="All DAOs"
+                        href="/"
+                        linkAs={NextLink}
                     />
                 )}
                 {view && !relations.loading && (
