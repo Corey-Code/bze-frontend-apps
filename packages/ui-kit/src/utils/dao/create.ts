@@ -279,7 +279,7 @@ export const durationFieldSeconds = (value: string, unit?: DaoDurationUnit): num
 };
 
 /** The unit a duration is shown in: days for whole days, hours otherwise (1 hour → hours, 7 days → days). */
-export const durationFieldUnit = (seconds: number): DaoDurationUnit => (seconds % 86_400 === 0 ? 'days' : 'hours');
+const durationFieldUnit = (seconds: number): DaoDurationUnit => (seconds % 86_400 === 0 ? 'days' : 'hours');
 
 /** A duration as a field shows it: its number in the unit that fits it. */
 const durationField = (seconds: number): {value: string; unit: DaoDurationUnit} => {
