@@ -4,7 +4,7 @@ import type {ReactNode} from 'react';
 import NextLink from 'next/link';
 import {chakra, Flex} from '@chakra-ui/react';
 import {LuCode, LuCrown, LuGitBranchPlus, LuNetwork, LuPencil, LuSlidersHorizontal, LuUndo2, LuUserCheck, LuUsers, LuVote, LuWallet} from 'react-icons/lu';
-import type {DaoCoin} from '@bze/bze-ui-kit';
+import type {DaoCoin, DaoProposalStatus} from '@bze/bze-ui-kit';
 import {AddressLine} from '@/components/dao/page/panel';
 import {PlainText} from '@/components/ui/plain-text';
 import {daoTabHref} from '@/lib/dao-tabs';
@@ -275,9 +275,21 @@ interface Props extends Ctx {
     raw: readonly unknown[];
     /** Still voting: only then does today's member list tell the members after it runs. */
     voting: boolean;
+    /** The proposal's status: the card's heading follows it. */
+    status: DaoProposalStatus;
 }
 
-/** E2 "What it does if it passes": one numbered card per message, in order, then every message as raw JSON. */
+/** The card's heading: what the actions do, did, tried to do or would have done. */
+function headingOf(status: DaoProposalStatus): string {
+    switch (status) {
+        case 'VOTING': return 'What it does if it passes';
+        case 'EXECUTED': return 'What it did';
+        case 'EXECUTION_FAILED': return 'What it tried to do';
+        default: return 'What it would have done';
+    }
+}
+
+/** E2 "What it does if it passes" (its heading follows the status): one numbered card per message, in order, then every message as raw JSON. */
 /** The members after each action, in order: every members change of this DAO counts from the one before it. */
 function membersAfter(actions: MsgAction[], start: number | null): (number | null)[] {
     let count = start;
@@ -288,12 +300,12 @@ function membersAfter(actions: MsgAction[], start: number | null): (number | nul
     });
 }
 
-export const WhatItDoes = ({actions, raw, voting, executed = false, staleAccepts, subDaos, ...ctx}: Props) => {
+export const WhatItDoes = ({actions, raw, voting, status, executed = false, staleAccepts, subDaos, ...ctx}: Props) => {
     const after = membersAfter(actions, voting ? ctx.memberCount : null);
     // the n-th "Create a SubDAO" action created the n-th new DAO
     const createIndex = actions.map((a, i) => actions.slice(0, i).filter((b) => b.type === 'create_sub_dao').length);
     return (
-    <Card id="actions" title="What it does if it passes" aside={actions.length > 0 ? <Caption>Run as the DAO, in this order, in the settle transaction</Caption> : undefined} testId="actions-panel" gap="12px">
+    <Card id="actions" title={headingOf(status)} aside={actions.length > 0 ? <Caption>Run as the DAO, in this order, in the settle transaction</Caption> : undefined} testId="actions-panel" gap="12px">
         {actions.length === 0 && <chakra.p m="0" fontSize="14px" color="hg.text.secondary" data-testid="text-only">{"This is a text-only proposal: it asks for no action. Passing it only records the DAO's decision."}</chakra.p>}
         {actions.map((action, i) => (
             <Flex key={i} gap="14px" p="16px" borderRadius="14px" bg="hg.inset" borderWidth="1px" borderColor="hg.accent/22" data-testid="action">

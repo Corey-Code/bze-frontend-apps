@@ -60,6 +60,35 @@ describe("TallyPanel", () => {
         expect(panel).toHaveTextContent("Counted against 1 member, the voting power when it was submitted, and the rules it started with.");
         expect(panel).not.toHaveTextContent("1 members");
     });
+
+    it("voting time is over but it is not settled yet: what settling will decide, with the same regular bars", () => {
+        wrap(<TallyPanel model={modelFromChain({...RESPONSE, voting_ended: true}, null, "Club", "DAO_TYPE_STAKE")} formatWeight={(a) => `${a} HONEY`} />);
+        expect(screen.getByTestId("tally-verdict")).toHaveTextContent("When it's settled, this proposal will pass.");
+        expect(screen.getByTestId("tally-panel")).not.toHaveTextContent("If voting ended now");
+        expect(screen.queryByText("Updated every 60 s while voting")).toBeNull();
+    });
+
+    it("voting time is over and the regular bars are not met: it will not pass when settled", () => {
+        wrap(<TallyPanel model={modelFromChain({...RESPONSE, voting_ended: true, proposal: {...PROPOSAL, yes: "100", no: "300"}}, null, "Club", "DAO_TYPE_STAKE")} formatWeight={(a) => a} />);
+        expect(screen.getByTestId("tally-verdict")).toHaveTextContent("When it's settled, this proposal will not pass.");
+    });
+
+    it("settled: whether the tally meets the regular bars", () => {
+        wrap(<TallyPanel model={modelOf({status: "REJECTED", yes: "100", no: "300"})} formatWeight={(a) => a} />);
+        expect(screen.getByTestId("tally-verdict")).toHaveTextContent("The tally does not meet the regular bars.");
+        expect(within(screen.getByTestId("bar-threshold")).getByTestId("bar-met")).toHaveTextContent("Not met");
+    });
+
+    it("cancelled: the tally numbers only, with no verdict and no Met / Not met", () => {
+        wrap(<TallyPanel model={modelOf({status: "CANCELLED"})} formatWeight={(a) => `${a} HONEY`} />);
+        const panel = screen.getByTestId("tally-panel");
+        expect(screen.getByTestId("tally-yes")).toHaveTextContent("Yes 300 HONEY");
+        expect(within(screen.getByTestId("bar-quorum")).getByTestId("bar-value")).toHaveTextContent("45 %");
+        expect(screen.queryByTestId("tally-verdict")).toBeNull();
+        expect(screen.queryAllByTestId("bar-met")).toHaveLength(0);
+        expect(panel).not.toHaveTextContent(/Met|pass|regular bars/);
+        expect(panel).toHaveTextContent("Counted against 1000 HONEY, the voting power when it was submitted, and the rules it started with.");
+    });
 });
 
 describe("WhatItDoes", () => {
@@ -70,7 +99,7 @@ describe("WhatItDoes", () => {
             {type: "send", from: "bze1dao", to: "bze1desk", amount: [{denom: "BZE", amount: "2,000"}], fromDao: true, subDao: null},
             {type: "update_members", add: ["bze1newmember"], remove: []},
         ];
-        wrap(<WhatItDoes actions={actions} raw={[{"@type": "a"}, {"@type": "b"}]} memberCount={5} voting {...ctx} />);
+        wrap(<WhatItDoes actions={actions} raw={[{"@type": "a"}, {"@type": "b"}]} memberCount={5} voting status="VOTING" {...ctx} />);
         const cards = screen.getAllByTestId("action");
         expect(cards.map((c) => within(c).getByTestId("action-title").textContent)).toEqual(["Pay from the treasury", "Change the members"]);
         expect(cards[0]).toHaveTextContent(/^1/);
@@ -94,14 +123,14 @@ describe("WhatItDoes", () => {
             {type: "update_members", add: ["bze1a", "bze1b"], remove: []},
             {type: "update_members", add: [], remove: ["bze1c"]},
         ];
-        wrap(<WhatItDoes actions={actions} raw={[]} memberCount={5} voting {...ctx} />);
+        wrap(<WhatItDoes actions={actions} raw={[]} memberCount={5} voting status="VOTING" {...ctx} />);
         const cards = screen.getAllByTestId("action");
         expect(cards[0]).toHaveTextContent("Members after: 7.");
         expect(cards[1]).toHaveTextContent("Members after: 6.");
     });
 
     it("a finished proposal shows no members figure: today's list already holds its changes", () => {
-        wrap(<WhatItDoes actions={[{type: "update_members", add: ["bze1a"], remove: []}]} raw={[]} memberCount={6} voting={false} {...ctx} />);
+        wrap(<WhatItDoes actions={[{type: "update_members", add: ["bze1a"], remove: []}]} raw={[]} memberCount={6} voting={false} status="EXECUTED" executed {...ctx} />);
         expect(screen.getByTestId("action")).not.toHaveTextContent("Members after");
         expect(screen.getByTestId("action")).toHaveTextContent("They can vote on proposals submitted after the block they're added in.");
     });
@@ -111,14 +140,14 @@ describe("WhatItDoes", () => {
         const named = {...ctx, nameOf: (a: string) => (a === "bze1hive" ? "Hive Council" : undefined), daoOf: (id: string) => (id === "9" ? {name: "Wax Works"} : undefined)};
 
         it("before it runs: Become the admin of <X>, and what that means in one line", () => {
-            wrap(<WhatItDoes actions={[accept]} raw={[]} memberCount={null} voting {...named} />);
+            wrap(<WhatItDoes actions={[accept]} raw={[]} memberCount={null} voting status="VOTING" {...named} />);
             expect(screen.getByTestId("action-title")).toHaveTextContent("Become the admin of Wax Works");
             expect(screen.getByTestId("accept-line")).toHaveTextContent("Hive Council's proposals will act for Wax Works, its treasury included.");
             expect(screen.getByTestId("action")).not.toHaveTextContent(/1135|stale/i);
         });
 
         it("after it ran: Became the admin of <X>, linked, with Done", () => {
-            wrap(<WhatItDoes actions={[accept]} raw={[]} memberCount={null} voting={false} executed {...named} />);
+            wrap(<WhatItDoes actions={[accept]} raw={[]} memberCount={null} voting={false} status="EXECUTED" executed {...named} />);
             expect(screen.getByTestId("action-title")).toHaveTextContent("Became the admin of Wax Works");
             expect(screen.getByTestId("accept-dao-link")).toHaveAttribute("href", "/dao/9");
             expect(screen.getByTestId("accept-done")).toHaveTextContent("Done");
@@ -126,14 +155,26 @@ describe("WhatItDoes", () => {
         });
 
         it("a nomination that went out of date: a Stale pill, and what it would have done", () => {
-            wrap(<WhatItDoes actions={[accept]} raw={[]} memberCount={null} voting={false} staleAccepts={new Map([["9", {parent: {id: "12", name: "Meadow DAO"}, changed: {id: "12", name: "Meadow DAO"}}]])} {...named} />);
+            wrap(<WhatItDoes actions={[accept]} raw={[]} memberCount={null} voting={false} status="EXPIRED" staleAccepts={new Map([["9", {parent: {id: "12", name: "Meadow DAO"}, changed: {id: "12", name: "Meadow DAO"}}]])} {...named} />);
             expect(screen.getByTestId("accept-stale")).toHaveTextContent("Stale");
             expect(screen.getByTestId("accept-line")).toHaveTextContent("Hive Council's proposals would act for Wax Works, its treasury included.");
         });
     });
 
+    it.each([
+        ["VOTING", "What it does if it passes"],
+        ["EXECUTED", "What it did"],
+        ["EXECUTION_FAILED", "What it tried to do"],
+        ["REJECTED", "What it would have done"],
+        ["EXPIRED", "What it would have done"],
+        ["CANCELLED", "What it would have done"],
+    ] as const)("the heading follows the status: %s reads '%s'", (status, heading) => {
+        wrap(<WhatItDoes actions={[]} raw={[]} memberCount={null} voting={status === "VOTING"} executed={status === "EXECUTED"} status={status} {...ctx} />);
+        expect(within(screen.getByTestId("actions-panel")).getByRole("heading", {level: 2})).toHaveTextContent(new RegExp(`^${heading}$`));
+    });
+
     it("a text-only proposal says so, with no raw JSON", () => {
-        wrap(<WhatItDoes actions={[]} raw={[]} memberCount={null} voting {...ctx} />);
+        wrap(<WhatItDoes actions={[]} raw={[]} memberCount={null} voting status="VOTING" {...ctx} />);
         expect(screen.getByTestId("text-only")).toBeInTheDocument();
         expect(screen.queryByTestId("raw-messages")).toBeNull();
     });
@@ -154,7 +195,7 @@ describe("WhatItDoes: a SubDAO", () => {
 
     it("after it runs: Created SubDAO <name>, linked to the new DAO, with Done", () => {
         const second: MsgAction = {...create, name: "Grants Desk"};
-        wrap(<WhatItDoes actions={[create, {type: "update_members", add: ["bze1a"], remove: []}, second]} raw={[]} memberCount={null} voting={false} subDaos={{state: "executed", fee, created: [{id: "21"}, null]}} {...ctx} />);
+        wrap(<WhatItDoes actions={[create, {type: "update_members", add: ["bze1a"], remove: []}, second]} raw={[]} memberCount={null} voting={false} status="EXECUTED" executed subDaos={{state: "executed", fee, created: [{id: "21"}, null]}} {...ctx} />);
         const [first, , last] = screen.getAllByTestId("action");
         expect(within(first).getByTestId("action-title")).toHaveTextContent("Created SubDAO Bounty Board");
         expect(within(first).getByTestId("created-sub-dao-link")).toHaveAttribute("href", "/dao/21");
@@ -167,7 +208,7 @@ describe("WhatItDoes: a SubDAO", () => {
     });
 
     it("when it failed: Not run", () => {
-        wrap(<WhatItDoes actions={[create]} raw={[]} memberCount={null} voting={false} subDaos={{state: "failed", fee}} {...ctx} />);
+        wrap(<WhatItDoes actions={[create]} raw={[]} memberCount={null} voting={false} status="EXECUTION_FAILED" subDaos={{state: "failed", fee}} {...ctx} />);
         expect(screen.getByTestId("action-title")).toHaveTextContent("Creates SubDAO Bounty Board");
         expect(screen.getByTestId("sub-dao-not-run")).toHaveTextContent("Not run");
     });
