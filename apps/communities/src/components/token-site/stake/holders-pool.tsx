@@ -101,7 +101,8 @@ function YourPosition({asset, item, onAction}: PositionProps) {
     const pending = claimableCoins(position);
     const share = position ? poolShare(position.participant.amount, denomReward.staked_amount) : undefined;
     const currentHour = hourEpochInfo ? Number(hourEpochInfo.current_epoch) : undefined;
-    const reasons = Array.from(new Set([blockers.stake, position ? blockers.claim : ""].filter(Boolean)));
+    // "Ready to claim: Nothing yet." already says why Claim all is off; don't repeat it below.
+    const reasons = Array.from(new Set([blockers.stake, position && pending.length > 0 ? blockers.claim : ""].filter(Boolean)));
     const amount = (uAmount: string) => walletAmount(uAmountToBigNumberAmount(uAmount, asset.decimals));
 
     return (

@@ -204,6 +204,17 @@ describe("HoldersPool", () => {
         expect(screen.getByRole("button", {name: "Unstake"})).toBeEnabled();
     });
 
+    it("says nothing is ready to claim once, without repeating it under the buttons", async () => {
+        pool.item = item({position: position("5000000000")});
+        renderPool();
+
+        const panel = await screen.findByTestId("holders-pool-position");
+        expect(panel).toHaveTextContent("Ready to claimNothing yet.");
+        expect(screen.getByRole("button", {name: "Claim all"})).toBeDisabled();
+        expect(panel).not.toHaveTextContent("Nothing to claim yet.");
+        expect(screen.queryByTestId("holders-pool-blockers")).not.toBeInTheDocument();
+    });
+
     it("draws staking and claiming in the token's primary colour and keeps Unstake neutral on the card", async () => {
         pool.item = item({position: position("5000000000", [{denom: "ubze", amount: "12500000"}])});
         renderPool();
