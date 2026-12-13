@@ -126,6 +126,7 @@ export {
 } from './utils/staking';
 export { stringTruncateFromCenter, removeLeadingZeros } from './utils/strings';
 export { prettyError } from './utils/user_errors';
+export { RAFFLE_MAX_TICKETS_PER_TX, RAFFLE_MAX_TICKETS_ERROR, RAFFLE_POT_STORY, RAFFLE_ODDS_NOTE, RAFFLE_ENTRY_PRICE_LABEL, raffleEntriesLimitError } from './utils/raffle';
 export {
     validateRestEndpoint, validateRpcEndpoint, validateEndpoints, convertToWebSocketUrl
 } from './utils/validation';

@@ -58,7 +58,7 @@ describe('prettyError — every existing key', () => {
         ["failed to execute message; message index: 0: amount is smaller than staking reward min stake", "Amount is smaller than minimum required stake"],
         ["the resulted amount is too low", "The minimum amount could not be met (the price moved). Increase the slippage and try again."],
         ["amount is too low to be traded", "Amount is too low to be traded"],
-        ["can not buy more than 50 tickets", "You can only contribute up to 50 times per transaction."],
+        ["can not buy more than 50 tickets", "You can add up to 50 entries per transaction."],
         ["can be used to pay for fees only if enough liquidity is available", "Your selected fee token does not have enough liquidity. Please switch to the native token in Settings."],
         ["you are not a participant in this denom reward", "You have no stake in this denom reward any more — it may already have been exited. Refresh the page."],
         ["amount is smaller than denom reward min stake", "Your stake would stay below this denom reward's minimum stake. Stake enough for your whole position to reach it."],
@@ -202,8 +202,8 @@ describe('prettyError — wallet and connection', () => {
 // B2/X3: a refused broadcast now hands prettyError the chain's raw log (code 18, ValidateBasic).
 describe('prettyError — broadcast refusals', () => {
     it('maps the raffle limit refusal (code 18) to the existing sentence', () => {
-        expect(prettyError('can not buy more than 50 tickets: invalid request')).toBe('You can only contribute up to 50 times per transaction.')
-        expect(prettyError('failed to execute message; message index: 0: can not buy more than 50 tickets')).toBe('You can only contribute up to 50 times per transaction.')
+        expect(prettyError('can not buy more than 50 tickets: invalid request')).toBe('You can add up to 50 entries per transaction.')
+        expect(prettyError('failed to execute message; message index: 0: can not buy more than 50 tickets')).toBe('You can add up to 50 entries per transaction.')
     })
 
     it('still maps every key when the chain log is the whole text (the old text was "broadcast failed with code N")', () => {

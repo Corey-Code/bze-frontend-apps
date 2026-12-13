@@ -101,16 +101,20 @@ function renderRaffle() {
 }
 
 async function openDialog(user: ReturnType<typeof userEvent.setup>) {
-    await user.click(await screen.findByRole("button", {name: "Buy tickets"}));
+    await user.click(await screen.findByRole("button", {name: "Contribute"}));
     return screen.getByRole("dialog");
 }
 
 async function buy(user: ReturnType<typeof userEvent.setup>, tickets: string) {
     const dialog = await openDialog(user);
-    const field = within(dialog).getByLabelText("Tickets");
+    const field = within(dialog).getByLabelText("Entries");
     await user.clear(field);
     await user.type(field, tickets);
-    await user.click(within(dialog).getByRole("button", {name: /^Buy /}));
+    await user.click(within(dialog).getByRole("button", {name: /^Contribute /}));
+    // The join settles after the click has returned (the tx resolves, then the dialog re-renders):
+    // wait for it, so the results (or the form again, when the tx fails) are on screen.
+    await waitFor(() => expect(tx).toHaveBeenCalled());
+    await waitFor(() => expect(within(dialog).queryByText("Waiting for signature…")).not.toBeInTheDocument());
     return dialog;
 }
 
@@ -139,7 +143,7 @@ const stripStatus = (n: number) => within(screen.getByTestId(`raffle-strip-ticke
 
 async function buyAndClose(user: ReturnType<typeof renderRaffle>, tickets: string) {
     const dialog = await buy(user, tickets);
-    await user.click(within(dialog).getByRole("button", {name: "Done"}));
+    await user.click(await within(dialog).findByRole("button", {name: "Done"}));
 }
 
 beforeEach(() => {
@@ -187,7 +191,7 @@ describe("BurnRaffle", () => {
         const card = await screen.findByTestId("raffle-card");
         expect(within(card).getByRole("heading", {name: "Burn raffle"})).toBeInTheDocument();
         expect(within(card).getByText("Live")).toBeInTheDocument();
-        expect(screen.getByTestId("raffle-copy")).toHaveTextContent("Each ticket has a 1 in 20 chance to win 50% of the pot.");
+        expect(screen.getByTestId("raffle-copy")).toHaveTextContent("Each entry has a 1 in 20 chance to win 50% of the pot. Contributions go into the pot. Winners are paid from it. What is left when the raffle ends is burned.");
         expect(screen.getByTestId("raffle-ticket")).toHaveTextContent("100 PAGE");
         expect(screen.getByTestId("raffle-pot")).toHaveTextContent("48,300 PAGE");
         expect(screen.getByTestId("raffle-odds")).toHaveTextContent("1 in 20");
@@ -201,8 +205,8 @@ describe("BurnRaffle", () => {
 
         const card = await screen.findByTestId("burn-raffle");
         expect(within(card).getByTestId("raffle-card")).toBeInTheDocument();
-        expect(within(screen.getByTestId("raffle-facts")).getAllByText(/^(Ticket|Current pot|Win chance|Prize now|Ends in)$/)
-            .map((label) => label.textContent)).toEqual(["Ticket", "Current pot", "Win chance", "Prize now", "Ends in"]);
+        expect(within(screen.getByTestId("raffle-facts")).getAllByText(/^(Contribution per entry|Current pot|Win chance|Prize now|Ends in)$/)
+            .map((label) => label.textContent)).toEqual(["Contribution per entry", "Current pot", "Win chance", "Prize now", "Ends in"]);
         expect(within(card).getByRole("complementary")).toContainElement(screen.getByTestId("raffle-winners"));
     });
 
@@ -244,11 +248,11 @@ describe("BurnRaffle", () => {
         const user = renderRaffle();
 
         const dialog = await openDialog(user);
-        const field = within(dialog).getByLabelText("Tickets");
+        const field = within(dialog).getByLabelText("Entries");
         await user.clear(field);
         await user.type(field, "3");
         expect(within(dialog).getByText("300 PAGE")).toBeInTheDocument();
-        await user.click(within(dialog).getByRole("button", {name: "Buy 3 tickets"}));
+        await user.click(within(dialog).getByRole("button", {name: "Contribute 3 times"}));
 
         expect(tx).toHaveBeenCalledTimes(1);
         const [msgs] = tx.mock.calls[0];
@@ -262,16 +266,36 @@ describe("BurnRaffle", () => {
         const user = renderRaffle();
 
         const dialog = await openDialog(user);
-        const field = within(dialog).getByLabelText("Tickets");
+        const field = within(dialog).getByLabelText("Entries");
         await user.clear(field);
         await user.type(field, "11");
 
-        expect(within(dialog).getByRole("alert")).toHaveTextContent("Not enough PAGE for 11 tickets");
-        expect(within(dialog).getByRole("button", {name: "Buy 11 tickets"})).toBeDisabled();
+        expect(within(dialog).getByRole("alert")).toHaveTextContent("Not enough PAGE for 11 entries");
+        expect(within(dialog).getByRole("button", {name: "Contribute 11 times"})).toBeDisabled();
 
         await user.clear(field);
-        expect(within(dialog).getByRole("alert")).toHaveTextContent("Buy at least 1 ticket");
+        expect(within(dialog).getByRole("alert")).toHaveTextContent("Enter at least 1 entry");
         expect(tx).not.toHaveBeenCalled();
+    });
+
+    it("takes up to 50 entries in one join and refuses 51, as the chain does", async () => {
+        spendable = new BigNumber("100000000000"); // 100,000 PAGE: only the limit can stop it
+        const user = renderRaffle();
+
+        const dialog = await openDialog(user);
+        const field = within(dialog).getByLabelText("Entries");
+        await user.clear(field);
+        await user.type(field, "51");
+        expect(within(dialog).getByRole("alert")).toHaveTextContent("You can add up to 50 entries per transaction.");
+        expect(within(dialog).getByRole("button", {name: "Contribute 51 times"})).toBeDisabled();
+
+        await user.clear(field);
+        await user.type(field, "50");
+        expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument();
+        await user.click(within(dialog).getByRole("button", {name: "Contribute 50 times"}));
+
+        expect(tx).toHaveBeenCalledTimes(1);
+        expect(tx.mock.calls[0][0][0].value).toEqual({creator: ME, denom: T, tickets: 50n});
     });
 
     it("blocks the join when the network fee can't be paid", async () => {
@@ -280,7 +304,7 @@ describe("BurnRaffle", () => {
 
         const dialog = await openDialog(user);
         expect(within(dialog).getByRole("alert")).toHaveTextContent("Not enough BZE for the network fee");
-        expect(within(dialog).getByRole("button", {name: "Buy a ticket"})).toBeDisabled();
+        expect(within(dialog).getByRole("button", {name: "Contribute once"})).toBeDisabled();
     });
 
     it("resolves each ticket as its block is processed, retrying blocks not processed yet", async () => {
@@ -289,7 +313,7 @@ describe("BurnRaffle", () => {
 
         const ticket = (n: number) => within(dialog).getByTestId(`raffle-ticket-${n}`);
         expect(ticket(1)).toHaveTextContent("Drawing…");
-        expect(within(dialog).getByTestId("raffle-results-summary")).toHaveTextContent("Drawing your 3 tickets");
+        expect(within(dialog).getByTestId("raffle-results-summary")).toHaveTextContent("Drawing your 3 entries");
 
         // Block 102 is processed: ticket 1 lost; 103 not yet.
         checkAddressWonRaffle.mockImplementation(async (_address: string, _denom: string, height: number) =>
@@ -326,22 +350,22 @@ describe("BurnRaffle", () => {
         const user = renderRaffle();
         const dialog = await buy(user, "2");
 
-        await user.click(within(dialog).getByRole("button", {name: "Done"}));
+        await user.click(await within(dialog).findByRole("button", {name: "Done"}));
         expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
         checkAddressWonRaffle.mockImplementation(async (_address: string, _denom: string, height: number) =>
             (height === 102 ? {hasWon: true, amount: "2000000"} : {hasWon: false, amount: "0"}));
         await nextPoll();
 
-        expect(toast.success).toHaveBeenCalledWith("PAGE raffle: ticket 1 won", "You won 2 PAGE.");
-        expect(toast.info).toHaveBeenCalledWith("PAGE raffle: all 2 tickets drawn", "1 won, 2 PAGE in total.");
+        expect(toast.success).toHaveBeenCalledWith("PAGE raffle: entry 1 won", "You won 2 PAGE.");
+        expect(toast.info).toHaveBeenCalledWith("PAGE raffle: all 2 entries drawn", "1 won, 2 PAGE in total.");
     });
 
     it("goes back to the form for more tickets", async () => {
         const user = renderRaffle();
         const dialog = await buy(user, "1");
 
-        await user.click(within(dialog).getByRole("button", {name: "Buy more tickets"}));
+        await user.click(within(dialog).getByRole("button", {name: "Contribute again"}));
         expect(within(screen.getByRole("dialog")).getByTestId("raffle-form")).toBeInTheDocument();
     });
 
@@ -418,9 +442,9 @@ describe("BurnRaffle", () => {
             expect(checkAddressWonRaffle).toHaveBeenCalledWith(ME, T, 102);
             expect(screen.getByTestId("raffle-drawn-ticket-1")).toHaveTextContent("#1 Won 2 PAGE");
             expect(screen.getByTestId("raffle-drawn-ticket-2")).toHaveTextContent("#2 No win");
-            expect(screen.getByTestId("raffle-tickets-summary")).toHaveTextContent("1 ticket won · 2 PAGE");
+            expect(screen.getByTestId("raffle-tickets-summary")).toHaveTextContent("1 entry won · 2 PAGE");
             // Nobody watches a restored join: the final toast still comes.
-            expect(toast.info).toHaveBeenCalledWith("PAGE raffle: all 2 tickets drawn", "1 won, 2 PAGE in total.");
+            expect(toast.info).toHaveBeenCalledWith("PAGE raffle: all 2 entries drawn", "1 won, 2 PAGE in total.");
         });
 
         it("doesn't flash or toast again results restored from storage", async () => {
@@ -443,7 +467,7 @@ describe("BurnRaffle", () => {
             await buyAndClose(user, "1");
             draws({102: false});
             await nextPoll();
-            expect(screen.getByTestId("raffle-tickets-summary")).toHaveTextContent("No winning ticket this time");
+            expect(screen.getByTestId("raffle-tickets-summary")).toHaveTextContent("No winning entry this time");
             expect(screen.queryByTestId("raffle-strip")).not.toBeInTheDocument();
 
             await act(() => vi.advanceTimersByTimeAsync(55 * 60_000));
@@ -492,7 +516,7 @@ describe("BurnRaffle", () => {
             draws({102: false, 103: true});
             await nextPoll();
             expect(screen.getByTestId("raffle-tickets-progress")).toHaveTextContent("2 of 2 drawn");
-            expect(screen.getByTestId("raffle-tickets-summary")).toHaveTextContent("1 ticket won · 2 PAGE");
+            expect(screen.getByTestId("raffle-tickets-summary")).toHaveTextContent("1 entry won · 2 PAGE");
         });
 
         it("reads the raffle and the next burn again right away on a win", async () => {
@@ -592,7 +616,7 @@ describe("BurnRaffle", () => {
 
             draws({102: false, 103: true});
             await nextPoll();
-            expect(screen.getByTestId("raffle-tickets-summary")).toHaveTextContent("1 ticket won · 2 PAGE");
+            expect(screen.getByTestId("raffle-tickets-summary")).toHaveTextContent("1 entry won · 2 PAGE");
         });
 
         it("toasts each result once when blocks arrive in a burst during a check", async () => {

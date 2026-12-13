@@ -11,7 +11,7 @@ export type TsButtonVariant = "primary" | "secondary" | "ghost" | "danger";
 const VARIANTS = {
     // The kit's gradient with a soft glow of the primary.
     primary: {bg: ts.gradient, color: ts.onPri, borderColor: "transparent", fontWeight: 700, boxShadow: `0 10px 28px -12px ${ts.pri}`},
-    // A tint of the secondary ("Buy tickets", Earn's "Stake T").
+    // A tint of the secondary ("Contribute" on the raffle, Earn's "Stake T").
     secondary: {bg: tsMix(ts.sec, 16), color: ts.fg, borderColor: tsMix(ts.sec, 45)},
     ghost: {bg: tsMix(ts.fg, 4, "transparent"), color: ts.fg, borderColor: ts.borderGhost},
     // Never filled, so it stays distinct from a red brand's primary.
