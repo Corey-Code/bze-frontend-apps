@@ -3,8 +3,7 @@
 import {useState} from 'react';
 import {chakra, Flex} from '@chakra-ui/react';
 import type {Dao, DaoParams} from '@bze/bze-ui-kit';
-import {utf8Length} from '@bze/bze-ui-kit';
-import {bytesLine} from '@/lib/propose/composer-text';
+import {textCount} from '@bze/bze-ui-kit';
 import {expeditedExplanation} from '@/lib/propose/expedite';
 import {PlainText} from '@/components/ui/plain-text';
 import {NeutralNote} from './neutral-note';
@@ -44,9 +43,9 @@ const Count = ({line, testId}: {line: {text: string; over: boolean}; testId: str
 /** Title, summary (Write / Preview) and the expedited switch: the top of the composer's main card (board F1). */
 export const Basics = ({dao, params, title, summary, expedited, onTitle, onSummary, onExpedited}: Props) => {
     const [view, setView] = useState<'write' | 'preview'>('write');
-    const titleLine = bytesLine(utf8Length(title), Number(params.max_title_len));
+    const titleLine = textCount(title, Number(params.max_title_len));
     const maxSummary = Number(params.max_summary_len);
-    const summaryCount = bytesLine(utf8Length(summary), maxSummary);
+    const summaryCount = textCount(summary, maxSummary);
     const explanation = expeditedExplanation(dao, params.min_expedite_delay);
 
     return (

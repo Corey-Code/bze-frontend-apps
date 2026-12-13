@@ -41,13 +41,15 @@ const short = (a: string) => (a.length > 18 ? `${a.slice(0, 10)}…${a.slice(-4)
  * The admin field of the Create-DAO flow: typing a name lists DAOs (name, "Governed by …", short address);
  * picking one, or pasting the address of one, shows its name and address with a clear button. Pasting any
  * address still works. The value kept is the address, never the typed name. `pickedNote` words the line
- * under a picked DAO (null leaves it out, for hosts that describe the DAO themselves).
+ * under a picked DAO (null leaves it out, for hosts that describe the DAO themselves). `onTyped` reports the text
+ * in the box (a name being searched included), so a host can tell a name waiting for a pick from an empty field.
  */
-export const DaoNameField = ({value, onChange, search, pickedNote = defaultPickedNote}: {
+export const DaoNameField = ({value, onChange, search, pickedNote = defaultPickedNote, onTyped}: {
     value: string;
     onChange: (address: string) => void;
     search: DaoNameSearch;
     pickedNote?: ((dao: FoundDao) => string) | null;
+    onTyped?: (text: string) => void;
 }) => {
     const [typed, setTyped] = useState(value);
     const searchSeq = useRef(0);
@@ -66,6 +68,7 @@ export const DaoNameField = ({value, onChange, search, pickedNote = defaultPicke
 
     const type = (text: string) => {
         setTyped(text);
+        onTyped?.(text);
         if (timer.current) clearTimeout(timer.current);
         // whatever was asked before is stale now
         const mine = ++searchSeq.current;
@@ -87,12 +90,14 @@ export const DaoNameField = ({value, onChange, search, pickedNote = defaultPicke
     const pick = (dao: FoundDao) => {
         searchSeq.current++;
         setTyped(dao.address);
+        onTyped?.(dao.address);
         setResults(undefined);
         onChange(dao.address);
     };
     const clear = () => {
         searchSeq.current++;
         setTyped('');
+        onTyped?.('');
         setResults(undefined);
         onChange('');
     };

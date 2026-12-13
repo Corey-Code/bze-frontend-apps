@@ -610,6 +610,9 @@ export const liveElectorateError = (draft: CreateDaoDraft, ctx: Pick<CreateDaoCo
         : 'With nobody as admin the voters must be able to vote from day one: pick a reward that has something staked, or choose an admin who sets it up later.';
 }
 
+/** "Another address or DAO" holding the creator's own address. */
+const OWN_ADMIN_ERROR = "That's you: pick Me instead.";
+
 export const validateCreateDaoStep = (step: CreateDaoStep, draft: CreateDaoDraft, ctx: CreateDaoContext): string | undefined => {
     switch (step) {
         case 'type':
@@ -630,6 +633,8 @@ export const validateCreateDaoStep = (step: CreateDaoStep, draft: CreateDaoDraft
             if (draft.adminChoice === 'other') {
                 const bad = validateDaoAdminAddress(draft.adminAddress);
                 if (bad) return bad;
+                // the creator here only repeats "Me, for now"
+                if (ctx.creator && canonicalAddress(draft.adminAddress.trim()) === canonicalAddress(ctx.creator)) return OWN_ADMIN_ERROR;
             }
             return liveElectorateError(draft, ctx);
         case 'rules': {

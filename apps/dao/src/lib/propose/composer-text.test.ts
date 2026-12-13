@@ -2,7 +2,7 @@ import {describe, expect, it} from "vitest";
 import {DAO, DAO_ADDRESS, OTHER, STAKE_DAO, WALLET} from "@/test/composer-fixtures";
 import type {MsgAction} from "@/lib/proposal-describe";
 import {shortAddress} from "@/lib/format";
-import {bytesLine, cardDetail, pickerSubtitle, sizeLine, slotsLine, tokenTitle, type CardTextContext, type Segment, type TokenAction} from "./composer-text";
+import {cardDetail, pickerSubtitle, sizeLine, slotsLine, tokenTitle, type CardTextContext, type Segment, type TokenAction} from "./composer-text";
 
 const ctx: CardTextContext = {
     formatCoin: (c) => `${c.amount} ${c.denom}`,
@@ -11,20 +11,6 @@ const ctx: CardTextContext = {
     daoName: (id) => (id === "9" ? "Pollen Fund" : `DAO ${id}`),
 };
 const plain = (segments: Segment[]) => segments.map((s) => (s.strong ? `*${s.text}*` : s.text)).join("");
-
-describe("bytesLine", () => {
-    it("counts characters up to the limit (the UTF-8 length, the chain's limit)", () => {
-        expect(bytesLine(0, 140)).toEqual({text: "0 / 140 characters", over: false});
-        expect(bytesLine(34, 140)).toEqual({text: "34 / 140 characters", over: false});
-        expect(bytesLine(140, 140).over).toBe(false);
-        expect(bytesLine(1200, 5000).text).toBe("1,200 / 5,000 characters");
-    });
-
-    it("says it is too long over the limit, without the bytes sentence", () => {
-        expect(bytesLine(152, 140)).toEqual({text: "Too long: 152 / 140 characters", over: true});
-        expect(bytesLine(152, 140).text).not.toMatch(/bytes|Emoji/);
-    });
-});
 
 describe("sizeLine", () => {
     it("says nothing below 80 % of the byte limit", () => {

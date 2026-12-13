@@ -300,6 +300,13 @@ describe('step validation', () => {
         expect(validateCreateDaoStep('admin', draft({adminChoice: 'other', adminAddress: addr(5)}), ctx())).toBeUndefined()
     })
 
+    it('another admin may not be the creator: "Me, for now" says that', () => {
+        expect(validateCreateDaoStep('admin', draft({adminChoice: 'other', adminAddress: CREATOR}), ctx())).toBe("That's you: pick Me instead.")
+        // bech32 is case-insensitive, and spaces around it are dropped
+        expect(validateCreateDaoStep('admin', draft({adminChoice: 'other', adminAddress: ` ${CREATOR.toUpperCase()} `}), ctx())).toBe("That's you: pick Me instead.")
+        expect(validateCreateDaoStep('admin', draft({adminChoice: 'me'}), ctx())).toBeUndefined()
+    })
+
     it('review reports the first problem and firstInvalidStep finds its step', () => {
         const bad = draft({name: ''})
         expect(validateCreateDaoStep('review', bad, ctx())).toBe('Enter a name.')

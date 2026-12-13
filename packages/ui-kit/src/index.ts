@@ -315,6 +315,8 @@ export {
     validateDaoName, validateDaoDescription, validateDaoConfig, validateDaoMembers,
     validateDaoMemberChanges, validateDaoElectorate, validateDaoElectorateKind, validateDaoProposalContent, validateDaoAdminExecute
 } from './utils/dao/validate';
+export {textCount} from './utils/text-count';
+export type {TextCount} from './utils/text-count';
 export {
     CREATE_DAO_STEPS, DAO_RULE_PRESETS, presetRules, rulesToConfig, rulesFromConfig, freeProposalsWarning,
     initialDraft, restoreDraft, withPresetDeposit, describeProposalMoney, validateCreateDaoStep, firstInvalidStep, liveElectorateError, buildCreateDaoFromDraft,

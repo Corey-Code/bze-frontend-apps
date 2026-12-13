@@ -26,9 +26,9 @@ describe("the composer's basics", () => {
         expect(screen.getByTestId("proposal-title")).not.toHaveAttribute("aria-invalid");
     });
 
-    it("over the limit, says it is too long (an accent counts 2)", () => {
+    it("over the limit, says it is too long and why (an accent counts 2)", () => {
         renderBasics({title: "é".repeat(71)});
-        expect(screen.getByTestId("title-count")).toHaveTextContent(/^Too long: 142 \/ 140 characters$/);
+        expect(screen.getByTestId("title-count")).toHaveTextContent("142 / 140 characters. Too long: accents and emoji count as 2–4 characters.");
         expect(screen.getByTestId("proposal-title")).toHaveAttribute("aria-invalid", "true");
     });
 
@@ -59,7 +59,7 @@ describe("the composer's basics", () => {
 
     it("the summary over its limit says it is too long", () => {
         renderBasics({summary: "a".repeat(5001)});
-        expect(screen.getByTestId("summary-count")).toHaveTextContent(/^Too long: 5,001 \/ 5,000 characters$/);
+        expect(screen.getByTestId("summary-count")).toHaveTextContent("5,001 / 5,000 characters. Too long: accents and emoji count as 2–4 characters.");
     });
 
     it("the expedited switch is a checkbox switch with the DAO's own numbers", () => {
