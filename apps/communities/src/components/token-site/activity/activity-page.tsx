@@ -2,7 +2,7 @@
 
 import React, {Suspense, useMemo, useState} from "react";
 import {chakra, Flex} from "@chakra-ui/react";
-import {type Asset, DEFAULT_DENOM_BRANDING, isIbcDenom, useAssets} from "@bze/bze-ui-kit";
+import {type Asset, DEFAULT_DENOM_BRANDING, isIbcDenom, plural, useAssets} from "@bze/bze-ui-kit";
 
 import {useScanToken, useScanTokenEvents, useScanTokenHolders, useTokenActivity} from "@/hooks/token-activity";
 import {type DenomAuthority, useDenomAuthority} from "@/hooks/token-site/useDenomAuthority";
@@ -160,7 +160,7 @@ function HoldersTabPanel({asset, token}: { asset: Asset; token: ScanToken }) {
                     />
                     {!holders.hasNextPage && (
                         <chakra.span fontSize="13px" color={ts.muted}>
-                            {`All ${count(rows.length)} accounts of the snapshot shown. “Holders” counts owners of 1 ${asset.ticker} or more (${count(token.holders_count)}).`}
+                            {`${plural(rows.length, "The only account of the snapshot is shown.", `All ${count(rows.length)} accounts of the snapshot shown.`)} “Holders” counts owners of 1 ${asset.ticker} or more (${count(token.holders_count)}).`}
                         </chakra.span>
                     )}
                 </>
@@ -173,6 +173,8 @@ function HistoryTabPanel({asset}: { asset: Asset }) {
     const events = useScanTokenEvents(asset.denom);
     const {denomTicker} = useAssets();
     const list = useMemo(() => (events.data?.pages ?? []).flatMap((page) => page.items), [events.data]);
+    // Newest first: once the token's creation is listed there is no earlier history to miss.
+    const reachedCreation = list.at(-1)?.kind === "created";
     const context = useMemo(() => ({
         ticker: asset.ticker,
         decimals: asset.decimals,
@@ -197,7 +199,7 @@ function HistoryTabPanel({asset}: { asset: Asset }) {
                         <Flex direction="column" pl="30px">
                             <LoadMore hasMore={events.hasNextPage} isLoading={events.isFetchingNextPage} hasError={events.isFetchNextPageError} onLoadMore={() => void events.fetchNextPage()}/>
                         </Flex>
-                    ) : (
+                    ) : reachedCreation ? null : (
                         <chakra.span fontSize="14px" color={ts.muted} pl="30px">Earlier history isn&apos;t indexed yet.</chakra.span>
                     )}
                 />

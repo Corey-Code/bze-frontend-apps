@@ -229,6 +229,19 @@ describe("ActivityPage", () => {
         expect(rows[3]).toHaveTextContent("Rewards");
         expect(rows[3]).toHaveTextContent("Module");
         expect(within(rows[0]).getAllByRole("link")[0]).toHaveAttribute("href", `/token/holder?denom=${encodeURIComponent(NOAD)}&address=${CREATOR}`);
+        expect(screen.getByText(/^All 7 accounts of the snapshot shown\. “Holders” counts owners of 1 NOAD or more \(8\)\.$/)).toBeInTheDocument();
+    });
+
+    it("says the snapshot's only account is shown, in the singular", async () => {
+        renderWithScan(<ActivityPage/>, client({
+            token: vi.fn(async () => token({holders_count: 1})),
+            tokenHolders: vi.fn(async () => ({items: [holder(1, CREATOR, "1000880000000", "100")], next_cursor: null})),
+        }));
+
+        await userEvent.click(await screen.findByRole("tab", {name: /Holders/}));
+
+        expect(await screen.findByText(/^The only account of the snapshot is shown\. “Holders” counts owners of 1 NOAD or more \(1\)\.$/)).toBeInTheDocument();
+        expect(screen.queryByText(/All 1 accounts/)).not.toBeInTheDocument();
     });
 
     it("tells the split it can't be worked out when a module balance isn't live", async () => {
@@ -246,6 +259,19 @@ describe("ActivityPage", () => {
 
         expect(await screen.findByText("Brand kit updated")).toBeInTheDocument();
         expect(screen.getByText("Earlier history isn't indexed yet.")).toBeInTheDocument();
+    });
+
+    it("leaves the earlier-history note out once the token's creation is listed", async () => {
+        const event = (kind: string, height: number) =>
+            ({height, tx_index: 0, seq: 0, tx_hash: HASH, kind, actor: CREATOR, actor_label: null, amount: null, details: null, time: "2026-11-04T20:59:28Z"});
+        renderWithScan(<ActivityPage/>, client({
+            tokenEvents: vi.fn(async () => ({items: [event("branding_changed", 4082925), event("created", 4000000)], next_cursor: null})),
+        }));
+
+        await userEvent.click(await screen.findByRole("tab", {name: "History"}));
+
+        expect(await screen.findByText("NOAD created")).toBeInTheDocument();
+        expect(screen.queryByText("Earlier history isn't indexed yet.")).not.toBeInTheDocument();
     });
 
     it("has no History tab for an IBC token", async () => {
