@@ -352,6 +352,18 @@ describe("Create a simple reward (/reward/new)", { timeout: 20_000 }, () => {
             expect(within(step("Rules")).queryByText(/won't be able to vote/)).not.toBeInTheDocument();
         });
 
+        it("still says the lock can't be changed while the lock field is empty or invalid", async () => {
+            renderPage();
+            await answerStake();
+            await answerBudget("1", "10");
+            const lockInput = within(step("Rules")).getByLabelText(/Unstaking lock/);
+            await userEvent.clear(lockInput);
+            expect(await within(step("Rules")).findByText("The lock can't be changed later.")).toBeInTheDocument();
+            await userEvent.type(lockInput, "abc");
+            expect(within(step("Rules")).getByText("The lock can't be changed later.")).toBeInTheDocument();
+            expect(within(step("Rules")).queryByText(/vote in a DAO/)).not.toBeInTheDocument();
+        });
+
         it("only says the lock can't be changed when the chain has no DAO module", async () => {
             daoParams.minLock = undefined;
             renderPage();

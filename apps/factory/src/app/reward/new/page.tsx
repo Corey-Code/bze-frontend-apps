@@ -72,8 +72,9 @@ function initialLock(query: string | null): string {
  * locked for at least the chain's `min_electorate_lock_days` (`minLock`, unknown while loading or on a
  * node without the DAO module). It never blocks.
  */
-function LockNote({ lockDays, minLock }: { lockDays: number; minLock?: number }) {
-    if (minLock === undefined) {
+function LockNote({ lockDays, minLock }: { lockDays?: number; minLock?: number }) {
+    // Without a valid lock or a known minimum only the "can't be changed" line applies.
+    if (minLock === undefined || lockDays === undefined) {
         return <Text fontSize="13px" color="hg.text.muted" data-testid="lock-note">The lock can&apos;t be changed later.</Text>
     }
     const min = `${minLock.toLocaleString('en-US')} ${plural(minLock, 'day', 'days')}`
@@ -131,7 +132,8 @@ function RewardNewContent() {
     const { address } = useChain(getChainName())
     const { fees, isLoading: isFeeLoading } = useCreationFees()
     const daoParams = useDaoParams()
-    const minLock = daoParams.status === 'ready' ? Number(daoParams.params.min_electorate_lock_days) : undefined
+    const chainMinLock = daoParams.status === 'ready' ? Number(daoParams.params.min_electorate_lock_days) : NaN
+    const minLock = Number.isFinite(chainMinLock) ? chainMinLock : undefined
 
     // The pool Done screen and the Choose screen chain here with the staked token preselected: step 1 is answered.
     const [stakingDenom, setStakingDenom] = useState(() => getQueryParam('staking') ?? '')
@@ -360,7 +362,7 @@ function RewardNewContent() {
                         onChange={setLock}
                         inputMode="numeric"
                     />
-                    {lockError === '' && <LockNote lockDays={Number(lock.trim())} minLock={minLock} />}
+                    <LockNote lockDays={lockError === '' ? Number(lock.trim()) : undefined} minLock={minLock} />
                     <FieldWithError
                         label={`Minimum stake (optional${stakeTicker ? `, ${stakeTicker}` : ''})`}
                         error={minStakeError}
