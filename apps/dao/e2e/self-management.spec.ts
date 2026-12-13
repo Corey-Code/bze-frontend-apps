@@ -56,22 +56,21 @@ test.describe("members", () => {
         await add(page, "update-members");
 
         await expect(page.getByTestId("action-editor")).toContainText("Member lists only");
-        // one row to start with, set to Add
-        await expect(page.getByTestId(/^member-row-\d+$/)).toHaveCount(1);
-        await expect(page.getByTestId("member-row-kind-0")).toHaveValue("add");
-        await page.getByTestId("member-row-address-0").fill(WALLET);
-        await expect(page.getByTestId("member-row-error-0")).toHaveText("Already a member.");
+        // the addresses to add are a text box (as in creation); the members to remove are rows, none to start with
+        await expect(page.getByTestId(/^member-row-\d+$/)).toHaveCount(0);
+        await page.getByTestId("members-add").fill(WALLET);
+        await expect(page.getByTestId("members-add-error")).toContainText("Line 1:");
+        await expect(page.getByTestId("members-add-error")).toContainText("Already a member");
 
-        await page.getByTestId("member-row-address-0").fill(STRANGER);
+        await page.getByTestId("members-add").fill(STRANGER);
         await page.getByTestId("member-row-add").click();
-        await page.getByTestId("member-row-kind-1").selectOption("remove");
-        await page.getByTestId("member-row-address-1").fill(STRANGER);
-        await expect(page.getByTestId("member-row-error-1")).toHaveText("This address is already in another row.");
+        await page.getByTestId("member-row-address-0").fill(STRANGER);
+        await expect(page.getByTestId("member-row-error-0")).toHaveText("Not a member.");
 
-        await page.getByTestId("member-row-remove-1").click();
-        await expect(page.getByTestId(/^member-row-\d+$/)).toHaveCount(1);
+        await page.getByTestId("member-row-remove-0").click();
+        await expect(page.getByTestId(/^member-row-\d+$/)).toHaveCount(0);
         await expect(page.getByTestId("action-error")).toHaveCount(0);
-        await expect(page.getByTestId("member-row-error-0")).toHaveCount(0);
+        await expect(page.getByTestId("members-add-error")).toHaveCount(0);
         await expect(page.getByTestId("members-result")).toHaveText("Result: 3 members (1–128)");
         await expect(page.getByTestId("action-warning")).toContainText("only on proposals submitted after");
         await commit(page);
@@ -87,12 +86,25 @@ test.describe("members", () => {
     test("removing every member is refused", async ({page}) => {
         await openComposer(page);
         await add(page, "update-members");
-        await page.getByTestId("member-row-kind-0").selectOption("remove");
+        await page.getByTestId("member-row-add").click();
         await page.getByTestId("member-row-address-0").fill(WALLET);
         await page.getByTestId("member-row-add").click();
-        await page.getByTestId("member-row-kind-1").selectOption("remove");
         await page.getByTestId("member-row-address-1").fill("bze1qqq3kg3fxqmnu32v2ddxz6r0we7cfzujuzps7g");
         await expect(page.getByTestId("action-error")).toContainText("at least one member");
+    });
+
+    test("Import CSV adds the first column, skips the header and warns about the invalid lines", async ({page}) => {
+        await openComposer(page);
+        await add(page, "update-members");
+        await page.getByTestId("import-csv-file").setInputFiles({
+            name: "members.csv",
+            mimeType: "text/csv",
+            buffer: Buffer.from(`address,name\n${STRANGER},Stranger\nnobody,x\n${WALLET},Me\n`),
+        });
+        await expect(page.getByTestId("members-add")).toHaveValue(STRANGER);
+        await expect(page.getByTestId("import-csv-warning")).toContainText("left out: line 3.");
+        await expect(page.getByTestId("members-add-error")).toHaveCount(0);
+        await expect(page.getByTestId("members-result")).toHaveText("Result: 3 members (1–128)");
     });
 });
 

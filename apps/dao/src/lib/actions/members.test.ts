@@ -2,7 +2,7 @@ import {describe, expect, it} from "vitest";
 import {packDaoMsgs} from "@bze/bze-ui-kit";
 import {tryDescribe} from "../propose/describe";
 import {ctxWith, DAO, DAO_ADDRESS, FOURTH, FIFTH, OTHER, PARAMS, STAKE_DAO, THIRD, WALLET} from "@/test/composer-fixtures";
-import {memberRowErrors, memberRowsFrom, memberRowsToFields, membersEntry, rowsMatchFields} from "./members";
+import {addLineErrors, memberRowErrors, memberRowsFrom, memberRowsToFields, membersEntry, rowsMatchFields} from "./members";
 
 // DAO members: WALLET and OTHER
 const fields = (over: Record<string, string> = {}) => ({add: THIRD, remove: "", ...over});
@@ -67,36 +67,37 @@ describe("the members action", () => {
     });
 });
 
-describe("the members form's rows", () => {
-    it("reads the two lists as rows, adds first, and one empty Add row for none", () => {
-        expect(memberRowsFrom({add: `${THIRD}\n${FOURTH}`, remove: WALLET})).toEqual([
-            {kind: "add", address: THIRD}, {kind: "add", address: FOURTH}, {kind: "remove", address: WALLET},
-        ]);
-        expect(memberRowsFrom({add: "", remove: ""})).toEqual([{kind: "add", address: ""}]);
-        expect(memberRowsFrom({})).toEqual([{kind: "add", address: ""}]);
+describe("the members form's rows and add box", () => {
+    it("reads the remove list as rows, none for an empty list", () => {
+        expect(memberRowsFrom({add: `${THIRD}\n${FOURTH}`, remove: `${WALLET}, ${OTHER}`})).toEqual([{address: WALLET}, {address: OTHER}]);
+        expect(memberRowsFrom({add: THIRD, remove: ""})).toEqual([]);
+        expect(memberRowsFrom({})).toEqual([]);
     });
 
-    it("writes the rows back as newline-joined lists, empty rows dropped, whatever their order", () => {
-        const rows = [{kind: "remove" as const, address: ` ${WALLET} `}, {kind: "add" as const, address: ""}, {kind: "add" as const, address: THIRD}];
-        expect(memberRowsToFields(rows)).toEqual({add: THIRD, remove: WALLET});
-        expect(rowsMatchFields(rows, {add: THIRD, remove: WALLET})).toBe(true);
+    it("writes the rows back as a newline-joined remove list, empty rows dropped", () => {
+        const rows = [{address: ` ${WALLET} `}, {address: ""}, {address: OTHER}];
+        expect(memberRowsToFields(rows)).toEqual({remove: `${WALLET}\n${OTHER}`});
+        expect(rowsMatchFields(rows, {add: THIRD, remove: `${WALLET}\n${OTHER}`})).toBe(true);
         expect(rowsMatchFields(rows, {add: "", remove: WALLET})).toBe(false);
         // an older draft separated by commas says the same
-        expect(rowsMatchFields(memberRowsFrom({add: `${THIRD}, ${FOURTH}`}), {add: `${THIRD}, ${FOURTH}`})).toBe(true);
+        expect(rowsMatchFields(memberRowsFrom({remove: `${WALLET}, ${OTHER}`}), {remove: `${WALLET}, ${OTHER}`})).toBe(true);
     });
 
-    it("gives each row its own problem, none for an empty or a good row", () => {
-        const rows = [
-            {kind: "add" as const, address: ""},
-            {kind: "add" as const, address: THIRD},
-            {kind: "add" as const, address: "bad"},
-            {kind: "remove" as const, address: FOURTH},
-            {kind: "add" as const, address: OTHER},
-            {kind: "remove" as const, address: THIRD},
-            {kind: "remove" as const, address: WALLET},
-        ];
+    it("gives each Remove row its own problem, none for an empty or a good row", () => {
+        const rows = [{address: ""}, {address: WALLET}, {address: "bad"}, {address: FOURTH}, {address: WALLET.toUpperCase()}, {address: OTHER}];
         expect(memberRowErrors(rows, ctxWith())).toEqual([
-            undefined, undefined, "Not a valid BZE address.", "Not a member.", "Already a member.", "This address is already in another row.", undefined,
+            undefined, undefined, "Not a valid BZE address.", "Not a member.", "This address is already in another row.", undefined,
         ]);
+    });
+
+    it("names each bad entry of the add box by its real line", () => {
+        const text = `${THIRD}, ${WALLET}\n\nbad ${DAO_ADDRESS}\n${THIRD}`;
+        expect(addLineErrors(text, ctxWith()).map(({line, error}) => ({line, error}))).toEqual([
+            {line: 1, error: "Already a member"},
+            {line: 3, error: "Not a BZE address"},
+            {line: 3, error: "The DAO cannot be a member of itself"},
+            {line: 4, error: "Already in the list (line 1)"},
+        ]);
+        expect(addLineErrors(`${THIRD} ${FOURTH}`, ctxWith())).toEqual([]);
     });
 });

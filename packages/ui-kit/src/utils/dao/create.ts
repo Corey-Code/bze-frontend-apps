@@ -11,6 +11,7 @@ import {
 } from "../../types/dao";
 import {prettyAmount, uAmountToBigNumberAmount} from "../amount";
 import {durationText, parseDurationSeconds} from "../duration";
+import {plural} from "../plural";
 import type {Asset} from "../../types/asset";
 import {
     buildCreateDaoMsg,
@@ -262,10 +263,13 @@ export interface MemberRow {
     error?: string;
 }
 
-/** One row per entry with its own error: not an address, or already listed above. */
+/**
+ * One row per entry with its own error: not an address, or already listed above. `line` is the entry's real line
+ * in the text (a line may hold several addresses, separated by commas, semicolons or spaces).
+ */
 export const memberRows = (text: string): MemberRow[] => {
     const seen = new Map<string, number>();
-    return parseMemberTokens(text).map((address, i) => {
+    return text.split(/\r?\n/).flatMap((content, i) => parseMemberTokens(content).map((address) => {
         const line = i + 1;
         const key = canonicalAddress(address);
         if (!key) return {line, address, error: 'Not a BZE address'};
@@ -273,8 +277,71 @@ export const memberRows = (text: string): MemberRow[] => {
         if (first !== undefined) return {line, address, error: `Already in the list (line ${first})`};
         seen.set(key, line);
         return {line, address};
-    });
+    }));
 }
+
+/** What an imported member file gave: the addresses to add and what was left out. */
+export interface MemberCsvRead {
+    /** The valid addresses of the first column, in order, without the ones already listed or repeated. */
+    addresses: string[];
+    /** The file's lines whose first column is not a BZE address (a first-line header is not counted). */
+    leftOut: number[];
+    /** Addresses left out because they were already listed (or earlier in the file). */
+    duplicates: number;
+    /** Addresses found after the first column of a line: only the first column is read. */
+    further: number;
+}
+
+const csvCell = (cell: string): string => cell.trim().replace(/^["']+|["']+$/g, '').trim();
+
+/**
+ * Reads an imported member file: only the first column of each line (columns split by commas, semicolons or
+ * tabs). A line whose first column is not an address is left out, except a first line, which may be a header.
+ * Blank lines are skipped; line numbers are the file's own.
+ */
+export const readMemberCsv = (text: string, listed: string[] = []): MemberCsvRead => {
+    const seen = new Set(listed.map(a => canonicalAddress(a.trim())).filter((a): a is string => !!a));
+    const out: MemberCsvRead = {addresses: [], leftOut: [], duplicates: 0, further: 0};
+    let first = true;
+    text.replace(/^\uFEFF/, '').split(/\r?\n/).forEach((content, i) => {
+        if (content.trim() === '') return;
+        const [head, ...rest] = content.split(/[,;\t]/).map(csvCell);
+        const header = first;
+        first = false;
+        out.further += rest.flatMap(cell => cell.split(/\s+/)).filter(cell => canonicalAddress(cell)).length;
+        const key = canonicalAddress(head);
+        if (!key) {
+            if (!header) out.leftOut.push(i + 1);
+            return;
+        }
+        if (seen.has(key)) {
+            out.duplicates++;
+            return;
+        }
+        seen.add(key);
+        out.addresses.push(key);
+    });
+    return out;
+}
+
+/** The warning after an import, or undefined when nothing was left out. */
+export const memberCsvWarning = (read: Pick<MemberCsvRead, 'leftOut' | 'duplicates' | 'further'>): string | undefined => {
+    const parts: string[] = [];
+    if (read.leftOut.length > 0) {
+        const lines = read.leftOut.length > 10 ? `${read.leftOut.slice(0, 10).join(', ')} and ${read.leftOut.length - 10} more` : read.leftOut.join(', ');
+        parts.push(`Some entries were invalid and left out: ${plural(read.leftOut.length, 'line', 'lines')} ${lines}.`);
+    }
+    if (read.duplicates > 0) {
+        parts.push(`${read.duplicates} ${plural(read.duplicates, 'address', 'addresses')} already in the list ${plural(read.duplicates, 'was', 'were')} skipped.`);
+    }
+    if (read.further > 0) {
+        parts.push(`${read.further} further ${plural(read.further, 'address', 'addresses')} on the same line ${plural(read.further, 'was', 'were')} not read: only the first column is imported.`);
+    }
+    return parts.length > 0 ? parts.join(' ') : undefined;
+}
+
+/** The example file offered next to Import CSV: placeholders only, never real addresses. */
+export const MEMBER_CSV_EXAMPLE = 'address,name\naddress_1,name_1\naddress_2,name_2\naddress_3,name_3\n';
 
 /** The valid, distinct members of the text, lowercase, in order. */
 export const validMembers = (text: string): string[] =>
