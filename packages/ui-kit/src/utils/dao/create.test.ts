@@ -39,7 +39,6 @@ import {
     rulesPresetLabel,
     visibleRulesFields,
     withFilledRules,
-    tokenCommunityDeposit,
     daoSupplyOf,
     type CreateDaoContext,
     type CreateDaoDraft,
@@ -103,20 +102,22 @@ describe('rule presets', () => {
 describe('the Token community deposit follows the supply', () => {
     const honey = 'factory/bze1x/honey'
 
+    const depositFor = (supply: string | undefined) => presetRules('token-community', honey, () => supply).depositAmount
+
     it('is about 0.005 % of the total supply, rounded to a round number', () => {
-        expect(tokenCommunityDeposit('20000000')).toBe('1000')
-        expect(tokenCommunityDeposit('64000000')).toBe('3000')
-        expect(tokenCommunityDeposit('1000000000')).toBe('50000')
-        expect(tokenCommunityDeposit('300000')).toBe('20')
-        expect(tokenCommunityDeposit('123456789012.5')).toBe('6000000')
+        expect(depositFor('20000000')).toBe('1000')
+        expect(depositFor('64000000')).toBe('3000')
+        expect(depositFor('1000000000')).toBe('50000')
+        expect(depositFor('300000')).toBe('20')
+        expect(depositFor('123456789012.5')).toBe('6000000')
         // a tiny supply still asks a whole token
-        expect(tokenCommunityDeposit('1000')).toBe('1')
+        expect(depositFor('1000')).toBe('1')
     })
 
     it('is empty while the supply is unknown or empty', () => {
-        expect(tokenCommunityDeposit(undefined)).toBe('')
-        expect(tokenCommunityDeposit('0')).toBe('')
-        expect(tokenCommunityDeposit('soon')).toBe('')
+        expect(depositFor(undefined)).toBe('')
+        expect(depositFor('0')).toBe('')
+        expect(depositFor('soon')).toBe('')
     })
 
     it('the preset reads the deposit token\'s supply; unknown, it asks no deposit yet', () => {

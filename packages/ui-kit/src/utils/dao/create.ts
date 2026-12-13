@@ -193,7 +193,7 @@ const TOKEN_COMMUNITY_DEPOSIT_SHARE = '0.00005';
  * The Token community preset's deposit: 0.005 % of the token's total supply, rounded to one significant digit
  * (20,000,000 → "1000", 64,000,000 → "3000"), at least one whole token. '' while the supply is unknown.
  */
-export const tokenCommunityDeposit = (supply?: string): string => {
+const tokenCommunityDeposit = (supply?: string): string => {
     const share = new BigNumber(supply ?? '').times(TOKEN_COMMUNITY_DEPOSIT_SHARE);
     if (!share.isFinite() || !share.isGreaterThan(0)) return '';
     if (share.isLessThan(1)) return '1';
