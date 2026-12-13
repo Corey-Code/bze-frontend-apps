@@ -87,7 +87,7 @@ export function activityStats(token: ScanToken, ticker: string, exponent: number
     return [
         ...stats,
         {id: "supply", label: "Supply", ...supply, note: supplyNote(token, authority)},
-        {id: "created", label: "Created", value: created ?? "—", note: created ? "on BeeZee" : "not indexed yet"},
+        {id: "created", label: "Created", value: created ?? "—", wraps: true, note: created ? "on BeeZee" : "not indexed yet"},
     ];
 }
 
@@ -185,8 +185,8 @@ function HistoryTabPanel({asset}: { asset: Asset }) {
     const events = useScanTokenEvents(asset.denom);
     const {denomTicker} = useAssets();
     const list = useMemo(() => (events.data?.pages ?? []).flatMap((page) => page.items), [events.data]);
-    // Newest first: once the token's creation is listed there is no earlier history to miss.
-    const reachedCreation = list.at(-1)?.kind === "created";
+    // Once the token's creation is listed there is no earlier history to miss.
+    const reachedCreation = list.some((event) => event.kind === "created");
     const context = useMemo(() => ({
         ticker: asset.ticker,
         decimals: asset.decimals,

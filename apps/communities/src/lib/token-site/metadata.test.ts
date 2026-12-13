@@ -75,8 +75,15 @@ describe("tokenSubpageMetadata", () => {
         expect(await tokenSubpageMetadata("Holder", VDL, source(undefined))).toEqual({});
     });
 
-    it("keeps pages without a factory denom out of search, without asking the node", async () => {
-        for (const denom of [undefined, "", "ubze", "ibc/ABC"]) {
+    it("names an IBC token's page too", async () => {
+        const meta = await tokenSubpageMetadata("Activity", "ibc/ABC", source({name: "Lumen", ticker: "ULMN", description: ""}));
+
+        expect(meta.title).toBe("Activity · Lumen (ULMN) | BeeZee Communities");
+        expect(meta.robots).toBeUndefined();
+    });
+
+    it("keeps pages without a factory or IBC denom out of search, without asking the node", async () => {
+        for (const denom of [undefined, "", "ubze", "ulp_1"]) {
             const src = source();
             expect(await tokenSubpageMetadata("Transaction", denom, src)).toEqual({robots: {index: false, follow: true}});
             expect(src.get).not.toHaveBeenCalled();

@@ -117,11 +117,11 @@ export async function tokenPageMetadata(denom: string | undefined, source: Token
 
 /**
  * The head of a page under the token's site (Activity, a transaction, a holder): "Activity · CoinTrunk
- * (CTR) | BeeZee Communities", read from the same source as the token page. Without metadata the
- * page keeps the site-wide head; anything that isn't a factory denom is kept out of search.
+ * (CTR) | BeeZee Communities", read from the same source as the token page. These pages serve factory
+ * and IBC tokens; without metadata they keep the site-wide head, and any other denom is kept out of search.
  */
 export async function tokenSubpageMetadata(page: string, denom: string | undefined, source: TokenHeadSource): Promise<Metadata> {
-    if (!denom || !denom.startsWith("factory/")) {
+    if (!denom || !(denom.startsWith("factory/") || denom.startsWith("ibc/"))) {
         return {robots: {index: false, follow: true}};
     }
 
