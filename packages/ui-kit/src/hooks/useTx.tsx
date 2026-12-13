@@ -202,7 +202,8 @@ const useTx = (chainName: string) => {
     }, [wallet, chain, getRpcEndpoint]);
     const [progressTrack, setProgressTrack] = useState("")
     const {getDenomsPool} = useLiquidityPools()
-    const {feeDenom} = useSettings()
+    const {feeDenom: savedFeeDenom, feeDenomOverride} = useSettings()
+    const feeDenom = feeDenomOverride ?? savedFeeDenom
     const {isValidFeeDenom} = useFeeTokens()
 
     const defaultChainName = useMemo(() => getChainName(), []);
