@@ -336,7 +336,7 @@ export {useCreateDao} from './hooks/useCreateDao';
 export type {CreateDaoTx, CreateDaoStatus, UseCreateDaoDeps} from './hooks/useCreateDao';
 export {CreateDaoFlow, defaultCreateDaoServices} from './components/dao/create-dao-flow';
 export type {CreateDaoFlowProps, CreateDaoServices, CreateDaoPanel, SubDaoMode, SubDaoAdded} from './components/dao/create-dao-flow';
-export {governedByText} from './components/dao/dao-name-field';
+export {DaoNameField, governedByText} from './components/dao/dao-name-field';
 export type {DaoNameSearch, DaoNameSearchAnswer, FoundDao} from './components/dao/dao-name-field';
 export {DaoRulesForm} from './components/dao/dao-rules-form';
 export type {DaoRulesFormProps} from './components/dao/dao-rules-form';
