@@ -67,6 +67,7 @@ export {
     getNoOfIntervalsNeeded, getChartIntervalsLimit, getChartMinutes
 } from './utils/charts';
 export { addDebounce, addMultipleDebounce, cancelDebounce } from './utils/debounce';
+export type { DebounceOptions } from './utils/debounce';
 export {
     isFactoryDenom, isIbcDenom, isLpDenom, isNativeDenom,
     getDenomType, truncateDenom, isIbcAsset
