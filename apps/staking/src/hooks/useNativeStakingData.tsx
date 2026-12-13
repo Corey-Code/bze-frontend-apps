@@ -6,7 +6,7 @@ import {
     getChainName, NativeStakingData,
     getAddressNativeDelegatedBalance, getAddressNativeTotalRewards, getAddressUnbondingDelegationsSummary,
     getAnnualProvisions, getDistributionParams, getStakingParams, getStakingPool,
-    calcNativeStakingApr, parseDurationSeconds,
+    calcNativeStakingApr, calcNativeStakingDailyDistribution, parseDurationSeconds,
     useAssets,
     getValidators, getValidator, getDelegatorValidators, getDelegatorDelegations, getAddressUnbondingDelegations, getAddressRewards,
 } from "@bze/bze-ui-kit";
@@ -73,7 +73,7 @@ export function useNativeStakingData() {
                     denom: nativeAsset.denom
                 },
                 averageDailyDistribution: {
-                    amount: annualProvisions.dividedBy(365),
+                    amount: calcNativeStakingDailyDistribution(distrParams.community_tax, annualProvisions),
                     denom: nativeAsset.denom
                 },
             }

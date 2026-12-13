@@ -39,6 +39,7 @@ import {
     rulesPresetLabel,
     visibleRulesFields,
     withFilledRules,
+    daoSupplyOf,
     type CreateDaoContext,
     type CreateDaoDraft,
 } from './create'
@@ -55,6 +56,8 @@ const SOURCES: DaoStakeSource[] = [
     {kind: 'sr', id: '4', stakingDenom: 'factory/bze1x/honey', lock: 30, staked: '0'},
     {kind: 'dr', id: 'factory/bze1x/honey', stakingDenom: 'factory/bze1x/honey', lock: 7, staked: '1000'},
 ]
+// every factory token here has 20,000,000 in supply: its Token community deposit is 1,000
+const SUPPLY = (d: string): string | undefined => (d.startsWith('factory/bze1x/') ? '20000000' : undefined)
 const ctx = (over: Partial<CreateDaoContext> = {}): CreateDaoContext => ({
     creator: CREATOR,
     params: PARAMS,
@@ -62,6 +65,7 @@ const ctx = (over: Partial<CreateDaoContext> = {}): CreateDaoContext => ({
     nativeDenom: 'ubze',
     decimalsOf: (d) => (d === 'ubze' || d.startsWith('factory/') ? 6 : 0),
     tickerOf: (d) => (d === 'ubze' ? 'BZE' : d.split('/').pop()!.toUpperCase()),
+    supplyOf: SUPPLY,
     ...over,
 })
 const draft = (over: Partial<CreateDaoDraft> = {}): CreateDaoDraft => ({...initialDraft({creator: CREATOR}), name: 'Hive Council', ...over})
@@ -69,7 +73,7 @@ const stakeDraft = (over: Partial<CreateDaoDraft> = {}) => draft({type: 'DAO_TYP
 
 describe('rule presets', () => {
     it.each(DAO_RULE_PRESETS.map(p => p.id))('%s passes the chain rules against the recorded params', (id) => {
-        const r = rulesToConfig(presetRules(id, 'factory/bze1x/honey'), ctx())
+        const r = rulesToConfig(presetRules(id, 'factory/bze1x/honey', SUPPLY), ctx())
         expect('config' in r).toBe(true)
         if ('config' in r) expect(validateDaoConfig(r.config, PARAMS)).toBeUndefined()
     })
@@ -78,7 +82,7 @@ describe('rule presets', () => {
         const council = presetRules('small-council')
         expect(council).toMatchObject({votingDays: '3', quorumPct: '50', thresholdPct: '50', allowExpedite: true})
         expect(presetRules('simple-majority')).toMatchObject({votingDays: '7', quorumPct: '40', thresholdPct: '50', allowExpedite: false})
-        const token = rulesToConfig(presetRules('token-community', 'factory/bze1x/honey'), ctx())
+        const token = rulesToConfig(presetRules('token-community', 'factory/bze1x/honey', SUPPLY), ctx())
         expect(token).toMatchObject({config: {
             min_quorum: '0.334', voting_period: '604800s', expedited_period: '86400s', expedite_threshold: '0.667', allow_expedite: true,
             proposal_deposit: {denom: 'factory/bze1x/honey', amount: '1000000000'}, deposit_refund_policy: 'ONLY_PASSED',
@@ -92,6 +96,85 @@ describe('rule presets', () => {
 
     it('a token deposit needs a token: without one the preset has no deposit', () => {
         expect(presetRules('token-community').depositAmount).toBe('')
+    })
+})
+
+describe('the Token community deposit follows the supply', () => {
+    const honey = 'factory/bze1x/honey'
+
+    const depositFor = (supply: string | undefined) => presetRules('token-community', honey, () => supply).depositAmount
+
+    it('is about 0.005 % of the total supply, rounded to a round number', () => {
+        expect(depositFor('20000000')).toBe('1000')
+        expect(depositFor('64000000')).toBe('3000')
+        expect(depositFor('1000000000')).toBe('50000')
+        expect(depositFor('300000')).toBe('20')
+        expect(depositFor('123456789012.5')).toBe('6000000')
+        // a tiny supply still asks a whole token
+        expect(depositFor('1000')).toBe('1')
+    })
+
+    it('is empty while the supply is unknown or empty', () => {
+        expect(depositFor(undefined)).toBe('')
+        expect(depositFor('0')).toBe('')
+        expect(depositFor('soon')).toBe('')
+    })
+
+    it('the preset reads the deposit token\'s supply; unknown, it asks no deposit yet', () => {
+        expect(presetRules('token-community', honey, () => '20000000')).toMatchObject({depositAmount: '1000', depositDenom: honey})
+        expect(presetRules('token-community', honey, () => '200000000')).toMatchObject({depositAmount: '10000', depositDenom: honey})
+        expect(presetRules('token-community', honey)).toMatchObject({depositAmount: '', depositDenom: ''})
+        expect(presetRules('token-community', honey, () => undefined)).toMatchObject({depositAmount: '', depositDenom: ''})
+    })
+
+    it('the preset summary names no fixed deposit', () => {
+        const summary = DAO_RULE_PRESETS.find(p => p.id === 'token-community')!.summary
+        expect(summary).not.toContain('1,000')
+        expect(summary).toContain('deposit')
+    })
+
+    it('reads an asset\'s supply in display units', () => {
+        const assets: Record<string, {supply: bigint; decimals: number}> = {
+            [honey]: {supply: BigInt('20000000000000'), decimals: 6},
+            'factory/bze1x/none': {supply: BigInt(0), decimals: 6},
+        }
+        const supplyOf = daoSupplyOf((d) => assets[d])
+        expect(supplyOf(honey)).toBe('20000000')
+        expect(supplyOf('factory/bze1x/none')).toBeUndefined()
+        expect(supplyOf('factory/bze1x/unknown')).toBeUndefined()
+    })
+
+    it('compares the presets against the same supply: another supply makes the rules edited', () => {
+        const big = (d: string) => (d === honey ? '64000000' : undefined)
+        const rules = presetRules('token-community', honey, big)
+        expect(rules.depositAmount).toBe('3000')
+        expect(matchingRulesPreset(rules, {nativeDenom: 'ubze', depositDenom: honey, supplyOf: big})).toBe('token-community')
+        expect(rulesPresetLabel('token-community', rules, {nativeDenom: 'ubze', depositDenom: honey, supplyOf: big})).toBe('Token community')
+        expect(isRulesEdited('token-community', rules, {nativeDenom: 'ubze', depositDenom: honey, supplyOf: SUPPLY})).toBe(true)
+        expect(matchingRulesPreset(rules, {nativeDenom: 'ubze', depositDenom: honey, supplyOf: SUPPLY})).toBeUndefined()
+    })
+
+    it('a member list is never matched to Token community', () => {
+        const noDeposit = presetRules('token-community')
+        expect(matchingRulesPreset(noDeposit, {nativeDenom: 'ubze'})).toBe('token-community')
+        expect(matchingRulesPreset(noDeposit, {nativeDenom: 'ubze', stake: false})).toBeUndefined()
+        expect(rulesPresetLabel('custom', noDeposit, {nativeDenom: 'ubze', stake: false})).toBe('Custom rules')
+    })
+
+    it('a draft opened before the supply was known gets its deposit once it is', () => {
+        const d = initialDraft({creator: CREATOR, preset: {type: 'DAO_TYPE_STAKE'}, locked: {type: true, stakingDenom: honey}})
+        expect(d.rules).toMatchObject({depositAmount: '', depositDenom: ''})
+        expect(d.presetDepositDenom).toBeNull()
+        const filled = withPresetDeposit(d, honey, SUPPLY)
+        expect(filled.rules).toMatchObject({depositAmount: '1000', depositDenom: honey})
+        expect(filled.presetDepositDenom).toBe(honey)
+    })
+
+    it('a preset card picked with the supply known fills and remembers its deposit', () => {
+        const d = initialDraft({creator: CREATOR, preset: {type: 'DAO_TYPE_STAKE'}})
+        const picked = withFilledRules(d, 'token-community', presetRules('token-community', honey, SUPPLY), honey, SUPPLY)
+        expect(picked.rules.depositAmount).toBe('1000')
+        expect(picked.presetDepositDenom).toBe(honey)
     })
 })
 
@@ -150,7 +233,7 @@ describe('rulesToConfig', () => {
     })
 
     it('round-trips a config through the form', () => {
-        const r = rulesToConfig(presetRules('token-community', 'factory/bze1x/honey'), ctx())
+        const r = rulesToConfig(presetRules('token-community', 'factory/bze1x/honey', SUPPLY), ctx())
         if (!('config' in r)) throw new Error('invalid')
         const back = rulesToConfig(rulesFromConfig(r.config, ctx().decimalsOf), ctx())
         expect(back).toEqual(r)
@@ -281,7 +364,7 @@ describe('preset and locked', () => {
     const preset = {type: 'DAO_TYPE_STAKE' as const, name: 'HONEY Holders', electorate: {sr_ids: ['1'], dr_denom: 'factory/bze1x/honey'}, stakingDenom: 'factory/bze1x/honey'}
 
     it('a stake preset fills the draft and defaults to the Token community rules with the deposit token', () => {
-        const d = initialDraft({creator: CREATOR, preset})
+        const d = initialDraft({creator: CREATOR, preset, ctx: ctx()})
         expect(d).toMatchObject({type: 'DAO_TYPE_STAKE', name: 'HONEY Holders', adminChoice: 'voters', presetId: 'token-community'})
         expect(d.electorate).toEqual(preset.electorate)
         expect(d.rules.depositDenom).toBe('factory/bze1x/honey')
@@ -331,61 +414,61 @@ describe('the Token community deposit', () => {
         const d = unknownDenom()
         expect(d.presetId).toBe('token-community')
         expect(d.rules.depositAmount).toBe('')
-        const applied = withPresetDeposit(d, honey)
+        const applied = withPresetDeposit(d, honey, SUPPLY)
         expect(applied.rules).toMatchObject({depositAmount: '1000', depositDenom: honey, refundPolicy: 'ONLY_PASSED'})
         const r = rulesToConfig(applied.rules, ctx())
         expect(r).toMatchObject({config: {proposal_deposit: {denom: honey, amount: '1000000000'}}})
     })
 
     it('follows the token when the voters change it, but never touches an edited deposit', () => {
-        const first = withPresetDeposit(unknownDenom(), honey)
-        expect(withPresetDeposit(first, 'factory/bze1x/other').rules.depositDenom).toBe('factory/bze1x/other')
+        const first = withPresetDeposit(unknownDenom(), honey, SUPPLY)
+        expect(withPresetDeposit(first, 'factory/bze1x/other', SUPPLY).rules.depositDenom).toBe('factory/bze1x/other')
         const old = {...first, presetId: 'custom' as const, rules: {...first.rules, depositAmount: '5'}}
-        expect(withPresetDeposit(old, 'factory/bze1x/other')).toBe(old)
+        expect(withPresetDeposit(old, 'factory/bze1x/other', SUPPLY)).toBe(old)
         // an edit keeps the preset picked: the deposit typed (or cleared, or any other edit) is still left alone
         const typed = {...first, rules: {...first.rules, depositAmount: '5'}}
-        expect(withPresetDeposit(typed, 'factory/bze1x/other')).toBe(typed)
+        expect(withPresetDeposit(typed, 'factory/bze1x/other', SUPPLY)).toBe(typed)
         const cleared = {...first, rules: {...first.rules, depositAmount: '', depositDenom: ''}}
-        expect(withPresetDeposit({...cleared, rules: {...cleared.rules, quorumPct: '50'}}, honey).rules.depositAmount).toBe('')
+        expect(withPresetDeposit({...cleared, rules: {...cleared.rules, quorumPct: '50'}}, honey, SUPPLY).rules.depositAmount).toBe('')
     })
 
     it('keeps a deposit coin the user picked when the voters change token', () => {
-        const first = withPresetDeposit(unknownDenom(), honey)
+        const first = withPresetDeposit(unknownDenom(), honey, SUPPLY)
         // the user moves the deposit to another coin, same amount: that is an edit
         const moved = {...first, rules: {...first.rules, depositDenom: 'factory/bze1x/bee'}}
-        const after = withPresetDeposit(moved, 'factory/bze1x/other')
+        const after = withPresetDeposit(moved, 'factory/bze1x/other', SUPPLY)
         expect(after.rules).toMatchObject({depositAmount: '1000', depositDenom: 'factory/bze1x/bee'})
         // a SubDAO going back to "None yet" keeps it too
-        expect(withoutVotersDeposit({...moved, votersLater: true}).rules.depositDenom).toBe('factory/bze1x/bee')
+        expect(withoutVotersDeposit({...moved, votersLater: true}, SUPPLY).rules.depositDenom).toBe('factory/bze1x/bee')
     })
 
     it('remembers which token a preset card filled the deposit with', () => {
         const d = unknownDenom()
-        const picked = withFilledRules(d, 'token-community', presetRules('token-community', honey), honey)
+        const picked = withFilledRules(d, 'token-community', presetRules('token-community', honey, SUPPLY), honey, SUPPLY)
         expect(picked.presetDepositDenom).toBe(honey)
-        expect(withPresetDeposit(picked, 'factory/bze1x/other').rules.depositDenom).toBe('factory/bze1x/other')
+        expect(withPresetDeposit(picked, 'factory/bze1x/other', SUPPLY).rules.depositDenom).toBe('factory/bze1x/other')
         // an edit keeps the remembered token, so the edited deposit stays the user's
-        const edited = withFilledRules(picked, 'token-community', {...picked.rules, depositDenom: 'factory/bze1x/bee'}, honey)
+        const edited = withFilledRules(picked, 'token-community', {...picked.rules, depositDenom: 'factory/bze1x/bee'}, honey, SUPPLY)
         expect(edited.presetDepositDenom).toBe(honey)
-        expect(withPresetDeposit(edited, 'factory/bze1x/other').rules.depositDenom).toBe('factory/bze1x/bee')
+        expect(withPresetDeposit(edited, 'factory/bze1x/other', SUPPLY).rules.depositDenom).toBe('factory/bze1x/bee')
     })
 
     it('an older saved draft (no remembered token) still gets its deposit followed', () => {
-        const first = withPresetDeposit(unknownDenom(), honey)
+        const first = withPresetDeposit(unknownDenom(), honey, SUPPLY)
         const {presetDepositDenom: _unused, ...old} = first
         void _unused
-        expect(withPresetDeposit(old, 'factory/bze1x/other').rules.depositDenom).toBe('factory/bze1x/other')
+        expect(withPresetDeposit(old, 'factory/bze1x/other', SUPPLY).rules.depositDenom).toBe('factory/bze1x/other')
     })
 
     it('does nothing for a member list or without a token', () => {
         const d = unknownDenom()
         expect(withPresetDeposit(d, undefined)).toBe(d)
         const staticDraft = draft()
-        expect(withPresetDeposit(staticDraft, honey)).toBe(staticDraft)
+        expect(withPresetDeposit(staticDraft, honey, SUPPLY)).toBe(staticDraft)
     })
 
     it('a locked token is used from the start', () => {
-        expect(initialDraft({creator: CREATOR, preset: {type: 'DAO_TYPE_STAKE'}, locked: {type: true, stakingDenom: honey}}).rules.depositDenom).toBe(honey)
+        expect(initialDraft({creator: CREATOR, preset: {type: 'DAO_TYPE_STAKE'}, locked: {type: true, stakingDenom: honey}, ctx: ctx()}).rules.depositDenom).toBe(honey)
     })
 })
 
@@ -464,17 +547,17 @@ describe('a SubDAO draft', () => {
     })
 
     it('with no voters the Token community preset asks no deposit (and keeps an edited one)', () => {
-        const withDeposit = sub({type: 'DAO_TYPE_STAKE', presetId: 'token-community', rules: presetRules('token-community', 'factory/bze1x/honey')})
-        expect(withoutVotersDeposit(withDeposit).rules).toMatchObject({depositAmount: '', depositDenom: ''})
-        expect(withoutVotersDeposit({...withDeposit, votersLater: false}).rules.depositAmount).toBe('1000')
-        expect(withoutVotersDeposit({...withDeposit, presetId: 'custom'}).rules.depositAmount).toBe('1000')
-        expect(withoutVotersDeposit({...withDeposit, rules: {...withDeposit.rules, depositAmount: '250'}}).rules.depositAmount).toBe('250')
+        const withDeposit = sub({type: 'DAO_TYPE_STAKE', presetId: 'token-community', rules: presetRules('token-community', 'factory/bze1x/honey', SUPPLY)})
+        expect(withoutVotersDeposit(withDeposit, SUPPLY).rules).toMatchObject({depositAmount: '', depositDenom: ''})
+        expect(withoutVotersDeposit({...withDeposit, votersLater: false}, SUPPLY).rules.depositAmount).toBe('1000')
+        expect(withoutVotersDeposit({...withDeposit, presetId: 'custom'}, SUPPLY).rules.depositAmount).toBe('1000')
+        expect(withoutVotersDeposit({...withDeposit, rules: {...withDeposit.rules, depositAmount: '250'}}, SUPPLY).rules.depositAmount).toBe('250')
     })
 })
 
 describe('rulesPresetName', () => {
     it.each([['small-council', 'Small council'], ['simple-majority', 'Simple majority'], ['token-community', 'Token community']] as const)('names the %s preset', (id, name) => {
-        const r = rulesToConfig(presetRules(id, 'factory/bze1x/honey'), ctx())
+        const r = rulesToConfig(presetRules(id, 'factory/bze1x/honey', SUPPLY), ctx())
         if (!('config' in r)) throw new Error(r.error)
         expect(rulesPresetName(r.config)).toBe(name)
     })
@@ -490,13 +573,18 @@ describe('rulesPresetName', () => {
 describe('the rules form model', () => {
     const native = 'ubze'
     const sm = presetRules('simple-majority')
-    const tc = presetRules('token-community', 'factory/bze1x/honey')
-    const fmt = {nativeDenom: native, depositDenom: 'factory/bze1x/honey'}
+    const tc = presetRules('token-community', 'factory/bze1x/honey', SUPPLY)
+    const fmt = {nativeDenom: native, depositDenom: 'factory/bze1x/honey', supplyOf: SUPPLY}
 
-    it('offers three presets and no Custom card', () => {
-        expect(daoRulesPresets().map(p => p.name)).toEqual(['Small council', 'Simple majority', 'Token community'])
-        expect(daoRulesPresets('factory/bze1x/honey')[2].rules.depositDenom).toBe('factory/bze1x/honey')
+    it('offers three presets to a Stakers DAO and no Custom card', () => {
+        expect(daoRulesPresets({stake: true}).map(p => p.name)).toEqual(['Small council', 'Simple majority', 'Token community'])
+        expect(daoRulesPresets({stake: true, depositDenom: 'factory/bze1x/honey', supplyOf: SUPPLY})[2].rules)
+            .toMatchObject({depositAmount: '1000', depositDenom: 'factory/bze1x/honey'})
         expect(DAO_RULE_PRESETS.map(p => p.id)).not.toContain('custom')
+    })
+
+    it('offers a member list no Token community preset (it has no token)', () => {
+        expect(daoRulesPresets({stake: false, depositDenom: 'ubze', supplyOf: SUPPLY}).map(p => p.name)).toEqual(['Small council', 'Simple majority'])
     })
 
     it('shows the expedited fields only with expedite on, where-to only with a cost or a keepable deposit', () => {

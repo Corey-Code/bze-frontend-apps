@@ -30,6 +30,18 @@ export const calcNativeStakingApr = (pool: PoolSDKType, communityTax: string, an
     return apr.toString();
 };
 
+/**
+ * What stakers get per day from inflation: the annual provisions less the community tax, over
+ * 365 days. The same cut `calcNativeStakingApr` takes, so the two numbers agree.
+ */
+export const calcNativeStakingDailyDistribution = (communityTax: string, annualProvisions: BigNumber): BigNumber => {
+    const communityTaxRate = new BigNumber(communityTax || 0);
+
+    return annualProvisions
+        .multipliedBy(new BigNumber(1).minus(communityTaxRate))
+        .dividedBy(365);
+};
+
 export const calculateRewardsStakingApr = (dailyAmount: string | number | BigNumber, staked: string | number | BigNumber): BigNumber => {
     const stakedNum = new BigNumber(staked);
     let computedApr = new BigNumber(dailyAmount).dividedBy(stakedNum).multipliedBy(365).multipliedBy(100);

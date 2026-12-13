@@ -78,7 +78,8 @@ describe("TxPanel (the transaction states)", () => {
                 expect(panel).toHaveTextContent("The actions failed");
                 expect(panel).not.toHaveTextContent("Confirmed");
                 expect(panel).toHaveTextContent("it passed, but its actions failed. They can be retried.");
-                expect(screen.getByTestId("execution-failed-reason")).toHaveTextContent("Last recorded reason: a message failed (for example a spend from an empty treasury) (message failed).");
+                expect(screen.getByTestId("execution-failed-reason")).toHaveTextContent("Last recorded reason: a message failed (for example a spend from an empty treasury).");
+                expect(screen.getByTestId("execution-failed-reason")).not.toHaveTextContent("(message failed)");
                 expect(screen.getByTestId("tx-hash")).toHaveTextContent("7A13D72A00B8A4");
             });
         }

@@ -1,5 +1,5 @@
 import {
-    daoExpediteTally, daoRegularTally, daoRemainingWeight, ratioAtomics,
+    DAO_RULE_NAMES, daoExpediteTally, daoRegularTally, daoRemainingWeight, ratioAtomics,
     type DaoConfig, type DaoTallyInput,
 } from '@bze/bze-ui-kit';
 import type {ProposalTally} from './proposal-model';
@@ -111,7 +111,7 @@ export function tallyView(config: Pick<DaoConfig, 'min_quorum' | 'threshold' | '
 
         const bars: TallyBar[] = [
             {
-                id: 'quorum', label: 'Turnout', comparison: 'at least', met: regular.quorumMet,
+                id: 'quorum', label: DAO_RULE_NAMES.turnout, comparison: 'at least', met: regular.quorumMet,
                 achieved: percentDown(turnout.toString(), tally.denominator), required: ratioPercentUp(config.min_quorum),
                 widthHundredths: hundredthsNumber(turnout, den, false), markerHundredths: hundredthsNumber(ratioAtomics(config.min_quorum), ONE, true),
                 part: turnout.toString(), whole: tally.denominator, needed: neededPart(config.min_quorum, den, 'at least'),
@@ -130,7 +130,7 @@ export function tallyView(config: Pick<DaoConfig, 'min_quorum' | 'threshold' | '
             passesExpedite = fast.passes;
             bars.push(
                 {
-                    id: 'expedite-quorum', label: 'Turnout to settle early', comparison: 'at least', met: fast.quorumMet,
+                    id: 'expedite-quorum', label: `${DAO_RULE_NAMES.turnout} to settle early`, comparison: 'at least', met: fast.quorumMet,
                     achieved: percentDown(turnout.toString(), tally.denominator), required: ratioPercentUp(config.expedite_quorum),
                     widthHundredths: hundredthsNumber(turnout, den, false), markerHundredths: hundredthsNumber(ratioAtomics(config.expedite_quorum), ONE, true),
                     part: turnout.toString(), whole: tally.denominator, needed: neededPart(config.expedite_quorum, den, 'at least'),
@@ -171,5 +171,5 @@ export function tallySummary(tally: ProposalTally | null): string {
     const turnout = (big(tally.yes) + big(tally.no) + big(tally.abstain)).toString();
     const decided = (big(tally.yes) + big(tally.no)).toString();
     const yes = big(decided) > ZERO ? `, ${percentDown(tally.yes, decided)} yes` : '';
-    return `Turnout ${percentDown(turnout, tally.denominator)}${yes}`;
+    return `${DAO_RULE_NAMES.turnout} ${percentDown(turnout, tally.denominator)}${yes}`;
 }

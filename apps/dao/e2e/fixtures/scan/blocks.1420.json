@@ -1,0 +1,29 @@
+{
+  "source": "hand-written (BZE Scan GET /api/v1/blocks/{height} shape, trimmed: the app reads only `time`)",
+  "recorded": "2026-12-13",
+  "method": "GET",
+  "path": "/api/scan/blocks/1420",
+  "query": {},
+  "status": 200,
+  "body": {
+    "height": 1420,
+    "time": "2026-10-28T09:15:00Z",
+    "hash": "5B2F0C61A4D8E9F7",
+    "tx_count": 1,
+    "tx_failed_count": 0,
+    "proposer_cons_address": null,
+    "block_time_ms": 6000,
+    "size_bytes": null,
+    "proposer": null,
+    "minted": null,
+    "inflation": null,
+    "fees_distributed": null,
+    "signatures_count": null,
+    "signatures_power_pct": null,
+    "transactions": [],
+    "transfers": [],
+    "transfers_count": 0,
+    "events": [],
+    "events_next_cursor": null
+  }
+}
