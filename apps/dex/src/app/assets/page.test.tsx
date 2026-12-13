@@ -3,18 +3,22 @@ import type { ReactNode } from "react";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ChakraProvider, defaultSystem } from "@chakra-ui/react";
+import BigNumber from "bignumber.js";
 import { getExplorerBaseURL, type Asset } from "@bze/bze-ui-kit";
 
 // The assets page reads the asset list, each row's price and the toast helper from
 // ui-kit. Those hooks are fed directly; the explorer link helpers stay real.
-const { useAssetsMock } = vi.hoisted(() => ({ useAssetsMock: vi.fn() }));
+const { useAssetsMock, useAssetPriceMock } = vi.hoisted(() => ({ useAssetsMock: vi.fn(), useAssetPriceMock: vi.fn() }));
+
+// A priced token with an order-book market, unless a test says otherwise.
+const PRICED_WITH_MARKET = { price: new BigNumber(2), change: 1.5, hasChange: true, hasPrice: true, isLoading: false };
 
 vi.mock("@bze/bze-ui-kit", async (importActual) => {
     const actual = await importActual<typeof import("@bze/bze-ui-kit")>();
     return {
         ...actual,
         useAssets: () => useAssetsMock(),
-        useAssetPrice: () => ({ price: 1, change: 0, isLoading: false }),
+        useAssetPrice: () => useAssetPriceMock(),
         useToast: () => ({ toast: { success: vi.fn(), error: vi.fn() } }),
     };
 });
@@ -60,6 +64,10 @@ function renderPage() {
         ),
     });
 }
+
+beforeEach(() => {
+    useAssetPriceMock.mockReset().mockReturnValue(PRICED_WITH_MARKET);
+});
 
 describe("assets page — explorer links", () => {
     beforeEach(() => {
@@ -124,5 +132,39 @@ describe("assets page — what Verified means", () => {
         expect(badges).toHaveLength(1);
         await user.click(badges[0]);
         expect(screen.queryByText("asset details")).not.toBeInTheDocument();
+    });
+});
+
+// Each row shows its price and change twice: once beside the name, once in the phone line.
+describe("assets page — price and 24h change", () => {
+    beforeEach(() => {
+        useAssetsMock.mockReturnValue({ isLoading: false, assetsLpExcluded: [HONEY] });
+    });
+
+    it("shows the price and the change of a token with a market", () => {
+        renderPage();
+
+        expect(screen.getAllByText("$2")).toHaveLength(2);
+        expect(screen.getAllByTestId("price-change")[0]).toHaveTextContent("+1.5%");
+    });
+
+    it("shows \"—\" and no change for a token without a price", () => {
+        useAssetPriceMock.mockReturnValue({ price: new BigNumber(0), change: 0, hasChange: false, hasPrice: false, isLoading: false });
+
+        renderPage();
+
+        expect(screen.getAllByText("—")).toHaveLength(2);
+        expect(screen.queryByText("$0")).not.toBeInTheDocument();
+        expect(screen.queryByTestId("price-change")).not.toBeInTheDocument();
+    });
+
+    it("shows the price but no change figure when no market has the token", () => {
+        useAssetPriceMock.mockReturnValue({ ...PRICED_WITH_MARKET, change: 0, hasChange: false });
+
+        renderPage();
+
+        expect(screen.getAllByText("$2")).toHaveLength(2);
+        expect(screen.queryByTestId("price-change")).not.toBeInTheDocument();
+        expect(screen.queryByText("0%")).not.toBeInTheDocument();
     });
 });

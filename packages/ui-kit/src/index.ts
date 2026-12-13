@@ -121,7 +121,7 @@ export {
 } from './utils/market';
 export { sanitizeNumberInput, sanitizeIntegerInput, toPercentage } from './utils/number';
 export {
-    calcNativeStakingApr, parseUnbondingDays,
+    calcNativeStakingApr,
     calculateRewardsStakingApr, calculateRewardsStakingPendingRewards
 } from './utils/staking';
 export { stringTruncateFromCenter, removeLeadingZeros } from './utils/strings';
@@ -278,6 +278,8 @@ export {
     getStakingRewards, getAddressPendingUnlock, getPendingUnlockParticipants,
     getStakingRewardParticipantByAddress, getAddressStakingRewards
 } from './query/rewards';
+export { getStakedAmount, sumStakedAmount } from './query/staked_amount';
+export type { StakedAmount, StakedAmountQueries, StakingRewardStake } from './query/staked_amount';
 export {
     getAddressDelegations, getAddressNativeDelegatedBalance,
     getAddressUnbondingDelegations, getAddressUnbondingDelegationsSummary,
@@ -381,6 +383,10 @@ export { useHaltedDenoms } from './hooks/useHaltedDenoms';
 export type { UseHaltedDenomsResult } from './hooks/useHaltedDenoms';
 export { useDaoSourceUsage } from './hooks/useDaoSourceUsage';
 export type { UseDaoSourceUsageResult } from './hooks/useDaoSourceUsage';
+export { useDaoAdmin, useDaoAdmins } from './hooks/useDaoAdmin';
+export type { UseDaoAdminResult, UseDaoAdminsResult } from './hooks/useDaoAdmin';
+export { lookupDaoAdmin, daoOfAdminLookup, daoPageHref, defaultDaoAdminLookupServices, DAO_ADMIN_CACHE_TTL_SECONDS } from './utils/dao/admin-lookup';
+export type { DaoAdminLookup, DaoAdminLookupServices } from './utils/dao/admin-lookup';
 export { createDaoSourceUsageReader } from './query/dao_source_usage';
 export type { DaoSourceUsage, DaoSourceUsageReader } from './query/dao_source_usage';
 export { DaoSourceNotice, buildDaoSourceNotice } from './components/dao-source-notice';
@@ -390,6 +396,8 @@ export { useDenomRewardsData, loadDenomRewardsData } from './hooks/useDenomRewar
 export type { UseDenomRewardsDataResult, DenomRewardsQueries } from './hooks/useDenomRewardsData';
 export { useTokenDenomReward, loadTokenDenomReward } from './hooks/useTokenDenomReward';
 export type { UseTokenDenomRewardResult, TokenDenomRewardQueries, TokenDenomReward } from './hooks/useTokenDenomReward';
+export { useStakedAmount } from './hooks/useStakedAmount';
+export type { UseStakedAmountResult } from './hooks/useStakedAmount';
 export type { CreationFees, DenomRewardLimits } from './hooks/useCreationFees';
 export { useTradingFees } from './hooks/useTradingFees';
 export type { TradingFees } from './hooks/useTradingFees';

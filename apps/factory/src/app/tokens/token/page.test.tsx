@@ -4,6 +4,7 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import { PendingTxProvider, createPendingTxStore } from "@/contexts/pending-tx";
 import userEvent from "@testing-library/user-event";
 import { ChakraProvider, defaultSystem } from "@chakra-ui/react";
+import { sumStakedAmount } from "@bze/bze-ui-kit";
 
 // The token page (BFE-271) off its chain hooks: the admin query, the asset list, the setup facts, the
 // compounded reward and the simple rewards are mocked, so each admin state can be asserted on its own.
@@ -21,6 +22,7 @@ const m = vi.hoisted(() => ({
     setup: vi.fn(),
     denomReward: vi.fn(),
     stakingRewards: vi.fn(),
+    staked: vi.fn(),
     pools: [] as Record<string, string>[],
     markets: [] as Record<string, string>[],
     raffles: [] as Record<string, unknown>[],
@@ -85,6 +87,7 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => {
         useMarkets: () => ({ markets: m.markets, isLoading: false }),
         useEpochs: () => ({ hourEpochInfo: { current_epoch: 1n }, dayEpochInfo: { current_epoch: 10n } }),
         getRafflesOrThrow: async () => m.raffles,
+        useStakedAmount: () => m.staked(),
     };
 });
 
@@ -147,6 +150,7 @@ beforeEach(() => {
     m.setup.mockReturnValue(setup());
     m.denomReward.mockReturnValue(noDenomReward());
     m.stakingRewards.mockReturnValue({ rewards: [], isLoading: false, hasError: false, refresh: vi.fn() });
+    m.staked.mockReturnValue({ stakedAmount: sumStakedAmount(DENOM, undefined, []), isLoading: false, hasError: false, reload: vi.fn() });
     m.pools = [];
     m.markets = [];
     m.raffles = [];
@@ -164,12 +168,58 @@ function expectBurnOnBurner() {
     expect(screen.queryByRole("button", { name: /^Burn/ })).not.toBeInTheDocument();
 }
 
+describe("token page: the Staked stat", () => {
+    const stakedOf = (denomReward: { staked_amount: string } | undefined) => ({
+        stakedAmount: sumStakedAmount(DENOM, denomReward, [
+            { staking_denom: DENOM, staked_amount: "2000000", payouts: 4, duration: 10 },
+            { staking_denom: DENOM, staked_amount: "3000000", payouts: 10, duration: 10 },
+            { staking_denom: "ubze", staked_amount: "9000000", payouts: 1, duration: 10 },
+        ]),
+        isLoading: false,
+        hasError: false,
+        reload: vi.fn(),
+    });
+
+    it("without a compounded reward: the total locked in simple rewards and its own DR line", async () => {
+        m.staked.mockReturnValue(stakedOf(undefined));
+        await renderSettled();
+        const stats = screen.getByTestId("token-stats");
+        expect(stats).toHaveTextContent("Staked5 TOKno compounded reward yet");
+        expect(stats).not.toHaveTextContent("Not stakable yet");
+    });
+
+    it("with a compounded reward: its stake plus every simple reward's, finished ones included", async () => {
+        const denomReward = { staking_denom: DENOM, staked_amount: "1000000", lock: 5, min_stake: "0" };
+        m.setup.mockReturnValue(setup({ denomReward }));
+        m.staked.mockReturnValue(stakedOf(denomReward));
+        await renderSettled();
+        expect(screen.getByTestId("token-stats")).toHaveTextContent("Staked6 TOKhas a compounded reward");
+    });
+
+    it("an unreadable staked amount says so and leaves the compounded reward line out", async () => {
+        m.staked.mockReturnValue({ stakedAmount: undefined, isLoading: false, hasError: true, reload: vi.fn() });
+        await renderSettled();
+        const stats = screen.getByTestId("token-stats");
+        expect(stats).toHaveTextContent("StakedUnknown");
+        expect(stats).not.toHaveTextContent("compounded reward");
+    });
+
+    it("a failed compounded reward read leaves its line out instead of saying there is none", async () => {
+        m.setup.mockReturnValue(setup({ hasError: true, denomRewardError: true }));
+        m.staked.mockReturnValue(stakedOf(undefined));
+        await renderSettled();
+        const stats = screen.getByTestId("token-stats");
+        expect(stats).toHaveTextContent("Staked5 TOK");
+        expect(stats).not.toHaveTextContent("compounded reward");
+    });
+});
+
 describe("token page: the seven admin states", () => {
     it("your token, you are admin: mint, edit, Permissions with transfer and renounce", async () => {
         await renderSettled();
         expect(screen.getByTestId("owner-badge")).toHaveTextContent("Created by you · you are admin");
         expect(screen.getByRole("button", { name: "Mint" })).toBeInTheDocument();
-        expect(within(screen.getByTestId("metadata-item")).getByRole("button", { name: "View" })).toBeInTheDocument();
+        expect(within(screen.getByTestId("metadata-item")).getByRole("button", { name: "Edit" })).toBeInTheDocument();
         const permissions = within(screen.getByTestId("permissions-section"));
         expect(permissions.getByTestId("permissions-status")).toHaveTextContent(/^Admin: your wallet$/);
         expect(permissions.getByTestId("transfer-admin-item")).toBeInTheDocument();
@@ -338,6 +388,28 @@ describe("token page", () => {
         expect(screen.getByRole("button", { name: "Mint 6 TOK" })).toBeEnabled();
     });
 
+    it("mint: an invalid amount says why at once, without leaving the field; an empty one stays quiet", async () => {
+        await renderSettled();
+        await userEvent.click(screen.getByRole("button", { name: "Mint" }));
+        const input = screen.getByPlaceholderText("e.g. 1000");
+        // Empty: the button waits, no error yet.
+        expect(screen.getByRole("button", { name: "Mint TOK" })).toBeDisabled();
+        expect(screen.queryByText("Amount is required.")).not.toBeInTheDocument();
+
+        await userEvent.type(input, "0");
+        expect(input).toHaveFocus();
+        expect(screen.getByText("Amount must be greater than zero.")).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Mint TOK" })).toBeDisabled();
+
+        await userEvent.clear(input);
+        await userEvent.type(input, "1.1234567");
+        expect(screen.getByText(/^At most 6 decimal places/)).toBeInTheDocument();
+
+        await userEvent.clear(input);
+        expect(screen.queryByText(/^At most 6 decimal places/)).not.toBeInTheDocument();
+        expect(screen.queryByText("Amount is required.")).not.toBeInTheDocument();
+    });
+
     it("an unknown denom gets the not-found state and queries nothing", () => {
         m.query = { denom: `factory/${OWNER}/missing` };
         renderPage();
@@ -385,7 +457,7 @@ describe("token page", () => {
         expect(screen.queryByText("Create a simple reward")).not.toBeInTheDocument();
     });
 
-    it("labels: Create DEX market, Create, View, and a grey You created it badge", async () => {
+    it("labels: Create DEX market, Create, Edit, and a grey You created it badge", async () => {
         m.pools = [{ id: "p1", base: DENOM, quote: "ubze", lp_denom: "ulp_tok_ubze", reserve_base: "2000000", reserve_quote: "1000000", creator: OWNER }];
         await renderSettled();
         const pair = within(screen.getByTestId("pair-item"));
@@ -393,7 +465,7 @@ describe("token page", () => {
         expect(screen.queryByText("Pair with another token")).not.toBeInTheDocument();
         expect(within(screen.getByTestId("compounded-item")).getByRole("button", { name: "Create" })).toBeInTheDocument();
         expect(screen.queryByRole("link", { name: "Make TOK stakable" })).not.toBeInTheDocument();
-        expect(within(screen.getByTestId("metadata-item")).getByRole("button", { name: "View" })).toBeInTheDocument();
+        expect(within(screen.getByTestId("metadata-item")).getByRole("button", { name: "Edit" })).toBeInTheDocument();
         expect(within(screen.getByTestId("brand-kit-item")).getByRole("link", { name: "Edit brand kit" }))
             .toHaveAttribute("href", expect.stringMatching(new RegExp(`^/brand-kit\\?denom=${ENCODED}&return=`)));
         expect(within(screen.getByTestId("registry-item")).getByRole("link", { name: "View" })).toBeInTheDocument();
@@ -458,6 +530,8 @@ describe("token page", () => {
         await renderSettled();
         expect(screen.getByTestId("daily-prize-line")).toHaveTextContent("50 BZE / day · 27 / 30 days");
         expect(screen.getByTestId("reward-spec")).toHaveTextContent("Unlock 5d · Paying daily");
+        // The half-width card puts the actions on their own row under the facts.
+        expect(screen.getByTestId("compounded-item")).toHaveAttribute("data-layout", "stacked");
         expect(returnOf(within(screen.getByTestId("daily-prize-line")).getByRole("link", { name: "Extend" }).getAttribute("href")).get("return")).toBe(TOKEN_PAGE);
         expect(screen.getByRole("link", { name: "Add daily prize" })).toHaveAttribute("href", expect.stringMatching(/^\/denom-reward\/schedule\?denom=/));
         const actions = within(screen.getByTestId("compounded-actions"));
@@ -494,6 +568,9 @@ describe("token page", () => {
         expect(within(screen.getByTestId("compounded-actions")).queryByRole("link", { name: "Airdrop" })).not.toBeInTheDocument();
         const rows = screen.getAllByTestId("simple-reward-row");
         expect(rows).toHaveLength(2);
+        // The id without its leading zeros, and the actions on their own row in the half-width card.
+        expect(within(rows[0]).getByTestId("simple-reward-id")).toHaveTextContent(/^#1$/);
+        expect(rows[0]).toHaveAttribute("data-layout", "stacked");
         expect(within(rows[0]).getByRole("link", { name: "Extend" })).toHaveAttribute("href", expect.stringMatching(/^\/reward\/extend\?id=000000000001&return=/));
         expect(within(rows[0]).getByRole("link", { name: "Airdrop" })).toHaveAttribute("href", expect.stringMatching(/^\/airdrop\?to=stakers&denom=.*&id=000000000001&return=/));
         const details = within(rows[0]).getByRole("link", { name: /DEX/ });

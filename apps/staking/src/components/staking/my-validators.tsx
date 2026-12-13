@@ -32,7 +32,7 @@ interface MyValidatorsProps {
     allValidators: ValidatorSDKType[];
     onActionComplete: () => void;
     logos: Record<string, string>;
-    unbondingDays?: string;
+    unbondingSeconds?: number;
     /** Buttons before Rewards address and Claim All (Refresh). */
     actions?: ReactNode;
 }
@@ -43,7 +43,7 @@ function isValidatorActive(validator: ValidatorSDKType): boolean {
     return bondStatusFromJSON(validator.status) === BondStatus.BOND_STATUS_BONDED;
 }
 
-export function MyValidators({myValidators, allValidators, onActionComplete, logos, unbondingDays, actions}: MyValidatorsProps) {
+export function MyValidators({myValidators, allValidators, onActionComplete, logos, unbondingSeconds, actions}: MyValidatorsProps) {
     const {nativeAsset} = useAssets();
     const {price: bzePrice} = useAssetPrice(nativeAsset?.denom ?? '');
     const decimals = nativeAsset?.decimals ?? 6;
@@ -211,7 +211,7 @@ export function MyValidators({myValidators, allValidators, onActionComplete, log
                 validator={selectedValidator?.validator ?? null}
                 delegatedAmount={new BigNumber(selectedValidator?.delegation?.balance?.amount ?? '0')}
                 onSuccess={handleActionComplete}
-                unbondingDays={unbondingDays}
+                unbondingSeconds={unbondingSeconds}
             />
             <RedelegateModal
                 key={`redelegate-${modalNonce}`}

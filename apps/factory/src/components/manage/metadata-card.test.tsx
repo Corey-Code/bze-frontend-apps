@@ -29,20 +29,41 @@ const onChain: MetadataSDKType = {
     uri_hash: "h",
 };
 
-const renderCard = (access: AdminState, opts: { metadata?: MetadataSDKType } = {}) => {
+type CardOpts = { metadata?: MetadataSDKType; isLoading?: boolean; startInEdit?: boolean };
+
+const card = (access: AdminState, opts: CardOpts, onSaved: () => void) => {
     const metadata = "metadata" in opts ? opts.metadata : onChain;
-    const onSaved = vi.fn();
-    render(
+    return (
         <ChakraProvider value={defaultSystem}>
-            <MetadataCard asset={asset} metadata={metadata} isLoading={false} access={access} onSaved={onSaved} />
-        </ChakraProvider>,
+            <MetadataCard
+                asset={asset}
+                metadata={metadata}
+                isLoading={opts.isLoading ?? false}
+                access={access}
+                onSaved={onSaved}
+                startInEdit={opts.startInEdit}
+            />
+        </ChakraProvider>
     );
-    return onSaved;
+};
+
+const renderCard = (access: AdminState, opts: CardOpts = {}) => {
+    const onSaved = vi.fn();
+    const view = render(card(access, opts, onSaved));
+    return Object.assign(onSaved, { rerender: (next: CardOpts) => view.rerender(card(access, next, onSaved)) });
+};
+
+const saveNewName = async (newName: string) => {
+    const name = screen.getByRole("textbox", { name: "Name" });
+    await userEvent.clear(name);
+    await userEvent.type(name, newName);
+    await userEvent.click(screen.getByRole("button", { name: "Review changes" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save on-chain" }));
 };
 
 beforeEach(() => {
     m.tx.mockReset();
-    m.tx.mockImplementation(async (_msgs, opts) => { opts?.onSuccess?.({}); return true; });
+    m.tx.mockImplementation(async (_msgs, opts) => { opts?.onSuccess?.({ txhash: "HASH1", height: 10 }); return true; });
 });
 
 describe("MetadataCard", () => {
@@ -129,6 +150,62 @@ describe("MetadataCard", () => {
             uri: "",
             denomUnits: [{ denom: DENOM, exponent: 0, aliases: ["utok"] }, { denom: "tok", exponent: 6, aliases: [] }],
         });
+    });
+
+    it("after a save says so with the transaction, keeps the toast, and clears the line on Edit", async () => {
+        renderCard("admin");
+        expect(screen.queryByTestId("metadata-saved")).not.toBeInTheDocument();
+        await userEvent.click(screen.getByRole("button", { name: "Edit" }));
+        await saveNewName("Tok Coin");
+
+        const saved = screen.getByTestId("metadata-saved");
+        expect(saved).toHaveTextContent("Saved on-chain · View transaction");
+        const link = within(saved).getByRole("link", { name: "View transaction" });
+        expect(link.getAttribute("href")).toMatch(/\/txs\/HASH1$/);
+        expect(link).toHaveAttribute("target", "_blank");
+        // ui-kit's success toast is not switched off.
+        expect(m.tx.mock.calls[0][1]).not.toHaveProperty("successToast", false);
+        expect(m.tx.mock.calls[0][1]).not.toHaveProperty("toasts", false);
+
+        await userEvent.click(screen.getByRole("button", { name: "Edit" }));
+        expect(screen.queryByTestId("metadata-saved")).not.toBeInTheDocument();
+        await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+        expect(screen.queryByTestId("metadata-saved")).not.toBeInTheDocument();
+    });
+
+    it("shows no saved line when the transaction does not go through", async () => {
+        m.tx.mockImplementation(async () => false);
+        renderCard("admin");
+        await userEvent.click(screen.getByRole("button", { name: "Edit" }));
+        await saveNewName("Tok Coin");
+        expect(screen.queryByTestId("metadata-saved")).not.toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Save on-chain" })).toBeInTheDocument();
+    });
+
+    it("startInEdit opens the admin's form at once with the on-chain values", () => {
+        renderCard("admin", { startInEdit: true });
+        expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("Tok");
+        expect(screen.getByRole("textbox", { name: "Description" })).toHaveValue("The old one");
+        expect(screen.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
+    });
+
+    it("startInEdit waits for the metadata, then opens the form once", async () => {
+        const onSaved = renderCard("admin", { startInEdit: true, isLoading: true, metadata: undefined });
+        expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+
+        onSaved.rerender({ startInEdit: true, isLoading: false });
+        expect(screen.getByRole("textbox", { name: "Description" })).toHaveValue("The old one");
+
+        await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+        onSaved.rerender({ startInEdit: true, isLoading: false });
+        expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Edit" })).toBeInTheDocument();
+    });
+
+    it("startInEdit is ignored for anyone but the admin", () => {
+        renderCard("not-admin", { startInEdit: true });
+        expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+        expect(screen.queryByRole("button")).not.toBeInTheDocument();
     });
 
     it.each(["renounced", "not-admin", "unknown"] as const)("%s: read-only", (access) => {

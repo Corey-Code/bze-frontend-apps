@@ -210,3 +210,16 @@ describe('prettyError — broadcast refusals', () => {
         expect(prettyError('broadcast failed with code 7')).toMatch(/fee token may not have enough liquidity/)
     })
 })
+
+describe('prettyError — redelegation (x/staking)', () => {
+    const REGISTERED = 'redelegation to this validator already in progress; first redelegation to this validator must complete before next redelegation'
+    const TEXT = "Stake that was just moved to this validator can't be moved again until the earlier move completes."
+
+    it('maps the chain refusal of a move out of stake that is still being moved in', () => {
+        expect(prettyError(`failed to execute message; message index: 0: ${REGISTERED}`)).toBe(TEXT)
+    })
+
+    it('maps the same refusal when the fee simulation reports it', () => {
+        expect(prettyError(`ABCI query failed (code 32): failed to execute message; message index: 0: ${REGISTERED}`)).toBe(TEXT)
+    })
+})

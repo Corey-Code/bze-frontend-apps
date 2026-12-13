@@ -30,7 +30,7 @@ const bze = (n: number) => ({ denom: "ubze", amount: new BigNumber(n).shiftedBy(
 function native(staked: number, pending: number): NativeStakingData {
     return {
         averageApr: "12.5",
-        unlockDuration: "21",
+        unlockSeconds: 21 * 86_400,
         totalStaked: bze(1_000_000),
         minAmount: bze(0),
         averageDailyDistribution: bze(1_000),
@@ -217,8 +217,8 @@ describe("formatLockPeriod", () => {
 });
 
 describe("native staking's lock", () => {
-    it("keeps an unbonding under a day, which the whole-day figure rounds to 0", () => {
-        const rows = buildStakingRows({ native: { ...native(0, 0), unlockDuration: "0", unlockSeconds: 600 }, nativeDenom: "ubze", simple: [], compounded: [] }, lookups);
+    it("keeps an unbonding under a day", () => {
+        const rows = buildStakingRows({ native: { ...native(0, 0), unlockSeconds: 600 }, nativeDenom: "ubze", simple: [], compounded: [] }, lookups);
         expect(formatLockPeriod(byId(rows, "native").lockDays)).toBe("10m");
     });
 });

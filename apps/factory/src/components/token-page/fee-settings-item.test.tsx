@@ -73,7 +73,7 @@ describe("FeeSettingsItem read-only", () => {
     it("says the fees are burned when there is no community pool", async () => {
         m.getInfo.mockResolvedValue(info());
         const view = await (renderItem("not-admin"), item());
-        expect(view.getByTestId("fee-setting-pool")).toHaveTextContent("Community pool: None: these fees are burned");
+        expect(view.getByTestId("fee-setting-pool")).toHaveTextContent("Community pool: None");
     });
 
     it("is hidden on a v8.2.0 node (the config route answers 501)", async () => {

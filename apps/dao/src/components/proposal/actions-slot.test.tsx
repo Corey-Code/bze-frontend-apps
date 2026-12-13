@@ -327,6 +327,21 @@ describe("the proposal's actions", () => {
         expect(refresh).toHaveBeenCalledTimes(1);
     });
 
+    it("without a wallet a finished proposal shows no clean-up line at all", () => {
+        renderActions(finished, {wallet: null});
+        expect(screen.getByTestId("finished-note")).toHaveTextContent("Nothing ran.");
+        expect(screen.queryByTestId("action-cleanup")).not.toBeInTheDocument();
+        expect(screen.getByTestId("finished-note")).not.toHaveTextContent(/clean.up/i);
+    });
+
+    it("a wallet that cannot clean up is told why: Can't clean up: <reason>", () => {
+        balance.amount = new BigNumber(0);
+        renderActions(finished);
+        expect(screen.getByTestId("cleanup-button")).toBeDisabled();
+        expect(screen.getByTestId("cleanup-disabled")).toHaveTextContent("Can't clean up: Your wallet has no balance to pay the network fee.");
+        expect(screen.getByTestId("finished-note")).not.toHaveTextContent("Clean-up is not available");
+    });
+
     it("a finished proposal offers no vote or settle; while voting the card says a Ledger cannot sign", () => {
         renderActions(finished);
         expect(screen.queryByTestId("vote-option-yes")).not.toBeInTheDocument();

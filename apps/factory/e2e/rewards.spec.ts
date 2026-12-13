@@ -58,7 +58,7 @@ test("lists one row per staked token; open, the actions anyone can take", async 
 
     await open(page, VIDULUM);
     const simple = row(page, VIDULUM).getByTestId("simple-reward-row");
-    await expect(simple.getByText("#000000000000")).toBeVisible();
+    await expect(simple.getByText("#0")).toBeVisible();
     await expect(simple.getByTestId("reward-spec")).toContainText("Finished");
     await expect(simple.getByRole("link", {name: "Extend"})).toHaveAttribute("href", "/reward/extend?id=000000000000");
     await expect(simple.getByRole("link", {name: "Airdrop", exact: true})).toHaveAttribute("href", `/airdrop?to=stakers&denom=${encodeURIComponent(VIDULUM)}&id=000000000000`);
@@ -152,7 +152,7 @@ test("Simple rewards: running first in their row, Running and Finished in the UR
     // One row left, so it starts open.
     const items = simpleItems(page);
     await expect(items).toHaveCount(2);
-    await expect(items.first().getByText("#000000000001")).toBeVisible();
+    await expect(items.first().getByText("#1")).toBeVisible();
     await expect(items.first().getByRole("button", {name: "Delete"})).toHaveCount(0);
 
     await page.getByRole("combobox", {name: "Filter"}).selectOption("running");
@@ -162,7 +162,7 @@ test("Simple rewards: running first in their row, Running and Finished in the UR
     await page.getByRole("combobox", {name: "Filter"}).selectOption("finished");
     await expect(page).toHaveURL(/filter=finished/);
     await expect(items).toHaveCount(1);
-    await expect(items.first().getByText("#000000000000")).toBeVisible();
+    await expect(items.first().getByText("#0")).toBeVisible();
 });
 
 test("fits a phone screen: stacked rows, wrapping controls, no sideways scrolling", async ({page}) => {

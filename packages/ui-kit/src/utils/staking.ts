@@ -2,8 +2,6 @@ import BigNumber from "bignumber.js";
 import {PoolSDKType} from "@bze/bzejs/cosmos/staking/v1beta1/staking";
 import {StakingRewardParticipantSDKType, StakingRewardSDKType} from "@bze/bzejs/bze/rewards/store";
 
-const DAY_TO_SECONDS = 24 * 60 * 60;
-
 export const calcNativeStakingApr = (pool: PoolSDKType, communityTax: string, annualProvisions: BigNumber) => {
     const totalSupply = new BigNumber(pool?.bonded_tokens || 0).plus(
         pool?.not_bonded_tokens || 0
@@ -30,15 +28,6 @@ export const calcNativeStakingApr = (pool: PoolSDKType, communityTax: string, an
         .decimalPlaces(2, BigNumber.ROUND_DOWN);
 
     return apr.toString();
-};
-
-export const parseUnbondingDays = (unbondingTime: string) => {
-    const split = unbondingTime.split("s");
-
-    return new BigNumber(split[0] || 0)
-        .div(DAY_TO_SECONDS)
-        .decimalPlaces(0)
-        .toString();
 };
 
 export const calculateRewardsStakingApr = (dailyAmount: string | number | BigNumber, staked: string | number | BigNumber): BigNumber => {
