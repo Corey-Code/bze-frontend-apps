@@ -11,7 +11,7 @@ import type {ProposalModel} from '@/lib/proposal-model';
 import {tallyView} from '@/lib/proposal-tally';
 import {deadlineOf, dayOf, membersCount, spaced, tallyWithYes} from '@/lib/proposal-view';
 import type {TreasuryWarnings} from '@/lib/treasury-check';
-import type {ProposalActions, ProposalDialog} from './actions-slot';
+import type {ProposalActions} from './actions-slot';
 import {SettleButton} from './state-card';
 import {TxPanel} from './tx-panel';
 import {Note, Pill, Rows, Small, Swatch} from './ui';

@@ -80,7 +80,7 @@ function Harness({before, after, wallet, getProposal}: {before: State; after: St
 }
 
 function renderDialogs(before: ProposalPageData, after: ProposalPageData, over: {wallet?: string; mineBefore?: AsyncValue<MyVote>; mineAfter?: AsyncValue<MyVote>; getProposal?: () => Promise<unknown>} = {}) {
-    render(
+    return render(
         <ChakraProvider value={defaultSystem}>
             <Harness
                 before={{data: before, mine: over.mineBefore ?? mineOf(null)}}
@@ -218,16 +218,26 @@ describe("the dialog keeps the title it opened with", () => {
 });
 
 describe("the dialogs' transactions show no success toast", () => {
-    it("vote, settle and the rest pass successToast: false to the signing call, keeping the DAO sign options", async () => {
-        txMock.mockResolvedValue(false);
-        renderDialogs(ended, ended);
-        await userEvent.click(screen.getByTestId("open-settle"));
-        await userEvent.click(screen.getByTestId("settle-confirm"));
-        const options = txMock.mock.calls[0][1];
-        expect(options).toMatchObject({successToast: false, useDirectSign: true, abortOnSimulationError: true});
-        // only the success toast goes: the pending and failure toasts stay
-        expect(options).not.toHaveProperty("toasts", false);
-    });
+    const cases: {name: string; data: ProposalPageData; open: string; confirm: string; wallet?: string; mine?: AsyncValue<MyVote>}[] = [
+        {name: "vote", data: voting, open: "open-vote", confirm: "vote-confirm"},
+        {name: "vote and settle", data: expedited, open: "open-vote-settle", confirm: "vote-and-settle-confirm", mine: mineOf(null, "11")},
+        {name: "settle", data: ended, open: "open-settle", confirm: "settle-confirm"},
+        {name: "retry", data: failed, open: "open-settle", confirm: "settle-confirm"},
+        {name: "cancel", data: voting, open: "open-cancel", confirm: "cancel-confirm-button", wallet: "bze1proposer", mine: mineOf(null, "0")},
+    ];
+    for (const c of cases) {
+        it(`${c.name} passes successToast: false to the signing call, keeping the DAO sign options`, async () => {
+            txMock.mockResolvedValue(false);
+            renderDialogs(c.data, c.data, {wallet: c.wallet, mineBefore: c.mine});
+            await userEvent.click(screen.getByTestId(c.open));
+            await userEvent.click(screen.getByTestId(c.confirm));
+            await waitFor(() => expect(txMock).toHaveBeenCalledTimes(1));
+            const options = txMock.mock.calls[0][1];
+            expect(options).toMatchObject({successToast: false, useDirectSign: true, abortOnSimulationError: true});
+            // only the success toast goes: the pending and failure toasts stay
+            expect(options).not.toHaveProperty("toasts", false);
+        });
+    }
 
     it("a clean-up batch too", async () => {
         txMock.mockResolvedValue(false);
