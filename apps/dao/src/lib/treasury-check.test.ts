@@ -95,6 +95,48 @@ describe("checkTreasury", () => {
     });
 });
 
+describe("checkTreasury: a kept deposit the settle sends to the treasury before the actions run", () => {
+    type Proposal = NonNullable<Parameters<typeof checkTreasury>[0]["proposal"]>;
+    const DEPOSIT = {denom: "ubze", amount: "40000000"};
+    const proposal = (deposit_refund_policy: string | null, kept_deposit_destination: string | null, status = "VOTING", deposit: DaoCoin | null = DEPOSIT): Proposal =>
+        ({status, deposit, config: {deposit_refund_policy, kept_deposit_destination}}) as unknown as Proposal;
+    // 80 BZE paid from a treasury of 47.5 BZE: short by 32.5 BZE without the 40 BZE deposit, covered with it
+    const run = (p: Proposal | null, treasury: DaoCoin[] = [{denom: "ubze", amount: "47500000"}], msgs = [pay("80000000")]) =>
+        checkTreasury({msgs, daoAddress: DAO, treasury, params: PARAMS, proposal: p});
+
+    it("NEVER refunded and kept in the TREASURY: the deposit counts as held at the first settle (a settle, an early settle, a vote-and-settle)", () => {
+        expect(run(proposal("NEVER", "TREASURY"))).toEqual({state: "covered", spend: [{denom: "ubze", amount: "80000000"}]});
+        // still short when the deposit is not enough: it is counted in what the treasury holds
+        expect(run(proposal("NEVER", "TREASURY"), [{denom: "ubze", amount: "10000000"}])).toMatchObject({
+            state: "short", shortfalls: [{denom: "ubze", needed: "80000000", held: "50000000", short: "30000000"}],
+        });
+        // a treasury that does not hold the token yet gets it from the deposit alone
+        expect(run(proposal("NEVER", "TREASURY"), [], [pay("40000000")]).state).toBe("covered");
+    });
+
+    it("counts only in the deposit's own token", () => {
+        expect(run(proposal("NEVER", "TREASURY"), [{denom: "uusdc", amount: "1"}], [pay("5", "uusdc")])).toMatchObject({
+            state: "short", shortfalls: [{denom: "uusdc", needed: "5", held: "1", short: "4"}],
+        });
+    });
+
+    it("refunded on a pass (ONLY_PASSED, ALWAYS) or burned: the treasury gets nothing", () => {
+        for (const p of [proposal("ONLY_PASSED", "TREASURY"), proposal("ALWAYS", "TREASURY"), proposal("NEVER", "BURN")]) {
+            expect(run(p)).toMatchObject({state: "short", shortfalls: [{denom: "ubze", held: "47500000"}]});
+        }
+    });
+
+    it("a retry: the deposit left at the first settle and the balance already holds it", () => {
+        expect(run(proposal("NEVER", "TREASURY", "EXECUTION_FAILED"))).toMatchObject({state: "short", shortfalls: [{denom: "ubze", held: "47500000"}]});
+    });
+
+    it("unknown rules, or no deposit, count nothing", () => {
+        for (const p of [proposal(null, "TREASURY"), proposal("NEVER", null), proposal("NEVER", "TREASURY", "VOTING", null), null]) {
+            expect(run(p).state).toBe("short");
+        }
+    });
+});
+
 describe("treasuryWarnings", () => {
     it("short: the settle and retry sentences with the token's ticker and display decimals", () => {
         const w = treasuryWarnings(check([pay("80000000")], [{denom: "ubze", amount: "47500000"}]), format, "6 Dec, 13:00 UTC");
@@ -106,6 +148,12 @@ describe("treasuryWarnings", () => {
         const w = treasuryWarnings(check([pay("5", "uusdc"), pay("7", "uatom")], [{denom: "uusdc", amount: "2"}]), format, "");
         expect(w.settle).toBe("The treasury holds 2 uusdc and 0 uatom, and this proposal pays 5 uusdc and 7 uatom. Settling now records the result, but the payments fail. It can be retried until the retry deadline once the treasury has the funds.");
         expect(w.retry).toBe("The treasury still holds only 2 uusdc of the 5 uusdc and 0 uatom of the 7 uatom this pays, so a retry now fails again and you pay the fee for nothing.");
+    });
+
+    it("a retry deadline that has already passed: it can't be retried, with the same date text", () => {
+        const w = treasuryWarnings(check([pay("80000000")], [{denom: "ubze", amount: "47500000"}]), format, "13 Nov, 11:20 UTC", true);
+        expect(w.settle).toBe("The treasury holds 47.5 BZE and this proposal pays 80 BZE. Settling now records the result, but the payment fails. It can't be retried: the retry window closed on 13 Nov, 11:20 UTC.");
+        expect(w.retry).toBe("The treasury still holds only 47.5 BZE of the 80 BZE this pays, so a retry now fails again and you pay the fee for nothing.");
     });
 
     it("a SubDAO's fee says creating it fails", () => {
