@@ -31,7 +31,8 @@ test.describe("a static-list DAO", () => {
         await expect(page.getByTestId("control-voters")).toContainText("2 members");
         await expect(page.getByTestId("subdaos")).toHaveCount(0);
         await expect(page.getByTestId("treasury-row")).toContainText("BZE");
-        await expect(page.getByTestId("treasury-row").getByTestId("treasury-badge")).toHaveText(/^[A-Z]$/);
+        // R9: BZE has its logo (the letter badge only stands in for a token without one)
+        await expect(page.getByTestId("treasury-row").getByRole("img", {name: "BZE token logo"})).toBeVisible();
         await expect(page.getByTestId("treasury-panel")).not.toContainText("held by the DAO module");
         await expect(page.getByTestId("member")).toHaveCount(2);
         await expect(page.getByTestId("voters-kind")).toHaveText("Member list");
