@@ -29,12 +29,12 @@ test("Token, Starting pot and How it plays, then Review with the connect message
     await play.getByRole("button", {name: "14 days"}).click();
     await expect(play.getByTestId("raffle-end")).toContainText("End date");
     await expect(play.getByText(/Ends around/)).toHaveCount(0);
-    await play.getByLabel(/Ticket price/).fill("10");
+    await play.getByLabel(/Contribution per entry/).fill("10");
     await play.getByRole("button", {name: "1 in 100"}).click();
     await play.getByRole("button", {name: "25%"}).click();
     await expect(play.getByTestId("raffle-sentence")).toHaveCount(0);
     await play.getByRole("button", {name: "Continue"}).click();
-    await expect(play).toContainText("14 days · 10 TBZE a ticket · 1 in 100 · winner gets 25%");
+    await expect(play).toContainText("14 days · 10 TBZE per entry · 1 in 100 · winner gets 25%");
 
     await expect(page.getByRole("region", {name: "What will happen"})).toHaveCount(0);
     const review = page.getByRole("region", {name: "Review"});
