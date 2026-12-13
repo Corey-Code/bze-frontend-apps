@@ -4,7 +4,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import BigNumber from "bignumber.js";
 import { ChakraProvider, defaultSystem } from "@chakra-ui/react";
-import type { Asset } from "@bze/bze-ui-kit";
+import { TOKEN_LOGO_PLACEHOLDER, type Asset } from "@bze/bze-ui-kit";
 import type { MyToken } from "@/lib/my-tokens";
 
 // The directory against mocked hooks: the asset list (useAssets), the wallet's own tokens with their
@@ -160,6 +160,15 @@ describe("Tokens (/tokens)", () => {
         expect(tickers("token-row").slice(0, 2)).toEqual(["GUILD", "PAGE"]);
     });
 
+    it("a token without a logo (the placeholder) draws its letter disc", async () => {
+        m.assets = [asset("PAGE", OTHER, { logo: TOKEN_LOGO_PLACEHOLDER })];
+        renderPage();
+
+        const row = await screen.findByTestId("token-row");
+        expect(within(row).getByTestId("token-letter-disc")).toHaveTextContent("P");
+        expect(row.querySelector("img")).toBeNull();
+    });
+
     it("has no 'Created by you' group without a wallet", async () => {
         renderPage();
 
@@ -175,14 +184,35 @@ describe("Created by you", () => {
         m.address = ME;
     });
 
-    it("pins the wallet's tokens on top and leaves them out of All tokens", async () => {
+    it("pins the wallet's tokens on top and lists the rest as 'Other tokens'", async () => {
         m.mine.tokens = [mine(HONEY, ME), mine(WAX, "")];
         renderPage();
 
         const group = await screen.findByRole("region", { name: "Created by you" });
         expect(within(group).getByRole("heading", { name: "Created by you · 2" })).toBeInTheDocument();
         expect(tickers("my-token-row")).toEqual(["HONEY", "WAX"]);
+        const others = screen.getByRole("region", { name: "Other tokens" });
+        expect(within(others).getByRole("heading", { name: "Other tokens · 3" })).toBeInTheDocument();
         expect(tickers("token-row")).toEqual(["PAGE", "GUILD", "VDL"]);
+        expect(screen.queryByRole("region", { name: "All tokens" })).not.toBeInTheDocument();
+    });
+
+    it("keeps 'All tokens' when the wallet created none", async () => {
+        renderPage();
+
+        const all = await screen.findByRole("region", { name: "All tokens" });
+        expect(within(all).getByRole("heading", { name: "All tokens · 5" })).toBeInTheDocument();
+        expect(screen.queryByRole("region", { name: "Created by you" })).not.toBeInTheDocument();
+    });
+
+    it("keeps 'All tokens' when the search hides the wallet's tokens", async () => {
+        m.query = "q=page";
+        m.mine.tokens = [mine(HONEY, ME)];
+        renderPage();
+
+        const all = await screen.findByRole("region", { name: "All tokens" });
+        expect(within(all).getByRole("heading", { name: "All tokens · 1" })).toBeInTheDocument();
+        expect(screen.queryByRole("region", { name: "Created by you" })).not.toBeInTheDocument();
     });
 
     it.each([
@@ -246,6 +276,7 @@ describe("Created by you", () => {
 
         await screen.findByRole("region", { name: "Created by you" });
         expect(screen.queryByRole("region", { name: "All tokens" })).not.toBeInTheDocument();
+        expect(screen.queryByRole("region", { name: "Other tokens" })).not.toBeInTheDocument();
     });
 });
 
