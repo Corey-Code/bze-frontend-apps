@@ -258,7 +258,7 @@ export function HoldersPool({asset, onPoolKnown}: { asset: Asset; onPoolKnown?: 
                         <chakra.span color={ts.muted} fontSize="15px">Pays several rewards at once. Anyone can add more.</chakra.span>
                     </Flex>
                     {apr && (
-                        <Flex direction="column" align="flex-end" gap="4px" data-testid="holders-pool-apr">
+                        <Flex direction="column" align={{base: "flex-start", md: "flex-end"}} gap="4px" data-testid="holders-pool-apr">
                             <chakra.span
                                 fontVariantNumeric="tabular-nums"
                                 fontSize="36px"
