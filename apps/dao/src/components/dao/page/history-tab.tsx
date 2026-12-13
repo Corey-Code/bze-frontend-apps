@@ -105,7 +105,7 @@ export const HistoryTab = ({deps, daoId, daoAddress, nameOf, creator}: HistoryTa
                                 data-testid="history-item"
                                 data-icon={described.icon}
                             >
-                                <chakra.span display={{base: 'none', md: 'block'}} fontSize="13px" color="hg.text.faint" pt="9px" title={formatDateTime(event.time)} data-testid="history-time">{when}</chakra.span>
+                                <chakra.span display={{base: 'none', md: 'block'}} fontSize="13px" color="hg.text.faint" pt="9px" title={formatDateTime(event.time, new Date(nowMs))} data-testid="history-time">{when}</chakra.span>
                                 <chakra.span boxSize="36px" borderRadius="10px" bg="color-mix(in srgb, var(--chakra-colors-hg-accent) 12%, transparent)" color="hg.link" display="inline-flex" alignItems="center" justifyContent="center" aria-hidden>
                                     <Icon size={17} />
                                 </chakra.span>

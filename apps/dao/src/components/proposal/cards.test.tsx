@@ -182,8 +182,8 @@ describe("TimelinePanel and MoneyPanel", () => {
         expect(within(items[0]).getByTestId("timeline-block")).toHaveTextContent("block 100");
         expect(items.map((i) => i.getAttribute("data-dot"))).toEqual(["done", "next", "later", "later"]);
         expect(items[2]).toHaveTextContent("Settled: counted, and if it passed its actions run");
-        expect(items[2]).toHaveTextContent(/From .* UTC, by anyone/);
-        expect(items[3]).toHaveTextContent(/^If the actions fail, anyone can retry until thenUntil /);
+        expect(items[2]).toHaveTextContent("From 30 Oct, 11:20 UTC, by anyone");
+        expect(items[3]).toHaveTextContent(/^If the actions fail, anyone can retry until thenUntil 13 Nov, 11:20 UTC/);
     });
 
     it("Deposit and cost as rows", () => {

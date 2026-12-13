@@ -1,5 +1,5 @@
 import {describe, expect, it} from "vitest";
-import {countdown, headerClock, membersCount, pagePill, shortStampOf, spaced, stampOf, stateCard, tallyWithYes} from "./proposal-view";
+import {countdown, deadlineOf, headerClock, membersCount, pagePill, shortStampOf, spaced, stampOf, stateCard, tallyWithYes} from "./proposal-view";
 import {tallyView} from "./proposal-tally";
 import {CONFIG} from "@/test/proposal-fixtures";
 import type {ScanOutcome, SettleAttempt} from "./proposal-model";
@@ -22,11 +22,15 @@ describe("pagePill", () => {
 });
 
 describe("dates and the countdown", () => {
-    it("writes the timeline's and the header's forms in UTC", () => {
-        expect(stampOf(END)).toBe("22 Nov 2026 13:00 UTC");
-        expect(shortStampOf(END)).toBe("22 Nov, 13:00 UTC");
-        expect(stampOf(null)).toBe("");
-        expect(stampOf("not a date")).toBe("");
+    it("writes one date-time text in UTC: the year only when it is not the current one", () => {
+        const now = new Date(NOW);
+        for (const of of [stampOf, shortStampOf, deadlineOf]) {
+            expect(of(END, now)).toBe("22 Nov, 13:00 UTC");
+            expect(of("2025-11-22T13:00:00.000Z", now)).toBe("22 Nov 2025, 13:00 UTC");
+            expect(of(END, new Date("2027-01-02T00:00:00Z"))).toBe("22 Nov 2026, 13:00 UTC");
+            expect(of(null, now)).toBe("");
+            expect(of("not a date", now)).toBe("");
+        }
     });
 
     it("counts down in its two largest units, and says nothing once past", () => {
@@ -91,7 +95,7 @@ describe("stateCard", () => {
         const card = stateCard(failed, passing, NOW, false)!;
         expect(card).toMatchObject({kind: "retry", tone: "danger", title: "Passed · execution failed"});
         expect(card.text).toContain("(message failed)");
-        expect(card.text).toContain("until 6 Dec 2026, 13:00 UTC");
+        expect(card.text).toContain("until 6 Dec, 13:00 UTC");
         const stale = stateCard(failed, passing, NOW, false, "", "It passed, but the nomination went out of date.")!;
         expect(stale).toMatchObject({kind: "retry", title: "Passed · execution failed", text: "It passed, but the nomination went out of date."});
         const late = stateCard(failed, passing, Date.parse("2026-12-07T00:00:00Z"), false)!;

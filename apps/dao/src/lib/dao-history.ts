@@ -1,3 +1,4 @@
+import {dateTimeText} from '@bze/bze-ui-kit';
 import type {ScanDaoEvent} from './dao-types';
 import {boardAddress} from './dao-shell';
 
@@ -180,20 +181,11 @@ function describe(event: Pick<ScanDaoEvent, 'type' | 'attrs'>, context: HistoryC
     }
 }
 
-const utcDay = (date: Date): string => date.toISOString().slice(0, 10);
-
 /**
- * The time column of a history row, in UTC like the rest of the app: "Today 09:12", "18 Nov 14:40", and the
- * year too when it is not this year ("18 Nov 2025 14:40"); empty when the time is missing or unreadable.
+ * The time column of a history row, in UTC like the rest of the app: "29 Nov, 12:29 UTC", with the year when it is
+ * not the year of `nowMs` ("18 Nov 2025, 14:40 UTC"); empty when the time is missing or unreadable.
  */
 export function historyTime(iso: string | null | undefined, nowMs: number): string {
     if (!iso) return '';
-    const date = new Date(iso);
-    if (Number.isNaN(date.getTime())) return '';
-    const now = new Date(nowMs);
-    const time = date.toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit', timeZone: 'UTC'});
-    if (utcDay(date) === utcDay(now)) return `Today ${time}`;
-    const sameYear = date.getUTCFullYear() === now.getUTCFullYear();
-    const day = date.toLocaleDateString('en-GB', {day: 'numeric', month: 'short', ...(sameYear ? {} : {year: 'numeric'}), timeZone: 'UTC'});
-    return `${day} ${time}`;
+    return dateTimeText(iso, {utc: true, now: new Date(nowMs)});
 }
