@@ -314,6 +314,14 @@ export interface StakingFilters {
 export const DEFAULT_STAKING_FILTERS: StakingFilters = {search: '', kind: 'all', verifiedOnly: true, showFinished: false};
 
 /**
+ * The filters the page opens with for a `?search=` link. A link with a search turns "Verified only"
+ * off: the Factory links here with a new token's ticker, and its reward is not verified yet.
+ */
+export function filtersFromSearchParam(search: string): StakingFilters {
+    return search.trim() ? {...DEFAULT_STAKING_FILTERS, search, verifiedOnly: false} : {...DEFAULT_STAKING_FILTERS, search};
+}
+
+/**
  * The explore list after the search, the kind chip and the two toggles. Keeps the order. Native
  * staking hides while a search is active, so only the matching rewards show (a Factory link
  * searches for one token's rewards).

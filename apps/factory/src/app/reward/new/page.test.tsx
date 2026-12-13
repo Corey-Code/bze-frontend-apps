@@ -500,7 +500,8 @@ describe("Create a simple reward (/reward/new)", { timeout: 20_000 }, () => {
             expect(await screen.findByText("0000000000000007")).toBeInTheDocument();
 
             expect(screen.getByRole("link", { name: /Explorer/ })).toHaveAttribute("href", "https://explorer.test/txs/HASH1");
-            const stakingUrl = `https://dex.test/staking?search=${encodeURIComponent("TOK/BZE LP")}`;
+            // the id read back from the tx: Stake on DEX opens that reward on the DEX
+            const stakingUrl = `https://dex.test/staking/details?id=${encodeURIComponent("simple:0000000000000007")}`;
             const recommended = screen.getByTestId("done-recommended");
             const dexLink = within(recommended).getByRole("link", { name: /Stake on DEX/ });
             expect(dexLink).toHaveAttribute("href", stakingUrl);
