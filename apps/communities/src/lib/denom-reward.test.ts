@@ -6,9 +6,9 @@ const app = (key: string, href: string, disabled = false) => ({key, name: key, h
 const DENOM = "factory/bze1creator/tok";
 
 describe("factoryDenomRewardLink", () => {
-    it("points to the Factory manage page of the token, with the denom URL-encoded", () => {
+    it("points to the Factory form that creates the token's holders pool, with the denom URL-encoded", () => {
         expect(factoryDenomRewardLink(DENOM, [app("dex", "https://dex.getbze.com"), app("factory", "https://testnet-factory.getbze.com/")]))
-            .toBe("https://testnet-factory.getbze.com/manage/token?denom=factory%2Fbze1creator%2Ftok");
+            .toBe("https://testnet-factory.getbze.com/denom-reward/new?denom=factory%2Fbze1creator%2Ftok");
     });
 
     it("gives no link when the Factory is excluded or disabled", () => {

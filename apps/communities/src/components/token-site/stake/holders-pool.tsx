@@ -101,7 +101,8 @@ function YourPosition({asset, item, onAction}: PositionProps) {
     const pending = claimableCoins(position);
     const share = position ? poolShare(position.participant.amount, denomReward.staked_amount) : undefined;
     const currentHour = hourEpochInfo ? Number(hourEpochInfo.current_epoch) : undefined;
-    const reasons = Array.from(new Set([blockers.stake, position ? blockers.claim : ""].filter(Boolean)));
+    // "Ready to claim: Nothing yet." already says why Claim all is off; don't repeat it below.
+    const reasons = Array.from(new Set([blockers.stake, position && pending.length > 0 ? blockers.claim : ""].filter(Boolean)));
     const amount = (uAmount: string) => walletAmount(uAmountToBigNumberAmount(uAmount, asset.decimals));
 
     return (
@@ -258,7 +259,7 @@ export function HoldersPool({asset, onPoolKnown}: { asset: Asset; onPoolKnown?: 
                         <chakra.span color={ts.muted} fontSize="15px">Pays several rewards at once. Anyone can add more.</chakra.span>
                     </Flex>
                     {apr && (
-                        <Flex direction="column" align="flex-end" gap="4px" data-testid="holders-pool-apr">
+                        <Flex direction="column" align={{base: "flex-start", md: "flex-end"}} gap="4px" data-testid="holders-pool-apr">
                             <chakra.span
                                 fontVariantNumeric="tabular-nums"
                                 fontSize="36px"
@@ -277,7 +278,9 @@ export function HoldersPool({asset, onPoolKnown}: { asset: Asset; onPoolKnown?: 
                 <Grid templateColumns="repeat(auto-fit, minmax(min(150px, 100%), 1fr))" gap="12px">
                     <Stat label="Total staked">{amount(denomReward.staked_amount)}</Stat>
                     <Stat label="Unlock time">{denomReward.lock > 0 ? formatDays(denomReward.lock) : "Instant"}</Stat>
-                    <Stat label="Minimum stake">{amount(denomReward.min_stake)}</Stat>
+                    <Stat label="Minimum stake">
+                        {uAmountToBigNumberAmount(denomReward.min_stake, asset.decimals).gt(0) ? amount(denomReward.min_stake) : "None"}
+                    </Stat>
                 </Grid>
                 {addRewards && (
                     <Box>

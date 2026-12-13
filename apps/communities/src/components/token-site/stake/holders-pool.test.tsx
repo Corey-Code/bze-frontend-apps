@@ -130,7 +130,7 @@ describe("HoldersPool", () => {
 
         expect(screen.getByTestId("holders-pool-empty")).toHaveTextContent("No holders pool yet");
         const link = screen.getByRole("link", {name: "Start a holders pool"});
-        expect(link).toHaveAttribute("href", "https://factory.example/manage/token?denom=factory%2Fbze1owner%2Fupage");
+        expect(link).toHaveAttribute("href", "https://factory.example/denom-reward/new?denom=factory%2Fbze1owner%2Fupage");
         expect(link).toHaveAttribute("target", "_blank");
         expect(getDenomRewardSchedules).not.toHaveBeenCalled();
     });
@@ -149,6 +149,15 @@ describe("HoldersPool", () => {
         expect(screen.getByTestId("holders-pool")).toHaveTextContent("Minimum stake100 PAGE");
         expect(screen.getByRole("link", {name: "Add rewards to the pool"}))
             .toHaveAttribute("href", "https://factory.example/denom-reward/schedule?denom=factory%2Fbze1owner%2Fupage");
+    });
+
+    it("says None for a pool without a minimum stake", async () => {
+        pool.item = item({denomReward: {...item().denomReward, min_stake: "0"}});
+        renderPool();
+        await screen.findByTestId("holders-pool-prizes");
+
+        expect(screen.getByTestId("holders-pool")).toHaveTextContent("Minimum stakeNone");
+        expect(screen.getByTestId("holders-pool")).not.toHaveTextContent("Minimum stake0 PAGE");
     });
 
     it("shows the estimated APR when every reward has a price", async () => {
@@ -202,6 +211,17 @@ describe("HoldersPool", () => {
         expect(screen.getByRole("button", {name: "Stake more"})).toBeEnabled();
         expect(screen.getByRole("button", {name: "Claim all"})).toBeEnabled();
         expect(screen.getByRole("button", {name: "Unstake"})).toBeEnabled();
+    });
+
+    it("says nothing is ready to claim once, without repeating it under the buttons", async () => {
+        pool.item = item({position: position("5000000000")});
+        renderPool();
+
+        const panel = await screen.findByTestId("holders-pool-position");
+        expect(panel).toHaveTextContent("Ready to claimNothing yet.");
+        expect(screen.getByRole("button", {name: "Claim all"})).toBeDisabled();
+        expect(panel).not.toHaveTextContent("Nothing to claim yet.");
+        expect(screen.queryByTestId("holders-pool-blockers")).not.toBeInTheDocument();
     });
 
     it("draws staking and claiming in the token's primary colour and keeps Unstake neutral on the card", async () => {

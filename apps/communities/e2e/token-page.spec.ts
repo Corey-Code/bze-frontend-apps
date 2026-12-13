@@ -167,7 +167,7 @@ test("a token without a holders pool says so and links to the Factory to start o
 
     await expect(page.getByTestId("holders-pool-empty")).toContainText("No holders pool yet");
     await expect(page.getByRole("link", {name: "Start a holders pool"}))
-        .toHaveAttribute("href", `https://testnet-factory.getbze.com/manage/token?denom=${encodeURIComponent(VIDULUM)}`);
+        .toHaveAttribute("href", `https://testnet-factory.getbze.com/denom-reward/new?denom=${encodeURIComponent(VIDULUM)}`);
 });
 
 // Two NOAD burns (1,000 and 500) among a BZE one, as the burner's history lists them, with the
