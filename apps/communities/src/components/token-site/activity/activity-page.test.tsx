@@ -113,13 +113,22 @@ describe("activityStats", () => {
     it("shows a factory token's holders, 24h moves, supply and creation", () => {
         const stats = activityStats(token({created_time: "2026-10-09T10:00:00Z"}), "NOAD", 6, false);
 
-        expect(stats.map((stat) => [stat.label, stat.value])).toEqual([
-            ["Holders", "8"],
-            ["Transfers · 24h", "9"],
-            ["Moved · 24h", "1,198.87 NOAD"],
-            ["Supply", "1,000,880 NOAD"],
-            ["Created", "Oct 9, 2026"],
+        expect(stats.map((stat) => [stat.label, stat.value, stat.unit])).toEqual([
+            ["Holders", "8", undefined],
+            ["Transfers · 24h", "9", undefined],
+            ["Moved · 24h", "1,198.87", "NOAD"],
+            ["Supply", "1,000,880", "NOAD"],
+            ["Created", "Oct 9, 2026", undefined],
         ]);
+        expect(stats.every((stat) => stat.title === undefined)).toBe(true);
+    });
+
+    it("gives a number too long for a tile the short form, with the full one on hover", () => {
+        const stats = activityStats(token({supply: "21000000123456", transfers_24h: {count: 1, amount: "99999999999"}}), "NOAD", 6, false);
+
+        expect(stats.find((stat) => stat.id === "supply")).toMatchObject({value: "21M", unit: "NOAD", title: "21,000,000.123456 NOAD"});
+        expect(stats.find((stat) => stat.id === "moved")).toMatchObject({value: "99,999.999999", unit: "NOAD"});
+        expect(stats.find((stat) => stat.id === "moved")?.title).toBeUndefined();
     });
 
     it("says what is unknown yet", () => {
@@ -154,7 +163,7 @@ describe("activityStats", () => {
     it("shows where an IBC token comes from instead of its creation", () => {
         const stats = activityStats(token({origin_chain: {chain_id: "lumen-testnet", name: null, logo_url: null, status: null}}), "ULMN", 6, true);
 
-        expect(stats.slice(3).map((stat) => [stat.label, stat.value])).toEqual([["On BeeZee", "1,000,880 ULMN"], ["Comes from", "lumen-testnet"]]);
+        expect(stats.slice(3).map((stat) => [stat.label, stat.value, stat.unit])).toEqual([["On BeeZee", "1,000,880", "ULMN"], ["Comes from", "lumen-testnet", undefined]]);
     });
 });
 
@@ -186,6 +195,10 @@ describe("ActivityPage", () => {
 
         const supply = await screen.findByTestId("activity-stat-supply");
         expect(supply).toHaveTextContent("1,000,880 NOAD");
+        // The number stays whole on one line; the ticker after it may wrap under it.
+        const number = within(supply).getByText("1,000,880");
+        expect(number).toHaveStyle({whiteSpace: "nowrap"});
+        expect(within(supply).getByText("NOAD")).not.toHaveStyle({whiteSpace: "nowrap"});
         expect(supply).not.toHaveTextContent("admin can still mint");
         expect(supply).not.toHaveTextContent("minting off");
 
