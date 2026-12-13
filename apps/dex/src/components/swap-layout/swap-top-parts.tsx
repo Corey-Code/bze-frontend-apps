@@ -22,12 +22,8 @@ export interface RecentSwap {
 /** The swaps of one transaction (a multi-hop swap shares one timestamp). */
 export interface RecentSwapGroup {
     key: string;
-    /** "Sep 9, 2026" */
-    day: string;
-    /** "Sep 9" */
-    shortDay: string;
-    /** "11:26 AM" */
-    time: string;
+    /** When it ran, as ui-kit's dateTimeText: "9 Sep, 11:26" ("9 Sep 2025, 11:26" in another year). */
+    when: string;
     swaps: RecentSwap[];
 }
 
@@ -70,7 +66,7 @@ const SwapsTable = ({ groups }: { groups: RecentSwapGroup[] }) => (
                 {groups.flatMap((group) => group.swaps.map((swap) => (
                     <tr key={swap.key}>
                         <chakra.td {...td} fontFamily="mono" fontSize="12px" color="hg.text.muted" whiteSpace="nowrap">
-                            {group.shortDay} · {group.time}
+                            {group.when}
                         </chakra.td>
                         <chakra.td {...td}><Paid swap={swap} /></chakra.td>
                         <chakra.td {...td}><Got swap={swap} /></chakra.td>
@@ -87,23 +83,20 @@ const SwapsLines = ({ groups }: { groups: RecentSwapGroup[] }) => (
     <Flex direction="column" maxH="400px" overflowY="auto" css={showOnlyIn(['centered'])}>
         {groups.flatMap((group) => group.swaps.map((swap) => (
             <Flex key={swap.key} justify="space-between" align="center" gap="4px 12px" wrap="wrap" px="4px" py="12px" borderTopWidth="1px" borderColor="hg.divider" fontSize="14px">
-                <chakra.span fontFamily="mono" fontSize="12px" color="hg.text.muted">{group.shortDay} · {group.time}</chakra.span>
+                <chakra.span fontFamily="mono" fontSize="12px" color="hg.text.muted">{group.when}</chakra.span>
                 <chakra.span textAlign="end"><Paid swap={swap} /> → <Got swap={swap} /></chakra.span>
             </Flex>
         )))}
     </Flex>
 );
 
-/** C-3: rows grouped by day, each transaction's swaps on one inset tile; scrolls inside the card. */
+/** C-3: each transaction's swaps on one inset tile under its date-time; scrolls inside the card. */
 const SwapsByDay = ({ groups }: { groups: RecentSwapGroup[] }) => (
     <Flex direction="column" gap="8px" flex="1" minH="0" overflowY="auto" css={showOnlyIn(['split'], 'flex')}>
-        {groups.map((group, idx) => (
+        {groups.map((group) => (
             <Flex key={group.key} direction="column" gap="8px">
-                {(idx === 0 || groups[idx - 1].day !== group.day) && (
-                    <chakra.span fontSize="12px" fontWeight="600" color="hg.text.faint">{group.day}</chakra.span>
-                )}
                 <Flex direction="column" gap="8px" bg="hg.inset" borderRadius="12px" px="14px" py="12px">
-                    <chakra.span fontFamily="mono" fontSize="11px" color="hg.text.faint">{group.time}</chakra.span>
+                    <chakra.span fontFamily="mono" fontSize="11px" color="hg.text.faint">{group.when}</chakra.span>
                     {group.swaps.map((swap) => (
                         <Flex key={swap.key} align="center" gap="10px" wrap="wrap" fontSize="14px">
                             <TokenLogo src={swap.paidLogo} symbol={swap.paidTicker} size="6" circular={true} />
@@ -122,7 +115,7 @@ const SwapsByDay = ({ groups }: { groups: RecentSwapGroup[] }) => (
 
 /**
  * Your Recent Swaps: one card with its loading and empty states, and the list drawn the way the
- * layout wants it (A table, B lines, C-3 day groups; the other two are hidden by CSS).
+ * layout wants it (A table, B lines, C-3 tiles; the other two are hidden by CSS).
  */
 export const RecentSwapsCard = ({ groups, isLoading }: RecentSwapsCardProps) => (
     <HgCard

@@ -20,7 +20,7 @@ import {
     HistoryOrder,
     getAddressHistory, getTradingViewIntervals,
     getChainName,
-    formatUsdAmount, intlDateFormat,
+    formatUsdAmount, dateTimeText,
     useBalance, useBZETx, useToast, useAssetPrice,
     calculateAmountFromPrice, calculatePricePerUnit, calculateTotalAmount, getMinAmount,
     TradeViewChart,
@@ -215,8 +215,9 @@ const TradingPageContent = () => {
     const orderTypeColor = useCallback((type: string) => {
         return type === ORDER_TYPE_BUY ? 'hg.down' : 'hg.up';
     }, [])
-    const formattedDateFromTimestamp = useCallback((timestamp: BigNumber|bigint|string, ms?: boolean) => {
-        return intlDateFormat.format(new Date(toBigNumber(timestamp).multipliedBy(ms ? 1000 : 1).toNumber()))
+    // The chain's market history counts executed_at in seconds, the aggregator's (My History) in milliseconds.
+    const formattedDateFromTimestamp = useCallback((timestamp: BigNumber|bigint|string, inSeconds?: boolean) => {
+        return dateTimeText(toBigNumber(timestamp).multipliedBy(inSeconds ? 1000 : 1).toNumber())
     }, [])
 
     const dailyVolume = useMemo(() => {

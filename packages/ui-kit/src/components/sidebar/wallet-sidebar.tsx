@@ -30,7 +30,7 @@ import type {AssetBalance} from "../../hooks/useBalances";
 import {useAsset} from "../../hooks/useAssets";
 import {isIbcDenom, isLpDenom} from "../../utils/denom";
 
-import {amountToUAmount, prettyAmount, uAmountToAmount, uAmountToBigNumberAmount} from "../../utils/amount";
+import {amountToUAmount, prettyAmount, uAmountToBigNumberAmount} from "../../utils/amount";
 import {getChainNativeAssetDenom} from "../../constants/assets";
 import {sanitizeNumberInput} from "../../utils/number";
 import {validateBZEBech32Address} from "../../utils/address";
@@ -373,7 +373,7 @@ export const WalletSendForm = ({balances, onClose, selectedTicker}: WalletSendFo
                             </Text>
                             <VStack gap="2px" align="end">
                                 <DrawerMono size={14}>
-                                    {uAmountToAmount(selectedCoin.amount, selectedCoin.decimals)} {selectedCoin.ticker}
+                                    {prettyAmount(uAmountToBigNumberAmount(selectedCoin.amount, selectedCoin.decimals))} {selectedCoin.ticker}
                                 </DrawerMono>
                                 {selectedCoin.USDValue.gt(0) && (
                                     <Text fontSize="12px" color="hg.text.faint">

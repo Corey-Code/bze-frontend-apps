@@ -29,6 +29,8 @@ const mocks = vi.hoisted(() => ({
     bzePrice: 0,
     // The taker fee useFeeEstimate resolves (in the denom the chain takes it in).
     takerFee: undefined as { denom: string; amount: string } | undefined,
+    // What getAddressSwapHistory returns for the connected wallet.
+    swapHistory: [] as unknown[],
 }));
 
 vi.mock("@interchain-kit/react", () => ({
@@ -102,7 +104,7 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => {
             mocks.useCanAffordTx(input);
             return { canAfford: true, shortfalls: [], shortOnFees: false, message: "", gasFee: zeroGas, isLoading: false };
         },
-        getAddressSwapHistory: async () => [],
+        getAddressSwapHistory: async () => mocks.swapHistory,
         // The home page's market list and BZE price; empty here, the swap card is under test.
         useMarkets: () => ({ markets: mocks.markets, getMarketData: () => undefined, isLoading: false }),
         useAssetPrice: () => ({ price: new BigNumber(mocks.bzePrice), hasPrice: mocks.bzePrice > 0, isLoading: false }),
@@ -203,6 +205,7 @@ beforeEach(() => {
     mocks.halted = new Set();
     mocks.paused = [];
     mocks.bzePrice = 0;
+    mocks.swapHistory = [];
     localStorage.clear();
 });
 
@@ -958,5 +961,35 @@ describe("Swap page with the swap message paused", () => {
 
         expect(screen.queryByText("This action is paused on BeeZee for now.")).toBeNull();
         expect(screen.getByRole("button", { name: "Swap" })).toBeEnabled();
+    });
+});
+
+describe("Your Recent Swaps", () => {
+    /** One aggregator swap row; executed_at is milliseconds. */
+    function swapAt(executedAt: number) {
+        return {
+            order_id: 1, price: "0.0002", base_volume: "100", quote_volume: "0.02", executed_at: String(executedAt),
+            order_type: "sell", maker: "bze1maker", taker: "bze1test", pool_id: "1", base: "ubze", quote: "uusdc",
+        };
+    }
+
+    // Timestamps are built from local fields, so the expected text holds in every time zone.
+    it("shows each swap's date-time as one local 24 h text, with the year when it is not this year, in all three layouts", async () => {
+        setupBzeUsdc();
+        mocks.swapHistory = [swapAt(new Date(2025, 11, 3, 23, 31).getTime())];
+        renderSwap();
+
+        // A table, B lines and C-3 tiles are all in the DOM (two hidden by CSS).
+        expect(await screen.findAllByText("3 Dec 2025, 23:31")).toHaveLength(3);
+        expect(screen.queryByText(/Dec 3/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/11:31 PM/)).not.toBeInTheDocument();
+    });
+
+    it("leaves the year out for a swap from this year", async () => {
+        setupBzeUsdc();
+        mocks.swapHistory = [swapAt(new Date(new Date().getFullYear(), 2, 5, 9, 7).getTime())];
+        renderSwap();
+
+        expect(await screen.findAllByText("5 Mar, 09:07")).toHaveLength(3);
     });
 });
