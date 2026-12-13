@@ -25,6 +25,8 @@ const errorsMap: { [key: string]: string } = {
     "validator for this address is currently jailed": "This validator is jailed, so its unbonding can not be cancelled until it is unjailed.",
     "unbonding delegation is already processed": "This unbonding has already completed, so it can not be cancelled any more. Refresh the page.",
     "unbonding delegation entry is not found at block height": "This unbonding entry no longer exists — it may have completed or been cancelled already. Refresh the page.",
+    // Redelegate (cosmos x/staking ErrTransitiveRedelegation): stake moved into the source validator is still maturing
+    "redelegation to this validator already in progress": "Stake that was just moved to this validator can't be moved again until the earlier move completes.",
     // v8.3.0 refusals. The chain's raw texts are matched by substring (prefixes vary).
     // IBC rate limit (x/ratelimit, outgoing transfer over the daily quota)
     "exceeds quota": "This transfer is over today's limit for this route. Try a smaller amount or try again later.",
@@ -80,6 +82,37 @@ const errorsMap: { [key: string]: string } = {
 const UNPAID_FEE = /spendable balance .*is smaller than .*insufficient funds/;
 const MESSAGE_FAILURE = "failed to execute message";
 
+// Failures that never reach the chain: the wallet, the connection, our own encoders. Matched
+// case-insensitively by substring, after the chain's keys. Only wallet-specific phrases: a chain log
+// that merely mentions "locked" or "not connected" must pass through unchanged.
+// Sourced (read in code): "the request was rejected" and "this site is not connected" are what BeePocket
+// answers a dapp (beepocket extension/src/dapp: service.ts:344, handlers/sign-direct.ts:46,
+// handlers/key.ts:158 and :80; its lock timeout is only a code, "locked-timeout", with no text);
+// "failed to retrieve account from signer", "signer address does not match", "signers mismatch" and
+// "signer mismatched" are the signer checks in useTx; "no encoder found for type" is interchainjs;
+// "account sequence mismatch" is the cosmos-sdk ante handler.
+// Guessed from memory of the wallets (not verifiable here): Keplr/Leap "request rejected", WalletConnect
+// "user rejected", "wallet is locked" / "keplr is locked" / "unlock your wallet", and the browser's
+// "failed to fetch", "networkerror", "load failed", "fetch failed", "econnrefused", "econnreset".
+// interchain-kit's "Request Rejected" is only a connect-modal header (react/modal/views/Reject.js), not a
+// thrown sign error, so it is not a source for any of these.
+const WALLET_AND_NETWORK: Array<[RegExp, string]> = [
+    [/the request was rejected|request rejected|user rejected/i,
+        "You declined the request in your wallet. Try again when you are ready."],
+    [/account sequence mismatch/i,
+        "This was sent too soon after another transaction, while the wallet was still counting it. Wait a few seconds and try again."],
+    [/no encoder found for type/i,
+        "Your wallet can't send this kind of action yet. Please report it to the BZE team."],
+    [/this site is not connected/i,
+        "Your wallet is not connected to this site. Reconnect it and try again."],
+    [/failed to retrieve account from signer|signer address does not match|signers mismatch|signer mismatched/i,
+        "Your wallet account changed. Reconnect your wallet and try again."],
+    [/wallet is locked|keplr is locked|unlock your wallet|locked-timeout/i,
+        "Your wallet is locked or disconnected. Unlock or reconnect it and try again."],
+    [/failed to fetch|fetch failed|networkerror|network error|network request failed|load failed|econnrefused|econnreset|socket hang up/i,
+        "The connection to the network dropped. Check your connection and try again."],
+];
+
 export const prettyError = (err: string|undefined): string|undefined => {
     if (!err) return undefined;
 
@@ -94,6 +127,12 @@ export const prettyError = (err: string|undefined): string|undefined => {
     for (const [key, value] of Object.entries(errorsMap)) {
         if (err.includes(key)) {
             return value;
+        }
+    }
+
+    for (const [pattern, text] of WALLET_AND_NETWORK) {
+        if (pattern.test(err)) {
+            return text;
         }
     }
 

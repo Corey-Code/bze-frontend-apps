@@ -27,6 +27,9 @@ import {
     useAssetMarkets,
     useMarket,
     Notice,
+    useDaoAdmin,
+    daoPageHref,
+    getDaoApp,
 } from "@bze/bze-ui-kit";
 import {useNavigation} from "@/hooks/useNavigation";
 import {LiquidityPoolSDKType} from "@bze/bzejs/bze/tradebin/store";
@@ -277,6 +280,8 @@ export function AssetDetails({ asset, surface = 'inset' }: { asset: Asset; surfa
     // (v8.3.0); the supply is then fixed too. Unknown (loading, failed, another denom) is undefined.
     const [lookup, setLookup] = useState<{ denom: string; authority: FactoryDenomAuthority | undefined } | undefined>(undefined)
     const authority = lookup?.denom === asset.denom ? lookup.authority : undefined
+    // A DAO as admin is named and its supply changes need a vote; loading or a failed lookup keeps the address.
+    const {dao: daoAdmin} = useDaoAdmin(authority?.admin || undefined)
 
     const {assetMarketsData, asset24hTradedVolume: marketsVolume, assetMarkets} = useAssetMarkets(asset.denom)
     const {assetPools, asset24HoursVolume: lpVolume, assetPoolsData} = useAssetLiquidityPools(asset.denom)
@@ -377,11 +382,21 @@ export function AssetDetails({ asset, surface = 'inset' }: { asset: Asset; surfa
                     <BlockTitle icon={<LuFactory size={16}/>} title="Factory Details"/>
                     <Grid gridTemplateColumns={{ base: '1fr', sm: 'repeat(2, minmax(0, 1fr))' }} gap="10px">
                         <InfoTile label="Creator" mono link surface={surface}>{assetCreatorAddress}</InfoTile>
-                        <InfoTile label="Admin" mono link surface={surface}>{authority === undefined ? '…' : authority.admin !== '' ? authority.admin : 'Nobody'}</InfoTile>
+                        <InfoTile label="Admin" mono={!daoAdmin} link surface={surface}>
+                            {authority === undefined ? '…' : authority.admin === '' ? 'Nobody' : daoAdmin ? (
+                                <chakra.a href={daoPageHref(getDaoApp().href, daoAdmin.id)} target="_blank" rel="noopener noreferrer" color="hg.link" title={authority.admin} data-testid="dao-admin-link">
+                                    Run by DAO {daoAdmin.name}
+                                </chakra.a>
+                            ) : authority.admin}
+                        </InfoTile>
                     </Grid>
 
                     {/* Admin Warning/Notice */}
-                    {authority === undefined ? null : authority.admin !== '' && authority.mintable ? (
+                    {authority === undefined ? null : authority.admin !== '' && authority.mintable && daoAdmin ? (
+                        <Notice status="info" title="Supply changes need a DAO vote">
+                            The admin is DAO {daoAdmin.name}: new tokens can only be minted, or existing ones burned, through a decision of that DAO.
+                        </Notice>
+                    ) : authority.admin !== '' && authority.mintable ? (
                         <Notice status="warning" title="Centralized Supply Control">
                             This token has an admin who can mint new tokens or burn existing ones, potentially affecting the total supply.
                         </Notice>

@@ -10,6 +10,8 @@ import {
     truncateAddress,
     HgCard,
     StatusPill,
+    dateTimeText,
+    shortDurationText,
 } from '@bze/bze-ui-kit';
 import type {UnbondingDelegationSDKType} from '@bze/bzejs/cosmos/staking/v1beta1/staking';
 import type {ValidatorSDKType} from '@bze/bzejs/cosmos/staking/v1beta1/staking';
@@ -32,15 +34,17 @@ interface UnbondingDelegationsProps {
     uncheckedValidators?: string[];
     /** After a cancel (sent or failed): reload the unbonding list and the delegations. */
     onActionComplete?: () => void;
+    /** The clock, in milliseconds since epoch; tests pass a fixed one. */
+    clock?: () => number;
 }
 
-export function UnbondingDelegations({unbondingDelegations, allValidators, logos, uncheckedValidators, onActionComplete}: UnbondingDelegationsProps) {
+export function UnbondingDelegations({unbondingDelegations, allValidators, logos, uncheckedValidators, onActionComplete, clock = Date.now}: UnbondingDelegationsProps) {
     const {nativeAsset} = useAssets();
     const decimals = nativeAsset?.decimals ?? 6;
-    // Capture "now" once at mount rather than calling the impure Date.now() during render.
-    // Unbonding countdowns are day-granular and the list re-fetches on chain events, so a
-    // per-render clock read isn't needed. The cancel dialog re-checks the clock before sending.
-    const [now] = useState(() => Date.now());
+    // Capture "now" once at mount rather than reading the impure clock during render. The list
+    // re-fetches on chain events, which remounts the countdowns with a fresh clock; the cancel
+    // dialog re-checks the clock before sending.
+    const [now] = useState(clock);
     const [toCancel, setToCancel] = useState<{entries: UnbondingEntryView[]; skipped: number} | null>(null);
     // Bumped on each open so the dialog remounts with fresh local state.
     const [modalNonce, setModalNonce] = useState(0);
@@ -92,8 +96,7 @@ export function UnbondingDelegations({unbondingDelegations, allValidators, logos
             <Grid templateColumns={{base: 'minmax(0, 1fr)', md: 'repeat(auto-fill, minmax(340px, 1fr))'}} gap={{base: '12px', md: '16px'}}>
                 {entries.map((entry) => {
                     const amountHuman = uAmountToBigNumberAmount(entry.balance, decimals);
-                    const timeRemaining = entry.completionTime.getTime() - now;
-                    const daysRemaining = Math.ceil(timeRemaining / (1000 * 60 * 60 * 24));
+                    const secondsLeft = (entry.completionTime.getTime() - now) / 1000;
 
                     return (
                         <HgCard
@@ -117,7 +120,7 @@ export function UnbondingDelegations({unbondingDelegations, allValidators, logos
                                     </chakra.strong>
                                     {entry.jailed && <StatusPill tone="danger">Jailed</StatusPill>}
                                 </Flex>
-                                <UnbondingTag completed={entry.completed} daysLeft={daysRemaining} />
+                                <UnbondingTag completed={entry.completed} secondsLeft={secondsLeft} />
                             </Flex>
 
                             <InfoRow label="Amount">
@@ -126,7 +129,7 @@ export function UnbondingDelegations({unbondingDelegations, allValidators, logos
 
                             <Flex align="center" gap="6px" fontSize="12px" color="hg.text.faint">
                                 <LuClock size={12} aria-hidden />
-                                {entry.completed ? 'Completed' : `Completes ${entry.completionTime.toLocaleDateString()}`}
+                                {entry.completed ? 'Completed' : `Completes ${dateTimeText(entry.completionTime, {now: new Date(now)})}`}
                             </Flex>
 
                             <Flex direction="column" gap="6px">
@@ -169,9 +172,9 @@ export function UnbondingDelegations({unbondingDelegations, allValidators, logos
     );
 }
 
-/** An unbonding entry's state: amber "Nd left" while it runs, green "Ready" once it completed. */
-export function UnbondingTag({completed, daysLeft}: {completed: boolean; daysLeft: number}) {
+/** An unbonding entry's state: amber "3d left" / "45 min left" while it runs, green "Ready" once it completed. */
+export function UnbondingTag({completed, secondsLeft}: {completed: boolean; secondsLeft: number}) {
     return completed
         ? <StatusPill tone="success">Ready</StatusPill>
-        : <StatusPill tone="warning">{`${daysLeft}d left`}</StatusPill>;
+        : <StatusPill tone="warning">{`${shortDurationText(secondsLeft)} left`}</StatusPill>;
 }

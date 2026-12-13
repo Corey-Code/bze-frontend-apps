@@ -52,6 +52,7 @@ export function DaoAdminDetails({ dao }: { dao: Dao }) {
 /** Under an address field: the DAO line when the (valid) address is a DAO's account; nothing otherwise. */
 export function DaoAddressNote({ address }: { address: string }) {
     const trimmed = address.trim()
-    const { dao } = useDaoAdmin(validateBZEBech32Address(trimmed).isValid ? trimmed : undefined)
+    // An empty field has nothing to check yet.
+    const { dao } = useDaoAdmin(trimmed !== '' && validateBZEBech32Address(trimmed).isValid ? trimmed : undefined)
     return dao ? <DaoAdminSummary dao={dao} showController /> : null
 }

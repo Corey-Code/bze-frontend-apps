@@ -18,6 +18,7 @@ import {
     FeaturedCard,
     hgVariant,
     IconTile,
+    plural,
 } from '@bze/bze-ui-kit';
 import {useChain} from '@interchain-kit/react';
 import {WalletState} from '@interchain-kit/core';
@@ -26,6 +27,8 @@ import {cosmos} from '@bze/bzejs';
 import {LuGift, LuCheck, LuWallet} from 'react-icons/lu';
 import {ValidatorAvatar} from './validator-avatar';
 import {ProgressLine, StakingDialog} from '@/components/ui/staking/dialog';
+import {claimedRewardsFromTx, claimedRewardsText} from '@/lib/claimed-rewards';
+import {showTxSuccess} from '@/lib/tx-toast';
 
 export interface ValidatorRewardEntry {
     validatorAddress: string;
@@ -42,7 +45,7 @@ interface ClaimRewardsModalProps {
 }
 
 export function ClaimRewardsModal({isOpen, onClose, rewardEntries, onSuccess}: ClaimRewardsModalProps) {
-    const {nativeAsset} = useAssets();
+    const {nativeAsset, denomTicker, denomDecimals} = useAssets();
     const {address, status, connect} = useChain(getChainName());
     const isConnected = status === WalletState.Connected;
     const {tx, progressTrack} = useSDKTx();
@@ -124,9 +127,24 @@ export function ClaimRewardsModal({isOpen, onClose, rewardEntries, onSuccess}: C
                 })
             );
 
-            const success = await tx(messages);
+            const validatorCount = selectedValidators.size;
+            const success = await tx(messages, {
+                successToast: false,
+                // The amount paid is in the tx's events: rewards keep growing until the block, so
+                // the pending amount read before signing would be out of date.
+                onSuccess: (res) => {
+                    const claimed = claimedRewardsFromTx(res);
+                    showTxSuccess(
+                        toast,
+                        res,
+                        'Rewards claimed',
+                        claimed
+                            ? `Claimed ${claimedRewardsText(claimed, {ticker: denomTicker, decimals: denomDecimals})} from ${validatorCount} ${plural(validatorCount, 'validator', 'validators')}`
+                            : undefined,
+                    );
+                },
+            });
             if (success) {
-                toast.success('Rewards claimed!', `Claimed ${prettyAmount(selectedRewardsHuman)} ${nativeAsset?.ticker} from ${selectedValidators.size} validator${selectedValidators.size > 1 ? 's' : ''}`);
                 onSuccess();
             }
         } catch (e) {

@@ -403,7 +403,7 @@ describe("Airdrop tokens to a list of wallets", { timeout: 20_000 }, () => {
         expect(batchRows()[0]).toBe("100 wallets · 100 TOKSending…");
 
         approve(false);
-        await waitFor(() => expect(within(txPanel()).getByText("You declined in the wallet")).toBeInTheDocument());
+        await waitFor(() => expect(within(txPanel()).getByText("Not sent")).toBeInTheDocument());
         expect(batchRows()[0]).toBe("100 wallets · 100 TOKWaiting");
         expect(loadMultiSendRun()?.batches[0]).toEqual({ id: 1, count: 100, total: "100000000", status: "pending" });
         // The panel's actions replace the run's while it is up.

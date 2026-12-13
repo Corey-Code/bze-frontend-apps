@@ -182,7 +182,7 @@ const Body = ({deps, data, wallet, nowMs, onRetryScan, refresh, version, peek, o
                     )}
                     <Slot order={3}>
                         <WhatItDoes
-                            actions={actions} raw={model.msgs} voting={model.status === 'VOTING'} formatCoin={coins.format} nameOf={nameOf} daoOf={daoOf} memberCount={memberCount}
+                            actions={actions} raw={model.msgs} voting={model.status === 'VOTING'} status={model.status} formatCoin={coins.format} nameOf={nameOf} daoOf={daoOf} memberCount={memberCount}
                             executed={model.status === 'EXECUTED'} staleAccepts={staleAccepts}
                             subDaos={subDaos ? {state: subDaos.state, created: created.data, fee} : undefined}
                         />

@@ -222,7 +222,9 @@ describe("rewards directory: a token's rewards", () => {
         renderPage();
 
         const [running, waiting, finished] = await screen.findAllByTestId("simple-reward-row");
-        expect(within(running).getByText("#000000000005")).toBeInTheDocument();
+        // The id without its leading zeros, as the DEX shows it; /rewards keeps its three columns.
+        expect(within(running).getByTestId("simple-reward-id")).toHaveTextContent(/^#5$/);
+        expect(running).toHaveAttribute("data-layout", "columns");
         expect(within(running).getByTestId("reward-spec")).toHaveTextContent("Unlock 3d · Min 1K TOK · Running");
         expect(within(running).getByTestId("simple-reward-facts")).toHaveTextContent("2 BZE / day · 26 / 30 days");
         expect(within(running).getByRole("link", { name: "Extend" })).toHaveAttribute("href", "/reward/extend?id=000000000005");

@@ -41,7 +41,7 @@ export const FlowMessage = ({state, progress, onRecheck, sentTitle, subject = 'p
         case 'failed':
             return (
                 <div data-testid="action-error">
-                    <Notice status="danger" title={state.kind === 'cleanup' && state.batches ? `The clean-up stopped after ${state.batches} ${state.batches === 1 ? 'batch' : 'batches'}` : 'Nothing was sent'}>{state.error}</Notice>
+                    <Notice status="danger" title={state.kind === 'cleanup' && state.batches ? `The clean-up stopped after ${state.batches} ${state.batches === 1 ? 'batch' : 'batches'}` : 'Not sent'}>{state.error}</Notice>
                 </div>
             );
         case 'unconfirmed':

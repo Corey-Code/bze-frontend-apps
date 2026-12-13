@@ -338,6 +338,28 @@ describe("token page", () => {
         expect(screen.getByRole("button", { name: "Mint 6 TOK" })).toBeEnabled();
     });
 
+    it("mint: an invalid amount says why at once, without leaving the field; an empty one stays quiet", async () => {
+        await renderSettled();
+        await userEvent.click(screen.getByRole("button", { name: "Mint" }));
+        const input = screen.getByPlaceholderText("e.g. 1000");
+        // Empty: the button waits, no error yet.
+        expect(screen.getByRole("button", { name: "Mint TOK" })).toBeDisabled();
+        expect(screen.queryByText("Amount is required.")).not.toBeInTheDocument();
+
+        await userEvent.type(input, "0");
+        expect(input).toHaveFocus();
+        expect(screen.getByText("Amount must be greater than zero.")).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Mint TOK" })).toBeDisabled();
+
+        await userEvent.clear(input);
+        await userEvent.type(input, "1.1234567");
+        expect(screen.getByText(/^At most 6 decimal places/)).toBeInTheDocument();
+
+        await userEvent.clear(input);
+        expect(screen.queryByText(/^At most 6 decimal places/)).not.toBeInTheDocument();
+        expect(screen.queryByText("Amount is required.")).not.toBeInTheDocument();
+    });
+
     it("an unknown denom gets the not-found state and queries nothing", () => {
         m.query = { denom: `factory/${OWNER}/missing` };
         renderPage();
@@ -458,6 +480,8 @@ describe("token page", () => {
         await renderSettled();
         expect(screen.getByTestId("daily-prize-line")).toHaveTextContent("50 BZE / day · 27 / 30 days");
         expect(screen.getByTestId("reward-spec")).toHaveTextContent("Unlock 5d · Paying daily");
+        // The half-width card puts the actions on their own row under the facts.
+        expect(screen.getByTestId("compounded-item")).toHaveAttribute("data-layout", "stacked");
         expect(returnOf(within(screen.getByTestId("daily-prize-line")).getByRole("link", { name: "Extend" }).getAttribute("href")).get("return")).toBe(TOKEN_PAGE);
         expect(screen.getByRole("link", { name: "Add daily prize" })).toHaveAttribute("href", expect.stringMatching(/^\/denom-reward\/schedule\?denom=/));
         const actions = within(screen.getByTestId("compounded-actions"));
@@ -494,6 +518,9 @@ describe("token page", () => {
         expect(within(screen.getByTestId("compounded-actions")).queryByRole("link", { name: "Airdrop" })).not.toBeInTheDocument();
         const rows = screen.getAllByTestId("simple-reward-row");
         expect(rows).toHaveLength(2);
+        // The id without its leading zeros, and the actions on their own row in the half-width card.
+        expect(within(rows[0]).getByTestId("simple-reward-id")).toHaveTextContent(/^#1$/);
+        expect(rows[0]).toHaveAttribute("data-layout", "stacked");
         expect(within(rows[0]).getByRole("link", { name: "Extend" })).toHaveAttribute("href", expect.stringMatching(/^\/reward\/extend\?id=000000000001&return=/));
         expect(within(rows[0]).getByRole("link", { name: "Airdrop" })).toHaveAttribute("href", expect.stringMatching(/^\/airdrop\?to=stakers&denom=.*&id=000000000001&return=/));
         const details = within(rows[0]).getByRole("link", { name: /DEX/ });

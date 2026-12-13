@@ -25,7 +25,7 @@ const bze = (amount: number) => ({ denom: "ubze", amount: new BigNumber(amount).
 function stakingData(staked: number, rewards: number): NativeStakingData {
     return {
         averageApr: "12",
-        unlockDuration: "21",
+        unlockSeconds: 21 * 86_400,
         totalStaked: bze(1_000_000),
         minAmount: bze(0),
         averageDailyDistribution: bze(5_000),

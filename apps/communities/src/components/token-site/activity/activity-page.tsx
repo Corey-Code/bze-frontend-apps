@@ -5,6 +5,7 @@ import {chakra, Flex} from "@chakra-ui/react";
 import {type Asset, DEFAULT_DENOM_BRANDING, isIbcDenom, useAssets} from "@bze/bze-ui-kit";
 
 import {useScanToken, useScanTokenEvents, useScanTokenHolders, useTokenActivity} from "@/hooks/token-activity";
+import {type DenomAuthority, useDenomAuthority} from "@/hooks/token-site/useDenomAuthority";
 import {useSupplySplit} from "@/hooks/token-site/useSupplySplit";
 import {tokenPagePath, useDenomParam} from "@/hooks/useNavigation";
 import {formatUnits, type ScanToken, tokenHolderPath, tokenTxPath} from "@/lib/token-activity";
@@ -34,10 +35,22 @@ const createdDate = (time: string | null): string | undefined => {
 };
 
 /**
+ * The note under a factory token's supply, from the chain's authority. None while it is loading, so
+ * no wrong note flashes. When the node didn't answer, the admin BZE Scan indexed stands in.
+ */
+const supplyNote = (token: ScanToken, authority?: DenomAuthority): string | undefined => {
+    if (!authority) return undefined;
+    if (authority.admin === undefined) return token.admin ? "admin can still mint" : "fixed: no admin";
+    if (authority.admin === "") return "fixed: no admin";
+
+    return authority.mintable === false ? "minting off" : "admin can still mint";
+};
+
+/**
  * The header's five numbers: holders, transfers and amount moved in 24 hours, then the supply and
  * the creation date of a factory token, or what came over and where from for an IBC token.
  */
-export function activityStats(token: ScanToken, ticker: string, exponent: number, ibc: boolean): InnerStat[] {
+export function activityStats(token: ScanToken, ticker: string, exponent: number, ibc: boolean, authority?: DenomAuthority): InnerStat[] {
     const supply = token.supply ? `${formatUnits(token.supply, exponent)} ${ticker}` : "—";
     const stats: InnerStat[] = [
         {
@@ -61,7 +74,7 @@ export function activityStats(token: ScanToken, ticker: string, exponent: number
     const created = createdDate(token.created_time);
     return [
         ...stats,
-        {id: "supply", label: "Supply", value: supply, note: token.admin ? "admin can still mint" : "fixed: no admin"},
+        {id: "supply", label: "Supply", value: supply, note: supplyNote(token, authority)},
         {id: "created", label: "Created", value: created ?? "—", note: created ? "on BeeZee" : "not indexed yet"},
     ];
 }
@@ -196,6 +209,7 @@ function HistoryTabPanel({asset}: { asset: Asset }) {
 function ActivityContent({asset}: { asset: Asset }) {
     const ibc = isIbcDenom(asset.denom);
     const stats = useScanToken(asset.denom);
+    const authority = useDenomAuthority(ibc ? "" : asset.denom);
     const [picked, setPicked] = useState<ActivityTab>("activity");
     // IBC tokens have no History (their events live on their own chain).
     const tab = ibc && picked === "history" ? "activity" : picked;
@@ -226,7 +240,7 @@ function ActivityContent({asset}: { asset: Asset }) {
             {stats.isError ? (
                 <ErrorCard onRetry={() => void stats.refetch()}>Couldn&apos;t load the {asset.ticker} numbers. BZE Scan didn&apos;t answer.</ErrorCard>
             ) : stats.data ? (
-                <StatGrid stats={activityStats(stats.data, asset.ticker, asset.decimals, ibc)}/>
+                <StatGrid stats={activityStats(stats.data, asset.ticker, asset.decimals, ibc, authority)}/>
             ) : (
                 <StatsSkeleton/>
             )}

@@ -28,6 +28,7 @@ import {
 } from 'react-icons/lu'
 import { AppLink, GradientText, HeroGlow, Shimmer, TokenLogo, hgVariant, useToast, type AppKey } from '@bze/bze-ui-kit'
 import { useNavigation } from '@/hooks/useNavigation'
+import { TokenDisc } from '@/components/ui/token-disc'
 import type { NextAction, NextIcon, NextTarget } from '@/lib/next-actions'
 
 export interface DoneAvatar {
@@ -159,7 +160,7 @@ function Avatar({ avatar }: { avatar: DoneScreenProps['avatar'] }) {
                     borderRadius="full"
                     boxShadow="0 0 0 8px {colors.app.subtle}, 0 24px 60px -16px {colors.app.border}"
                 >
-                    <TokenLogo src={t.logo} symbol={t.ticker} size="80px" />
+                    <TokenLogo src={t.logo} symbol={t.ticker} size="80px" customFallback={<TokenDisc ticker={t.ticker} size={80} />} />
                 </Box>
             ))}
             <Circle

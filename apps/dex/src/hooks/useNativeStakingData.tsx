@@ -6,7 +6,7 @@ import {
     getChainName, NativeStakingData,
     getAddressNativeDelegatedBalance, getAddressNativeTotalRewards, getAddressUnbondingDelegationsSummary,
     getAnnualProvisions, getDistributionParams, getStakingParams, getStakingPool,
-    calcNativeStakingApr, parseUnbondingDays,
+    calcNativeStakingApr, parseDurationSeconds,
     useAssets,
 } from "@bze/bze-ui-kit";
 import BigNumber from "bignumber.js";
@@ -38,8 +38,7 @@ export function useNativeStakingData() {
             const apr = calcNativeStakingApr(stakingPool, distrParams.community_tax, annualProvisions)
             const data: NativeStakingData = {
                 averageApr: apr,
-                unlockDuration: parseUnbondingDays(stakingParams.unbonding_time as string),
-                unlockSeconds: new BigNumber((stakingParams.unbonding_time as string).split("s")[0] || 0).toNumber(),
+                unlockSeconds: parseDurationSeconds(stakingParams.unbonding_time as string) ?? undefined,
                 totalStaked: {
                     amount: new BigNumber(stakingPool.bonded_tokens),
                     denom: nativeAsset.denom
