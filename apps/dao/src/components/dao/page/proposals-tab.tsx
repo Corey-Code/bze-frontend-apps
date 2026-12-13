@@ -90,13 +90,14 @@ interface RowsProps {
     grouped: boolean;
     nowMs: number;
     nameOf: NameOf;
-    /** The close time of a finished row, by row id, once read (`loadRowCloseTimes`). */
-    closed: Record<string, string>;
+    /** The close times of the finished rows, by row id (`loadRowCloseTimes`); 'loading' while they are read. */
+    closed: Record<string, string> | 'loading';
 }
 
-const whenOf = (row: ProposalRow, nowMs: number, closed: Record<string, string>) => {
-    const at = closed[row.id];
-    return whenLine(row, nowMs, formatRelative(row.votingEnd, nowMs), formatDay(row.votingEnd), at ? {time: at, day: formatDay(at)} : null);
+const whenOf = (row: ProposalRow, nowMs: number, closed: Record<string, string> | 'loading') => {
+    const at = closed === 'loading' ? null : closed[row.id];
+    const close: Parameters<typeof whenLine>[4] = closed === 'loading' ? (rowNeedsCloseTime(row) ? 'loading' : null) : at ? {time: at, day: formatDay(at)} : null;
+    return whenLine(row, nowMs, formatRelative(row.votingEnd, nowMs), formatDay(row.votingEnd), close);
 };
 const NO_TIMES: Record<string, string> = {};
 const byOf = (row: ProposalRow, nameOf: NameOf) => (row.proposer ? `by ${nameOf(row.proposer) ?? boardAddress(row.proposer)}` : '');
@@ -250,7 +251,7 @@ export const ProposalsTab = ({deps, daoId, nameOf, newProposal = false}: {deps: 
     const reads = deps.closeTimes;
     const needClose = rows.filter(rowNeedsCloseTime).map((r) => r.id).join(',');
     const closeRead = useAsync(reads && needClose ? `${daoId}|${needClose}` : null, () => loadRowCloseTimes(reads!, rows));
-    const closedTimes = closeRead.data ?? NO_TIMES;
+    const closedTimes = closeRead.loading ? 'loading' : closeRead.data ?? NO_TIMES;
     const empty = !loading && !failed && !needsScan && rows.length === 0;
     // Scan orders a numbered page active first; an older Scan (by cursor) lists newest first, so no rule there.
     const grouped = filter === 'all' && list.mode === 'pages';

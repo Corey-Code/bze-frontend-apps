@@ -171,15 +171,18 @@ export function resultLine(tally: ProposalTally | null): string {
  * The When cell. Voting: "Ends in 3 days", or "Voting ended 2 hours ago" once past its end. A finished row with
  * its close time (`closed`: the block it was settled or cancelled in, `day` written by the caller): "Settled
  * early on 28 Nov 2026" before its planned end, else "Voting ended 12 Nov 2026"; a cancelled row "Cancelled on
- * 1 Dec 2026", or just "Cancelled" while that time is unknown (never the planned end). Without the close time a
- * settled row says "Voting ended 12 Nov 2026", or "Closed before its planned end" while that end is still ahead.
+ * 1 Dec 2026", or just "Cancelled" while that time is unknown (never the planned end). While the close time is
+ * read (`closed` = 'loading') a settled row says just "Settled", so the planned end never shows first. Without
+ * it (no read, or a failed one) a settled row says "Voting ended 12 Nov 2026", or "Closed before its planned end"
+ * while that end is still ahead.
  * `relative` and `day` write the row's voting end ("in 3 days" / "2 hours ago", "12 Nov 2026").
  */
 export function whenLine(
     row: Pick<ProposalRow, 'status' | 'votingEnd'>, nowMs: number, relative: string, day: string,
-    closed?: {time: string; day: string} | null,
+    closed?: {time: string; day: string} | 'loading' | null,
 ): string {
-    if (row.status === 'CANCELLED') return closed?.day ? `Cancelled on ${closed.day}` : 'Cancelled';
+    const at = closed && closed !== 'loading' && closed.day ? closed : null;
+    if (row.status === 'CANCELLED') return at ? `Cancelled on ${at.day}` : 'Cancelled';
     if (!row.votingEnd) return '';
     const end = new Date(row.votingEnd).getTime();
     const future = end > nowMs;
@@ -189,7 +192,8 @@ export function whenLine(
         // within the last 45 s the relative time reads "just now": it is still ending, not some day
         return relative === 'just now' ? 'Ends in under a minute' : `Ends ${day}`;
     }
-    if (closed?.day) return new Date(closed.time).getTime() < end ? `Settled early on ${closed.day}` : `Voting ended ${day}`;
+    if (closed === 'loading') return 'Settled';
+    if (at) return new Date(at.time).getTime() < end ? `Settled early on ${at.day}` : `Voting ended ${day}`;
     if (future) return 'Closed before its planned end';
     return `Voting ended ${day}`;
 }

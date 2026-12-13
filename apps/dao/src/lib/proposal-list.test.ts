@@ -155,6 +155,13 @@ describe("whenLine", () => {
         expect(whenLine({status: "CANCELLED", votingEnd: "2026-12-01T12:00:00Z"}, NOW, "in 3 days", "1 Dec 2026", {time: "2026-11-27T08:00:00Z", day: "27 Nov 2026"})).toBe("Cancelled on 27 Nov 2026");
         expect(whenLine({status: "CANCELLED", votingEnd: "2026-12-01T12:00:00Z"}, NOW, "in 3 days", "1 Dec 2026")).toBe("Cancelled");
         expect(whenLine({status: "CANCELLED", votingEnd: "2026-11-01T12:00:00Z"}, NOW, "27 days ago", "1 Nov 2026", null)).toBe("Cancelled");
+        expect(whenLine({status: "CANCELLED", votingEnd: "2026-11-01T12:00:00Z"}, NOW, "27 days ago", "1 Nov 2026", "loading")).toBe("Cancelled");
+    });
+
+    it("while the close time is read a settled row says just 'Settled', never the planned end", () => {
+        expect(whenLine({status: "EXECUTED", votingEnd: "2026-11-12T10:00:00Z"}, NOW, "16 days ago", "12 Nov 2026", "loading")).toBe("Settled");
+        expect(whenLine({status: "EXPIRED", votingEnd: "2026-12-01T12:00:00Z"}, NOW, "in 3 days", "1 Dec 2026", "loading")).toBe("Settled");
+        expect(whenLine({status: "VOTING", votingEnd: "2026-12-01T12:00:00Z"}, NOW, "in 3 days", "1 Dec 2026", "loading")).toBe("Ends in 3 days");
     });
 });
 

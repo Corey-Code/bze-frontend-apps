@@ -1,5 +1,5 @@
 import {describe, expect, it, vi} from "vitest";
-import {closeSourceOf, closeTimeOf, createCloseTimes, loadRowCloseTimes, rowNeedsCloseTime, type CloseTimes} from "./close-times";
+import {closeSourceOf, createCloseTimes, loadRowCloseTimes, rowNeedsCloseTime, type CloseSource, type CloseTimes} from "./close-times";
 import {ScanUnavailableError, type ScanGetter} from "./dao-scan";
 import type {DaoProposalScan} from "./dao-proposal-scan";
 import type {ProposalRow, ScanOutcome, SettleAttempt} from "./proposal-model";
@@ -52,67 +52,48 @@ describe("createCloseTimes: block times from BZE Scan", () => {
         expect(get).toHaveBeenCalledTimes(5);
     });
 
-    it("reads a cancel block from the proposal's own answer and keeps it; a failed read is asked again", async () => {
+    it("reads where a proposal closed from its own answer and keeps it; a failed read is asked again", async () => {
         const detail = vi.fn<DaoProposalScan["detail"]>()
             .mockRejectedValueOnce(new ScanUnavailableError("down"))
-            .mockResolvedValue({cancelled_height: 300} as ScanProposalDetail);
+            .mockResolvedValue({status: "cancelled", cancelled_height: 300} as ScanProposalDetail);
         const reads = createCloseTimes(blockAt({}), {detail});
-        expect(await reads.cancelledHeight("9")).toBeNull();
-        expect(await reads.cancelledHeight("9")).toBe(300);
-        expect(await reads.cancelledHeight("9")).toBe(300);
+        expect(await reads.closeSource("9")).toBeNull();
+        expect(await reads.closeSource("9")).toEqual({height: 300});
+        expect(await reads.closeSource("9")).toEqual({height: 300});
         expect(detail).toHaveBeenCalledTimes(2);
         expect(detail).toHaveBeenCalledWith("9");
     });
+
+    it("a settled proposal's own answer: the first settle (its time, else its block), else the settle block of an older Scan", async () => {
+        const answer = (over: Partial<ScanProposalDetail>) => createCloseTimes(blockAt({}), {detail: vi.fn(async () => ({status: "executed", settled_height: 2000, ...over}) as ScanProposalDetail)});
+        const settle = (height: number, time: string) => ({height, tx_hash: null, time, status: "execution_failed", executed: false, execution_error: null, expedited_early: true});
+        expect(await answer({settles: [settle(1980, "2026-11-28T09:00:00Z"), settle(2000, "2026-12-02T10:00:00Z")]}).closeSource("1")).toEqual({time: "2026-11-28T09:00:00Z"});
+        expect(await answer({settles: [settle(1980, ""), settle(2000, "2026-12-02T10:00:00Z")]}).closeSource("1")).toEqual({height: 1980});
+        expect(await answer({}).closeSource("1")).toEqual({height: 2000});
+        expect(await answer({status: "voting"}).closeSource("1")).toBeNull();
+    });
 });
 
-const reader = (times: Record<number, string>, cancels: Record<string, number> = {}) => {
-    const reads = {
-        blockTime: vi.fn<CloseTimes["blockTime"]>(async (h) => times[h] ?? null),
-        cancelledHeight: vi.fn<CloseTimes["cancelledHeight"]>(async (id) => cancels[id] ?? null),
-    };
-    return reads;
-};
-
-describe("closeTimeOf: a proposal page's close time", () => {
-    it("settled early: Scan's time of the settle, without reading a block", async () => {
-        const reads = reader({});
-        const p = {status: "EXECUTED" as const, outcome: outcome({settledHeight: 1500, settles: [attempt({})]})};
-        expect(await closeTimeOf(reads, p)).toBe("2026-11-28T09:00:00Z");
-        expect(reads.blockTime).not.toHaveBeenCalled();
-    });
-
-    it("a retried execution keeps the first settle's date; the retry's block is never read", async () => {
-        const reads = reader({1700: "2026-12-02T10:00:00Z"});
-        const settles = [attempt({status: "EXECUTION_FAILED", executed: false}), attempt({height: 1700, time: "2026-12-02T10:00:00Z", expeditedEarly: false})];
-        const p = {status: "EXECUTED" as const, outcome: outcome({settledHeight: 1700, settles})};
-        expect(await closeTimeOf(reads, p)).toBe("2026-11-28T09:00:00Z");
-        expect(reads.blockTime).not.toHaveBeenCalled();
-        // a first settle without its time reads the first settle's block, still not the retry's
-        const untimed = {status: "EXECUTED" as const, outcome: outcome({settledHeight: 1700, settles: [attempt({time: null}), settles[1]]})};
-        await closeTimeOf(reads, untimed);
-        expect(reads.blockTime).toHaveBeenCalledWith(1500);
-        expect(reads.blockTime).not.toHaveBeenCalledWith(1700);
-    });
-
-    it("an older Scan without the settles: the settle block's time", async () => {
-        const reads = reader({1500: "2026-11-28T09:00:00Z"});
-        expect(await closeTimeOf(reads, {status: "REJECTED", outcome: outcome({settledHeight: 1500})})).toBe("2026-11-28T09:00:00Z");
-    });
-
-    it("cancelled: the cancel block's time", async () => {
-        const reads = reader({300: "2026-12-01T08:00:00Z"});
-        expect(await closeTimeOf(reads, {status: "CANCELLED", outcome: outcome({cancelledHeight: 300})})).toBe("2026-12-01T08:00:00Z");
-        expect(reads.blockTime).toHaveBeenCalledWith(300);
-    });
-
-    it("nothing while it votes, without Scan's outcome, or when the block cannot be read", async () => {
-        const reads = reader({});
-        expect(await closeTimeOf(reads, {status: "VOTING", outcome: outcome({settledHeight: 1500})})).toBeNull();
-        expect(await closeTimeOf(reads, {status: "EXECUTED", outcome: null})).toBeNull();
-        expect(await closeTimeOf(reads, {status: "CANCELLED", outcome: outcome({})})).toBeNull();
-        expect(await closeTimeOf(reads, {status: "EXECUTED", outcome: outcome({settledHeight: 1500})})).toBeNull();
+describe("closeSourceOf", () => {
+    it("the first settle's time, else its block (never the retry's), else an older Scan's settle block, else the cancel block", () => {
+        const settles = [attempt({status: "EXECUTION_FAILED", executed: false}), attempt({height: 1700, time: "2026-12-02T10:00:00Z"})];
+        expect(closeSourceOf({status: "EXECUTED", outcome: outcome({settledHeight: 1700, settles})})).toEqual({time: "2026-11-28T09:00:00Z"});
+        expect(closeSourceOf({status: "EXECUTED", outcome: outcome({settledHeight: 1700, settles: [attempt({time: null}), settles[1]]})})).toEqual({height: 1500});
+        expect(closeSourceOf({status: "REJECTED", outcome: outcome({settledHeight: 1500})})).toEqual({height: 1500});
         expect(closeSourceOf({status: "CANCELLED", outcome: outcome({cancelledHeight: 300})})).toEqual({height: 300});
     });
+
+    it("nothing while it votes, without Scan's outcome, or when Scan has no block", () => {
+        expect(closeSourceOf({status: "VOTING", outcome: outcome({settledHeight: 1500})})).toBeNull();
+        expect(closeSourceOf({status: "EXECUTED", outcome: null})).toBeNull();
+        expect(closeSourceOf({status: "CANCELLED", outcome: outcome({})})).toBeNull();
+        expect(closeSourceOf({status: "EXECUTED", outcome: outcome({})})).toBeNull();
+    });
+});
+
+const reader = (times: Record<number, string>, sources: Record<string, CloseSource> = {}) => ({
+    blockTime: vi.fn<CloseTimes["blockTime"]>(async (h) => times[h] ?? null),
+    closeSource: vi.fn<CloseTimes["closeSource"]>(async (id) => sources[id] ?? null),
 });
 
 describe("loadRowCloseTimes: the list's close times", () => {
@@ -121,19 +102,29 @@ describe("loadRowCloseTimes: the list's close times", () => {
     });
 
     it("a cancelled row reads the proposal's own answer for its cancel block, then that block's time", async () => {
-        const reads = reader({300: "2026-11-27T08:00:00Z"}, {"7": 300});
+        const reads = reader({300: "2026-11-27T08:00:00Z"}, {"7": {height: 300}});
         expect(await loadRowCloseTimes(reads, [row({id: "7", status: "CANCELLED"})])).toEqual({"7": "2026-11-27T08:00:00Z"});
-        expect(reads.cancelledHeight).toHaveBeenCalledWith("7");
+        expect(reads.closeSource).toHaveBeenCalledWith("7");
         expect(reads.blockTime).toHaveBeenCalledWith(300);
     });
 
-    it("a cancelled row whose reads fail is left out (the cell then says just 'Cancelled')", async () => {
+    it("a row whose reads fail is left out (a cancelled cell then says just 'Cancelled')", async () => {
         expect(await loadRowCloseTimes(reader({}), [row({id: "7", status: "CANCELLED"})])).toEqual({});
-        expect(await loadRowCloseTimes(reader({}, {"7": 300}), [row({id: "7", status: "CANCELLED"})])).toEqual({});
+        expect(await loadRowCloseTimes(reader({}, {"7": {height: 300}}), [row({id: "7", status: "CANCELLED"})])).toEqual({});
     });
 
-    it("an expedited settled row reads its settle block; other rows read nothing", async () => {
-        const reads = reader({1500: "2026-11-28T09:00:00Z"});
+    it("an expedited settled row after a retry is dated by its first settle, never by the list's settled_height (the retry's)", async () => {
+        const get = blockAt({1980: "2026-11-28T09:00:00Z", 2000: "2026-12-02T10:00:00Z"});
+        const settle = (height: number) => ({height, tx_hash: null, time: "", status: "execution_failed", executed: false, execution_error: null, expedited_early: true});
+        const detail = vi.fn<DaoProposalScan["detail"]>(async () => ({status: "executed", settled_height: 2000, settles: [settle(1980), settle(2000)]}) as unknown as ScanProposalDetail);
+        const reads = createCloseTimes(get, {detail});
+        expect(await loadRowCloseTimes(reads, [row({id: "1", expedited: true, settledHeight: 2000})])).toEqual({"1": "2026-11-28T09:00:00Z"});
+        expect(get).toHaveBeenCalledWith("blocks/1980", []);
+        expect(get).not.toHaveBeenCalledWith("blocks/2000", []);
+    });
+
+    it("a settle time from the answer needs no block read; rows that need no close time read nothing", async () => {
+        const reads = reader({}, {"1": {time: "2026-11-28T09:00:00Z"}});
         const rows = [
             row({id: "1", expedited: true, settledHeight: 1500}),
             row({id: "2", settledHeight: 1600}),
@@ -141,14 +132,14 @@ describe("loadRowCloseTimes: the list's close times", () => {
             row({id: "4", status: "REJECTED", expedited: true, settledHeight: null}),
         ];
         expect(await loadRowCloseTimes(reads, rows)).toEqual({"1": "2026-11-28T09:00:00Z"});
-        expect(reads.blockTime).toHaveBeenCalledTimes(1);
-        expect(reads.cancelledHeight).not.toHaveBeenCalled();
+        expect(reads.blockTime).not.toHaveBeenCalled();
+        expect(reads.closeSource).toHaveBeenCalledTimes(1);
         expect(rows.map(rowNeedsCloseTime)).toEqual([true, false, false, false]);
     });
 
     it("through the cached reader a page read again asks Scan nothing new", async () => {
         const get = blockAt({300: "2026-11-27T08:00:00Z"});
-        const detail = vi.fn<DaoProposalScan["detail"]>(async () => ({cancelled_height: 300}) as ScanProposalDetail);
+        const detail = vi.fn<DaoProposalScan["detail"]>(async () => ({status: "cancelled", cancelled_height: 300}) as ScanProposalDetail);
         const reads = createCloseTimes(get, {detail});
         const rows = [row({id: "7", status: "CANCELLED"})];
         await loadRowCloseTimes(reads, rows);

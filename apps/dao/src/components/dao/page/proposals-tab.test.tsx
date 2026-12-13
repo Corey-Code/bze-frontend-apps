@@ -44,6 +44,7 @@ function renderTab(d: ProposalDeps, {search = "tab=proposals", newProposal = fal
 }
 
 const table = () => screen.getByTestId("proposal-table");
+const ends = (i: number) => within(within(table()).getAllByTestId("proposal-row")[i]).getByTestId("row-ends");
 
 beforeEach(() => {
     nav.push.mockReset();
@@ -88,17 +89,33 @@ describe("the Proposals tab", () => {
             item(1, "executed", {expedited: true, settled_height: 1500}), item(2, "cancelled"), item(3, "executed", {settled_height: 1600}), item(4, "cancelled"),
         ], 4));
         const blockTime = vi.fn(async (h: number) => ({1500: "2026-10-28T09:00:00Z", 300: "2026-10-27T08:00:00Z"} as Record<number, string>)[h] ?? null);
-        const cancelledHeight = vi.fn(async (id: string) => (id === "2" ? 300 : null));
-        d.closeTimes = {blockTime, cancelledHeight};
+        const closeSource = vi.fn(async (id: string) => (id === "2" ? {height: 300} : id === "1" ? {height: 1500} : null));
+        d.closeTimes = {blockTime, closeSource};
         renderTab(d);
-        const rows = await within(table()).findAllByTestId("proposal-row");
-        await waitFor(() => expect(within(rows[0]).getByTestId("row-ends")).toHaveTextContent("Settled early on 28 Oct 2026"));
-        expect(within(rows[1]).getByTestId("row-ends")).toHaveTextContent("Cancelled on 27 Oct 2026");
-        expect(within(rows[2]).getByTestId("row-ends")).toHaveTextContent("Voting ended 1 Nov 2026");
+        await within(table()).findAllByTestId("proposal-row");
+        await waitFor(() => expect(ends(0)).toHaveTextContent("Settled early on 28 Oct 2026"));
+        expect(ends(1)).toHaveTextContent("Cancelled on 27 Oct 2026");
+        expect(ends(2)).toHaveTextContent("Voting ended 1 Nov 2026");
         // a cancel block that cannot be read: just "Cancelled", never the planned end
-        expect(within(rows[3]).getByTestId("row-ends")).toHaveTextContent(/^Cancelled$/);
+        expect(ends(3)).toHaveTextContent(/^Cancelled$/);
         expect(blockTime).not.toHaveBeenCalledWith(1600);
-        expect(cancelledHeight.mock.calls.map(([id]) => id).sort()).toEqual(["2", "4"]);
+        expect(closeSource.mock.calls.map(([id]) => id).sort()).toEqual(["1", "2", "4"]);
+    });
+
+    it("while the close times are read, those rows say just 'Settled' / 'Cancelled', never the planned end; a failed read keeps today's text", async () => {
+        const d = deps(numbered([item(1, "executed", {expedited: true, settled_height: 1500}), item(2, "cancelled"), item(3, "executed", {settled_height: 1600})], 3));
+        const waiting: ((source: {height: number} | null) => void)[] = [];
+        const closeSource = vi.fn(() => new Promise<{height: number} | null>((resolve) => { waiting.push(resolve); }));
+        d.closeTimes = {blockTime: vi.fn(async () => null), closeSource};
+        renderTab(d);
+        await within(table()).findAllByTestId("proposal-row");
+        expect(ends(0)).toHaveTextContent(/^Settled$/);
+        expect(ends(1)).toHaveTextContent(/^Cancelled$/);
+        expect(ends(2)).toHaveTextContent("Voting ended 1 Nov 2026");
+        await waitFor(() => expect(waiting).toHaveLength(2));
+        waiting.forEach((resolve) => resolve(null));
+        await waitFor(() => expect(ends(0)).toHaveTextContent("Voting ended 1 Nov 2026"));
+        expect(ends(1)).toHaveTextContent(/^Cancelled$/);
     });
 
     it("without the close-time reads a cancelled row says just 'Cancelled'", async () => {

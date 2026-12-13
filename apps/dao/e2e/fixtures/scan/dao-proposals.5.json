@@ -1,6 +1,6 @@
 {
-  "source": "hand-written (BFE-354 shape, not recorded): read only for its cancelled_height",
-  "recorded": "2026-11-26",
+  "source": "hand-written (Scan's DAO proposal shape, not recorded): read by the Proposals tab only for its cancelled_height",
+  "recorded": "2026-12-13",
   "method": "GET",
   "path": "/api/scan/dao-proposals/5",
   "query": {},
