@@ -13,6 +13,7 @@ import type {EncodeObject} from '@bze/bzejs/types';
 import {useAsync} from '@/hooks/useAsync';
 import type {ActionKind} from '@/hooks/useActionFlow';
 import {composeAdminActions} from '@/lib/actions/sub-dao';
+import {nominateEntry, withdrawEntry} from '@/lib/actions/admin';
 import {findAction} from '@/lib/actions/registry';
 import type {ActionDraft} from '@/lib/actions/types';
 import {isNominationStale, type NominationChain} from '@/lib/admin/nomination';
@@ -207,7 +208,7 @@ export const ExecutePanel = ({view, relations, wallet, locked, onSend}: OpProps 
 // ---- the handover ----
 
 /**
- * "Hand over": nominate a successor (the wallet stays admin until the nominee accepts) and, while one is
+ * "Change admin" (the nominate action's one name): nominate a successor (the wallet stays admin until the nominee accepts) and, while one is
  * pending, withdraw it. The chain takes one nomination at a time (1112), so the field gives way to that
  * sentence while one is pending.
  */
@@ -225,11 +226,11 @@ export const HandOverCard = ({view, wallet, locked, onSend}: OpProps) => {
     const nomineeDao = pending ? view.knownDaos.get(dao.pending_admin) : undefined;
 
     return (
-        <Card testId="hand-over-card" label="Hand over">
-            <Title>Hand over</Title>
+        <Card testId="hand-over-card" label={nominateEntry.label}>
+            <Title testId="hand-over-title">{nominateEntry.label}</Title>
             <chakra.div display="grid" gridTemplateColumns={{base: '1fr', md: 'repeat(2, minmax(0, 1fr))'}} gap="20px">
                 <Flex direction="column" gap="10px" minW="0" data-testid="nominate-panel">
-                    <Eyebrow>Nominate a successor</Eyebrow>
+                    <Eyebrow>Nominate</Eyebrow>
                     {pending && <Body testId="nominate-pending">{problem}</Body>}
                     {!pending && (
                         <chakra.label display="flex" flexDirection="column" gap="8px" fontSize="14px" fontWeight="600" color="fg" minW="0">
@@ -265,7 +266,7 @@ export const HandOverCard = ({view, wallet, locked, onSend}: OpProps) => {
                         {withdrawUnreadable && <chakra.p m="0" fontSize="13px" color="hg.danger.text" role="alert">{UNREADABLE}</chakra.p>}
                         <div>
                             <Button variant={hgVariant('secondary')} size="md" disabled={locked || withdrawUnreadable} onClick={() => onSend('withdraw', [withdrawMsg])} data-testid="withdraw-submit">
-                                Withdraw nomination
+                                {withdrawEntry.label}
                             </Button>
                         </div>
                     </Flex>
@@ -287,9 +288,9 @@ export const HandOverPanel = ({view, relations, wallet, locked, onSend}: OpProps
     const unreadable = unreadableOf(msg, view, coins.exact);
 
     return (
-        <Card testId="handover-panel" danger label="Hand the DAO to its voters">
+        <Card testId="handover-panel" danger label={`${nominateEntry.label} to its own voters`}>
             <Flex gap="10px" align="center" wrap="wrap">
-                <Title>Hand the DAO to its voters</Title>
+                <Title testId="handover-title">{`${nominateEntry.label} to its own voters`}</Title>
                 <Pill tone="danger" testId="handover-pill">Can&apos;t be undone</Pill>
             </Flex>
             <Body testId="handover-text">{handOverLine(dao)}</Body>
