@@ -216,6 +216,10 @@ describe("formatLockPeriod", () => {
     it("has nothing to show without a lock", () => {
         expect(formatLockPeriod(0)).toBeUndefined();
     });
+
+    it.each([[-1], [NaN]])("has nothing to show for %s days", (days) => {
+        expect(formatLockPeriod(days)).toBeUndefined();
+    });
 });
 
 describe("native staking's lock", () => {
