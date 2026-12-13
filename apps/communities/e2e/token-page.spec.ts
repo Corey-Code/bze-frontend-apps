@@ -281,7 +281,7 @@ test("a NOAD raffle shows its odds, pot and latest winners under the next burn",
     // Its own full-width card under the two burn cards, not inside Next burn.
     await expect(page.getByTestId("next-burn").getByTestId("raffle-card")).toHaveCount(0);
     await expect(page.getByTestId("burn-raffle")).toBeVisible();
-    await expect(card.getByTestId("raffle-copy")).toContainText("Each ticket has a 1 in 20 chance to win 50% of the pot.");
+    await expect(card.getByTestId("raffle-copy")).toContainText("Each entry has a 1 in 20 chance to win 50% of the pot. Contributions go into the pot.");
     await expect(card.getByTestId("raffle-odds")).toHaveText("1 in 20");
     await expect(card.getByTestId("raffle-pot")).toHaveText("480 NOAD");
     await expect(card.getByTestId("raffle-prize")).toHaveText("240 NOAD");
@@ -294,7 +294,7 @@ test("a NOAD raffle shows its odds, pot and latest winners under the next burn",
     await expect(winners.nth(1)).toContainText("200 NOAD");
 
     // No wallet in e2e: buying asks to connect one.
-    await card.getByRole("button", {name: "Buy tickets"}).click();
+    await card.getByRole("button", {name: "Contribute"}).click();
     await expect(page.getByRole("dialog", {name: "NOAD burn raffle"}).getByTestId("raffle-connect-prompt")).toBeVisible();
 });
 

@@ -536,7 +536,10 @@ describe("token page", () => {
     it("a running raffle shows its figures and the Burner link instead of Start raffle", async () => {
         m.raffles = [{ denom: DENOM, pot: "5000000", ticket_price: "1000000", chances: 10, ratio: "0.5", end_at: 10n }];
         await renderSettled();
-        expect(await screen.findByTestId("raffle-running")).toBeInTheDocument();
+        const running = await screen.findByTestId("raffle-running");
+        // The raffle's contribution wording, shared with Burner and Communities: no "ticket".
+        expect(running).toHaveTextContent("Contribution per entry");
+        expect(running).not.toHaveTextContent(/ticket/i);
         expect(screen.queryByRole("link", { name: "Start raffle" })).not.toBeInTheDocument();
         expect(within(screen.getByTestId("raffle-item")).getByRole("link", { name: /Burner/ })).toHaveAttribute("href", BURNER_HREF);
     });
