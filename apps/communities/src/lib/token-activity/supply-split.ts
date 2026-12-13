@@ -55,16 +55,20 @@ export function topWallets(holders: SplitHolder[], count = TOP_HOLDERS): SplitHo
 
 /**
  * Where T is (Holders tab): what is staked, what the reward programs still hold, what sits on the
- * DEX, the ten biggest wallets and everyone else. Every part is clamped at 0, so a snapshot older
- * than the live numbers never draws a negative part.
+ * DEX, the ten biggest wallets and everyone else. Staked, budgets and DEX are live; the top 10 come
+ * from the hourly holders snapshot, so coins a top-10 wallet staked after the snapshot would count
+ * twice. The snapshot part is therefore clamped to what the live parts leave of the supply, and every
+ * part is clamped at 0: the parts never add up to more than the supply, and never draw negative.
  */
 export function supplySplit(input: SupplySplitInput): SupplyPart[] {
     const supply = positive(input.supply);
     const staked = positive(input.staked);
     const budgets = BigNumber.max(positive(input.rewardsModuleBalance).minus(staked), 0);
     const dex = positive(input.dexModuleBalance);
-    const top10 = topWallets(input.holders).reduce<BigNumber>((sum, holder) => sum.plus(positive(holder.balance)), new BigNumber(0));
-    const rest = BigNumber.max(supply.minus(staked).minus(budgets).minus(dex).minus(top10), 0);
+    const live = BigNumber.max(supply.minus(staked).minus(budgets).minus(dex), 0);
+    const snapshotTop10 = topWallets(input.holders).reduce<BigNumber>((sum, holder) => sum.plus(positive(holder.balance)), new BigNumber(0));
+    const top10 = BigNumber.min(snapshotTop10, live);
+    const rest = live.minus(top10);
 
     const share = (amount: BigNumber) => (supply.gt(0) ? amount.div(supply).times(100).toNumber() : 0);
     const part = (key: SupplyPartKey, label: string, how: string, amount: BigNumber): SupplyPart => ({key, label, how, amount, share: share(amount)});
@@ -73,7 +77,7 @@ export function supplySplit(input: SupplySplitInput): SupplyPart[] {
         part("staked", "Staked", "holders pool + programs", staked),
         part("budgets", "Reward budgets", "rewards module − staked", budgets),
         part("dex", "On the DEX", "pools + open orders", dex),
-        part("top10", "Top 10", "biggest wallets, no modules", top10),
+        part("top10", "Top 10", "hourly snapshot, no modules", top10),
         part("rest", "Rest", "everyone else", rest),
     ];
 }
