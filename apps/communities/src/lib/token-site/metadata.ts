@@ -76,17 +76,26 @@ function pageDescription({name, ticker, description}: TokenHeadData): string {
     return text.length <= DESCRIPTION_MAX ? text : `${text.slice(0, DESCRIPTION_MAX - 1).trimEnd()}…`;
 }
 
+/** A page under the token's site (Activity, a transaction, a holder): its name in the tab and its own URL. */
+export interface TokenSubpage {
+    /** Put before the token in the title: "Activity · CoinTrunk (CTR) | BeeZee Communities". */
+    title: string;
+    /** The page's own URL, relative to `metadataBase`. */
+    path: string;
+}
+
 /**
  * The token page's head. A known token gets its own title, description and canonical URL (OG and
  * Twitter follow); anything that isn't a factory denom has no site and is kept out of search; a
- * factory denom without metadata keeps the site-wide texts with its own URL.
+ * factory denom without metadata keeps the site-wide texts with its own URL. A page under the token's
+ * site passes `page`: the same head, its name before the token's and its own URL.
  */
-export async function tokenPageMetadata(denom: string | undefined, source: TokenHeadSource): Promise<Metadata> {
+export async function tokenPageMetadata(denom: string | undefined, source: TokenHeadSource, page?: TokenSubpage): Promise<Metadata> {
     if (!denom || !denom.startsWith("factory/")) {
         return {robots: {index: false, follow: true}};
     }
 
-    const url = tokenPagePath(denom);
+    const url = page?.path ?? tokenPagePath(denom);
     const head = await source.get(denom);
     if (!head) {
         // openGraph replaces the layout's whole block, so it repeats the site-wide texts.
@@ -96,7 +105,7 @@ export async function tokenPageMetadata(denom: string | undefined, source: Token
         };
     }
 
-    const title = `${head.name} (${head.ticker}) | ${SITE_NAME}`;
+    const title = `${page ? `${page.title} · ` : ""}${head.name} (${head.ticker}) | ${SITE_NAME}`;
     const description = pageDescription(head);
 
     return {
@@ -115,28 +124,3 @@ export async function tokenPageMetadata(denom: string | undefined, source: Token
     };
 }
 
-/**
- * The head of a page under the token's site (Activity, a transaction, a holder): "Activity · CoinTrunk
- * (CTR) | BeeZee Communities", read from the same source as the token page. These pages serve factory
- * and IBC tokens; without metadata they keep the site-wide head, and any other denom is kept out of search.
- */
-export async function tokenSubpageMetadata(page: string, denom: string | undefined, source: TokenHeadSource): Promise<Metadata> {
-    if (!denom || !(denom.startsWith("factory/") || denom.startsWith("ibc/"))) {
-        return {robots: {index: false, follow: true}};
-    }
-
-    const head = await source.get(denom);
-    if (!head) {
-        return {};
-    }
-
-    const title = `${page} · ${head.name} (${head.ticker}) | ${SITE_NAME}`;
-    const description = pageDescription(head);
-
-    return {
-        title,
-        description,
-        openGraph: {type: "website", siteName: SITE_NAME, title, description, images: [SITE_OG_IMAGE]},
-        twitter: {card: "summary_large_image", title, description, images: [SITE_OG_IMAGE.url]},
-    };
-}

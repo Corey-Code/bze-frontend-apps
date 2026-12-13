@@ -58,7 +58,10 @@ export function topWallets(holders: SplitHolder[], count = TOP_HOLDERS): SplitHo
  * DEX, the ten biggest wallets and everyone else. Staked, budgets and DEX are live; the top 10 come
  * from the hourly holders snapshot, so coins a top-10 wallet staked after the snapshot would count
  * twice. The snapshot part is therefore clamped to what the live parts leave of the supply, and every
- * part is clamped at 0: the parts never add up to more than the supply, and never draw negative.
+ * part is clamped at 0, so no part is ever negative. Top 10 and Rest together never exceed that
+ * remainder: while the live parts fit in the supply, the parts add up to exactly the supply; when the
+ * live parts alone exceed it (they are read at slightly different moments), Top 10 and Rest are 0 and
+ * the total is the live parts' sum.
  */
 export function supplySplit(input: SupplySplitInput): SupplyPart[] {
     const supply = positive(input.supply);

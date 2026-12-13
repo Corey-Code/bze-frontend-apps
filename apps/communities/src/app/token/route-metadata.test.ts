@@ -23,12 +23,14 @@ import {generateMetadata as holderMetadata} from "./holder/page";
 
 const CTR = "factory/bze1owner/uctr";
 
-type GenerateMetadata = (props: {searchParams: Promise<{denom?: string | string[]}>}) => Promise<Metadata>;
+const ENCODED = "factory%2Fbze1owner%2Fuctr";
 
-const routes: Array<{route: string; generate: GenerateMetadata; title: string}> = [
-    {route: "/token/activity", generate: activityMetadata, title: "Activity · CoinTrunk (CTR) | BeeZee Communities"},
-    {route: "/token/tx", generate: txMetadata, title: "Transaction · CoinTrunk (CTR) | BeeZee Communities"},
-    {route: "/token/holder", generate: holderMetadata, title: "Holder · CoinTrunk (CTR) | BeeZee Communities"},
+type GenerateMetadata = (props: {searchParams: Promise<Record<string, string | string[]>>}) => Promise<Metadata>;
+
+const routes: Array<{route: string; generate: GenerateMetadata; extra: Record<string, string>; title: string; url: string}> = [
+    {route: "/token/activity", generate: activityMetadata, extra: {}, title: "Activity · CoinTrunk (CTR) | BeeZee Communities", url: `/token/activity?denom=${ENCODED}`},
+    {route: "/token/tx", generate: txMetadata, extra: {hash: "ABC123"}, title: "Transaction · CoinTrunk (CTR) | BeeZee Communities", url: `/token/tx?denom=${ENCODED}&hash=ABC123`},
+    {route: "/token/holder", generate: holderMetadata, extra: {address: "bze1holder"}, title: "Holder · CoinTrunk (CTR) | BeeZee Communities", url: `/token/holder?denom=${ENCODED}&address=bze1holder`},
 ];
 
 beforeEach(() => {
@@ -36,17 +38,24 @@ beforeEach(() => {
     get.mockReset().mockResolvedValue({name: "CoinTrunk", ticker: "CTR", description: ""});
 });
 
-describe.each(routes)("the $route tab title", ({generate, title}) => {
-    it("names the page and its token", async () => {
-        const metadata = await generate({searchParams: Promise.resolve({denom: CTR})});
+describe.each(routes)("the $route tab title", ({generate, extra, title, url}) => {
+    it("names the page and its token, with the page's own URL", async () => {
+        const metadata = await generate({searchParams: Promise.resolve({denom: CTR, ...extra})});
 
         expect(metadata.title).toBe(title);
+        expect(metadata.alternates?.canonical).toBe(url);
+        expect(metadata.openGraph).toMatchObject({title, url});
         expect(get).toHaveBeenCalledWith(CTR);
     });
 
     it("reads the first denom when the link repeats it", async () => {
-        expect((await generate({searchParams: Promise.resolve({denom: [CTR, "factory/bze1other/uoth"]})})).title).toBe(title);
+        expect((await generate({searchParams: Promise.resolve({denom: [CTR, "factory/bze1other/uoth"], ...extra})})).title).toBe(title);
         expect(get).toHaveBeenCalledWith(CTR);
+    });
+
+    it("keeps a page without a factory denom out of search, like the token page", async () => {
+        expect(await generate({searchParams: Promise.resolve({denom: "ibc/ABC", ...extra})})).toEqual({robots: {index: false, follow: true}});
+        expect(get).not.toHaveBeenCalled();
     });
 
     it("keeps the site-wide head on a hidden build, without asking the node", async () => {

@@ -2,7 +2,7 @@ import {describe, it, expect, vi} from "vitest";
 
 import {SITE_DESCRIPTION, SITE_OG_IMAGE, SITE_TITLE} from "@/lib/site-head";
 
-import {restTokenHeadSource, type TokenHeadData, type TokenHeadSource, tokenPageMetadata, tokenPagePath, tokenSubpageMetadata} from "./metadata";
+import {restTokenHeadSource, type TokenHeadData, type TokenHeadSource, tokenPageMetadata, tokenPagePath} from "./metadata";
 
 const VDL = "factory/bze13gzq40che93tgfm9kzmkpjamah5nj0j73pyhqk/uvdl";
 const VDL_URL = "/token?denom=factory%2Fbze13gzq40che93tgfm9kzmkpjamah5nj0j73pyhqk%2Fuvdl";
@@ -60,34 +60,30 @@ describe("tokenPageMetadata", () => {
     });
 });
 
-describe("tokenSubpageMetadata", () => {
-    it("names the page, then the token, then the site", async () => {
-        const meta = await tokenSubpageMetadata("Activity", VDL, source({name: "Vidulum", ticker: "VDL", description: "Vidulum App Token"}));
+describe("tokenPageMetadata for a page under the token's site", () => {
+    const ACTIVITY = {title: "Activity", path: "/token/activity?denom=factory%2Fbze13gzq40che93tgfm9kzmkpjamah5nj0j73pyhqk%2Fuvdl"};
+
+    it("puts the page's name before the token's and uses the page's own URL", async () => {
+        const meta = await tokenPageMetadata(VDL, source({name: "Vidulum", ticker: "VDL", description: "Vidulum App Token"}), ACTIVITY);
 
         expect(meta.title).toBe("Activity · Vidulum (VDL) | BeeZee Communities");
         expect(meta.description).toBe("Vidulum App Token. Stake, earn and burn VDL on the BeeZee blockchain.");
-        expect(meta.openGraph).toMatchObject({title: meta.title, description: meta.description, images: [SITE_OG_IMAGE]});
-        expect(meta.twitter).toMatchObject({title: meta.title, description: meta.description});
-        expect(meta.robots).toBeUndefined();
+        expect(meta.alternates?.canonical).toBe(ACTIVITY.path);
+        expect(meta.openGraph).toMatchObject({url: ACTIVITY.path, title: meta.title});
+        expect(meta.twitter).toMatchObject({title: meta.title});
     });
 
-    it("keeps the site-wide head when the token has no metadata", async () => {
-        expect(await tokenSubpageMetadata("Holder", VDL, source(undefined))).toEqual({});
+    it("keeps the site-wide texts, with the page's own URL, when the token has no metadata", async () => {
+        const meta = await tokenPageMetadata(VDL, source(undefined), ACTIVITY);
+
+        expect(meta.title).toBeUndefined();
+        expect(meta.alternates?.canonical).toBe(ACTIVITY.path);
     });
 
-    it("names an IBC token's page too", async () => {
-        const meta = await tokenSubpageMetadata("Activity", "ibc/ABC", source({name: "Lumen", ticker: "ULMN", description: ""}));
-
-        expect(meta.title).toBe("Activity · Lumen (ULMN) | BeeZee Communities");
-        expect(meta.robots).toBeUndefined();
-    });
-
-    it("keeps pages without a factory or IBC denom out of search, without asking the node", async () => {
-        for (const denom of [undefined, "", "ubze", "ulp_1"]) {
-            const src = source();
-            expect(await tokenSubpageMetadata("Transaction", denom, src)).toEqual({robots: {index: false, follow: true}});
-            expect(src.get).not.toHaveBeenCalled();
-        }
+    it("keeps pages without a factory denom out of search, like the token page", async () => {
+        const src = source();
+        expect(await tokenPageMetadata("ibc/ABC", src, ACTIVITY)).toEqual({robots: {index: false, follow: true}});
+        expect(src.get).not.toHaveBeenCalled();
     });
 });
 
