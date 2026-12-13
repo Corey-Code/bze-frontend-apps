@@ -1,8 +1,9 @@
 import {describe, expect, it} from "vitest";
 import BigNumber from "bignumber.js";
 import type {TradeViewChart} from "@bze/bze-ui-kit";
+import type {LiquidityPoolSDKType} from "@bze/bzejs/bze/tradebin/store";
 
-import {chartPolylines, chartRange, chartSeries, formatChartPrice, tokenPools} from "./chart";
+import {chartPolylines, chartRange, chartSeries, formatChartPrice, reservePrice, tokenPools} from "./chart";
 
 const candle = (time: string, close: number): TradeViewChart => ({time, close, open: close, high: close, low: close, value: 0});
 
@@ -85,5 +86,33 @@ describe("tokenPools", () => {
 
     it("is empty when T sits in no pool", () => {
         expect(tokenPools("uother", pools, () => undefined)).toEqual([]);
+    });
+});
+
+describe("reservePrice", () => {
+    const T = "factory/bze1owner/upage";
+    const DECIMALS: Record<string, number> = {[T]: 6, ubze: 6, uwbtc: 8};
+    const decimalsOf = (denom: string) => DECIMALS[denom] ?? 6;
+    const lp = (base: string, quote: string, reserveBase: string, reserveQuote: string) =>
+        ({id: `${base}_${quote}`, base, quote, reserve_base: reserveBase, reserve_quote: reserveQuote}) as unknown as LiquidityPoolSDKType;
+
+    it("is the other reserve per T when T is the pool's base", () => {
+        // 1,000 PAGE against 1,386 BZE.
+        expect(reservePrice(lp(T, "ubze", "1000000000", "1386000000"), T, decimalsOf)).toBe(1.386);
+    });
+
+    it("is inverted when T is the pool's quote", () => {
+        // 1,386 BZE against 1,000 PAGE: PAGE is worth 1.386 BZE, not 1,000 / 1,386.
+        expect(reservePrice(lp("ubze", T, "1386000000", "1000000000"), T, decimalsOf)).toBe(1.386);
+    });
+
+    it("converts base units with each side's decimals", () => {
+        // 0.5 WBTC (8 decimals) against 10,000 PAGE (6 decimals): PAGE is worth 0.00005 WBTC.
+        expect(reservePrice(lp("uwbtc", T, "50000000", "10000000000"), T, decimalsOf)).toBe(0.00005);
+    });
+
+    it("has no price while a reserve is empty", () => {
+        expect(reservePrice(lp(T, "ubze", "0", "1000000"), T, decimalsOf)).toBeUndefined();
+        expect(reservePrice(lp(T, "ubze", "1000000", "0"), T, decimalsOf)).toBeUndefined();
     });
 });

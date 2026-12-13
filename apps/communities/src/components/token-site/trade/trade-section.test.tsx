@@ -20,7 +20,7 @@ const connect = vi.fn();
 const findOptimalRoute = vi.fn();
 const getTradingViewIntervals = vi.fn();
 let balances: Record<string, BigNumber> = {};
-let pools: { id: string; base: string; quote: string }[] = [];
+let pools: { id: string; base: string; quote: string; reserve_base: string; reserve_quote: string }[] = [];
 let poolUsd: Record<string, number> = {};
 let walletStatus = WalletState.Connected;
 
@@ -92,9 +92,12 @@ const route = (ids: string[], expectedOutput: string) => ({
     totalFees: new BigNumber(0), feesPerHop: [],
 });
 
-const pool = (base: string, quote: string) => ({id: `${base}_${quote}`, base, quote});
-const PAGE_BZE = pool(T, "ubze");
-const ATOM_PAGE = pool("uatom", T);
+const pool = (base: string, quote: string, reserveBase = "1000000", reserveQuote = "1000000") => (
+    {id: `${base}_${quote}`, base, quote, reserve_base: reserveBase, reserve_quote: reserveQuote}
+);
+// The reserves price PAGE at 3 BZE and 0.25 ATOM; the candles (5) are older swap prices.
+const PAGE_BZE = pool(T, "ubze", "2000000", "6000000");
+const ATOM_PAGE = pool("uatom", T, "1000000", "4000000");
 
 beforeEach(() => {
     vi.clearAllMocks();
@@ -129,8 +132,10 @@ describe("PoolChart", () => {
         renderSection();
 
         expect(getTradingViewIntervals).toHaveBeenCalledWith(ATOM_PAGE.id, 240, 180);
-        // ATOM/PAGE closes at 5 PAGE per ATOM, so PAGE is worth 0.2 ATOM.
-        await waitFor(() => expect(screen.getByTestId("pool-chart-price")).toHaveTextContent("0.2 ATOM"));
+        await screen.findByTestId("pool-chart-line");
+        // The headline is the pool's current price from its reserves, not the last close (5 PAGE
+        // per ATOM, i.e. 0.2 ATOM): 1 ATOM against 4 PAGE, so PAGE is worth 0.25 ATOM.
+        expect(screen.getByTestId("pool-chart-price")).toHaveTextContent("0.25 ATOM");
         expect(screen.getByRole("img", {name: "PAGE price in ATOM, last 30D"})).toBeInTheDocument();
         expect(screen.getByRole("button", {name: "PAGE / ATOM"})).toHaveAttribute("aria-pressed", "true");
     });
@@ -144,11 +149,27 @@ describe("PoolChart", () => {
 
         await user.click(screen.getByRole("button", {name: "PAGE / BZE"}));
         expect(getTradingViewIntervals).toHaveBeenLastCalledWith(PAGE_BZE.id, 60, 168);
-        // PAGE is the base here: the close is already BZE per PAGE.
-        await waitFor(() => expect(screen.getByTestId("pool-chart-price")).toHaveTextContent("5 BZE"));
+        // PAGE is the base here: 6 BZE against 2 PAGE, not the last close of 5 BZE.
+        await waitFor(() => expect(screen.getByTestId("pool-chart-price")).toHaveTextContent("3 BZE"));
 
         await user.click(screen.getByRole("button", {name: "90D"}));
         expect(getTradingViewIntervals).toHaveBeenLastCalledWith(PAGE_BZE.id, 1440, 90);
+    });
+
+    it("shows the current price even when the range has no trades", async () => {
+        getTradingViewIntervals.mockResolvedValue([]);
+        renderSection();
+
+        await screen.findByTestId("pool-chart-empty");
+        expect(screen.getByTestId("pool-chart-price")).toHaveTextContent("0.25 ATOM");
+    });
+
+    it("has no headline price while the pool is empty", async () => {
+        pools = [pool(T, "ubze", "0", "0")];
+        renderSection();
+
+        await screen.findByTestId("pool-chart-line");
+        expect(screen.getByTestId("pool-chart-price")).toHaveTextContent("—");
     });
 
     it("says so when the range has no trades", async () => {

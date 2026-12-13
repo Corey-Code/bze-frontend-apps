@@ -3,9 +3,10 @@
 import React, {useState} from "react";
 import {Box, chakra, Flex, Skeleton} from "@chakra-ui/react";
 import {type Asset, useAssets} from "@bze/bze-ui-kit";
+import type {LiquidityPoolSDKType} from "@bze/bzejs/bze/tradebin/store";
 
 import {usePoolChart} from "@/hooks/token-site/usePoolChart";
-import {CHART_RANGES, type ChartRange, chartPolylines, DEFAULT_CHART_RANGE, formatChartPrice} from "@/lib/token-site/chart";
+import {CHART_RANGES, type ChartRange, chartPolylines, DEFAULT_CHART_RANGE, formatChartPrice, reservePrice} from "@/lib/token-site/chart";
 
 import {TsCard, TsChip, ts} from "../kit";
 
@@ -13,30 +14,25 @@ const WIDTH = 1000;
 const HEIGHT = 260;
 const GRID = [65, 130, 195];
 
-interface ChartPool {
-    id: string;
-    base: string;
-    quote: string;
-}
-
 /**
  * The price of T in one of its pools (Business Logic R8): pool chips ("T / X", the most liquid
  * pool first and preselected), range chips (7D / 30D / 90D) and a dependency-free SVG line in the
- * kit's primary colour, with the latest price in the header.
+ * kit's primary colour. The header shows the pool's current price from its reserves; the line is
+ * the history of swap prices.
  */
-export function PoolChart({asset, pools}: { asset: Asset; pools: ChartPool[] }) {
-    const {denomTicker} = useAssets();
+export function PoolChart({asset, pools}: { asset: Asset; pools: LiquidityPoolSDKType[] }) {
+    const {denomTicker, denomDecimals} = useAssets();
     const [poolId, setPoolId] = useState<string>();
     const [range, setRange] = useState<ChartRange>(DEFAULT_CHART_RANGE);
 
     const pool = pools.find((candidate) => candidate.id === poolId) ?? pools[0];
-    const otherOf = (candidate: ChartPool) => (candidate.base === asset.denom ? candidate.quote : candidate.base);
-    const pairOf = (candidate: ChartPool) => `${asset.ticker} / ${denomTicker(otherOf(candidate))}`;
+    const otherOf = (candidate: LiquidityPoolSDKType) => (candidate.base === asset.denom ? candidate.quote : candidate.base);
+    const pairOf = (candidate: LiquidityPoolSDKType) => `${asset.ticker} / ${denomTicker(otherOf(candidate))}`;
     const otherTicker = denomTicker(otherOf(pool));
 
     const {points, isLoading} = usePoolChart(pool.id, pool.quote === asset.denom, range);
     const {line, area} = chartPolylines(points, WIDTH, HEIGHT, 16);
-    const latest = points.at(-1);
+    const current = reservePrice(pool, asset.denom, denomDecimals);
 
     return (
         <TsCard flex="999 1 560px" minW="0" p={{base: "20px", md: "28px"}} display="flex" flexDirection="column" gap="20px" data-testid="pool-chart">
@@ -44,7 +40,7 @@ export function PoolChart({asset, pools}: { asset: Asset; pools: ChartPool[] }) 
                 <Flex direction="column" gap="4px" minW="0">
                     <chakra.span color={ts.muted} fontSize="14px">{pairOf(pool)}</chakra.span>
                     <chakra.span fontSize="28px" fontWeight={700} fontVariantNumeric="tabular-nums" overflowWrap="anywhere" data-testid="pool-chart-price">
-                        {latest ? `${formatChartPrice(latest.price)} ${otherTicker}` : "—"}
+                        {current ? `${formatChartPrice(current)} ${otherTicker}` : "—"}
                     </chakra.span>
                 </Flex>
                 <Flex role="group" aria-label="Chart range" gap="8px">
