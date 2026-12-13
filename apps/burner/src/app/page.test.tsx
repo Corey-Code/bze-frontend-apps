@@ -174,4 +174,29 @@ describe("Burner home, the pot", () => {
 
         expect(screen.queryByText("Will Be Locked")).not.toBeInTheDocument();
     });
+    it("keeps a big pot amount on one line and sizes it for a phone", () => {
+        nextBurnMock.mockReturnValue({
+            nextBurn: { date: new Date(Date.now() + 3_600_000), coins: [{ denom: "ubze", amount: "123456789012345678" }] },
+            isLoading: false,
+        });
+        renderPage();
+
+        const amount = screen.getByText(prettyAmount(new BigNumber("123456789012.345678")));
+        const rules = rulesFor(amount);
+        expect(rules).toMatch(/white-space:\s*nowrap/);
+        expect(rules).not.toMatch(/overflow-wrap:\s*anywhere/);
+        expect(rules).toMatch(/font-size:\s*18px/);
+        expect(rules).toMatch(/font-size:\s*22px/);
+    });
+});
+
+describe("Burner home, locked total", () => {
+    it("tags the value locked forever as Locked forever", () => {
+        renderPage();
+
+        const [, locked] = screen.getAllByTestId("burn-stat");
+        expect(within(locked).getByText("Total value locked forever")).toBeInTheDocument();
+        expect(within(locked).getByText("Locked forever")).toBeInTheDocument();
+        expect(screen.queryByText("Never coming back")).not.toBeInTheDocument();
+    });
 });
