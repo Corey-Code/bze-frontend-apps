@@ -20,7 +20,7 @@ import {KindTag} from "@/components/ui/staking/staking-card-parts";
 function AssetItem({ asset, isExpanded, toggleExpanded }: { asset: Asset, isExpanded: boolean, toggleExpanded: (denom: string) => void}) {
     const [priceLoadedOnce, setPriceLoadedOnce] = useState(false)
 
-    const { price, change, isLoading: priceLoading } = useAssetPrice(asset.denom)
+    const { price, change, hasChange, hasPrice, isLoading: priceLoading } = useAssetPrice(asset.denom)
     const {toast} = useToast()
 
     // Keep the skeleton hidden once the price has loaded at least once
@@ -29,10 +29,12 @@ function AssetItem({ asset, isExpanded, toggleExpanded }: { asset: Asset, isExpa
         setPriceLoadedOnce(true)
     }
 
+    // No price → "—" and no change figure; no order-book market → no change figure either.
     const formattedPrice = useMemo(() => {
-        return formatUsdAmount(price)
-    }, [price])
+        return hasPrice ? `$${formatUsdAmount(price)}` : '—'
+    }, [price, hasPrice])
 
+    const showChange = hasPrice && hasChange
     const changeLine = <PriceChange change={change}/>
 
     const copyAssetLink = useCallback(async (e: React.MouseEvent) => {
@@ -91,12 +93,14 @@ function AssetItem({ asset, isExpanded, toggleExpanded }: { asset: Asset, isExpa
                 <Flex direction="column" align="flex-end" gap="2px" hideBelow="sm">
                     <Skeleton asChild loading={!priceLoadedOnce}>
                         <HighlightText fontWeight="600" fontSize="15px">
-                            ${formattedPrice}
+                            {formattedPrice}
                         </HighlightText>
                     </Skeleton>
-                    <Skeleton asChild loading={!priceLoadedOnce}>
-                        {changeLine}
-                    </Skeleton>
+                    {showChange && (
+                        <Skeleton asChild loading={!priceLoadedOnce}>
+                            {changeLine}
+                        </Skeleton>
+                    )}
                 </Flex>
                 <Flex gap="2px" flex="none">
                     {/* Opening the explorer doesn't toggle the expanded details either */}
@@ -128,11 +132,13 @@ function AssetItem({ asset, isExpanded, toggleExpanded }: { asset: Asset, isExpa
             {/* Phone Price Display */}
             <Flex hideFrom="sm" justify="space-between" align="center" px="14px" pb="12px">
                 <Skeleton asChild loading={!priceLoadedOnce}>
-                    <HighlightText fontWeight="600" fontSize="15px">${formattedPrice}</HighlightText>
+                    <HighlightText fontWeight="600" fontSize="15px">{formattedPrice}</HighlightText>
                 </Skeleton>
-                <Skeleton asChild loading={!priceLoadedOnce}>
-                    {changeLine}
-                </Skeleton>
+                {showChange && (
+                    <Skeleton asChild loading={!priceLoadedOnce}>
+                        {changeLine}
+                    </Skeleton>
+                )}
             </Flex>
 
             {/* Expanded Details */}
