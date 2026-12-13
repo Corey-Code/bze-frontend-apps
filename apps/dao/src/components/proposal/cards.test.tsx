@@ -5,7 +5,8 @@ import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
 import type {DaoParams} from "@bze/bze-ui-kit";
 import {modelFromChain, type ScanOutcome} from "@/lib/proposal-model";
 import type {ProposalPageData} from "@/lib/proposal-loader";
-import type {MsgAction} from "@/lib/proposal-describe";
+import {describeMessages, type MsgAction} from "@/lib/proposal-describe";
+import {shortAddress} from "@/lib/format";
 import {CONFIG, PROPOSAL, RESPONSE} from "@/test/proposal-fixtures";
 import {TallyPanel} from "./tally-panel";
 import {MoneyPanel, TimelinePanel} from "./timeline-money";
@@ -257,5 +258,56 @@ describe("TimelinePanel and MoneyPanel", () => {
         expect(screen.getByTestId("deposit-if-passes")).toHaveTextContent("Back to the proposer");
         expect(screen.getByTestId("deposit-rule")).toHaveTextContent("Burned");
         expect(screen.getByTestId("money-cost")).toHaveTextContent("5 BZE, sent to the DAO's treasury. Never refunded.");
+    });
+});
+
+describe("WhatItDoes: token messages", () => {
+    const DAO = "bze1h0neydaoaccountxxxxxxxxxxxxxxxxxey7q";
+    const BOB = "bze1mmdeskxxxxxxxxxxxxxxxxxxxxxxxxxxd3sk";
+    const HONEY = "factory/bze1x/uhoney";
+    const formatCoin = (c: {amount: string; denom: string}) => `${c.amount} ${c.denom === HONEY ? "HONEY" : c.denom}`;
+    const raw = [
+        {"@type": "/bze.tokenfactory.MsgChangeAdmin", creator: DAO, denom: HONEY, newAdmin: BOB},
+        {"@type": "/bze.tokenfactory.MsgMint", creator: DAO, coins: `500${HONEY}`},
+        {"@type": "/bze.tokenfactory.MsgBurn", creator: DAO, coins: `20${HONEY}`},
+        {"@type": "/bze.tokenfactory.MsgSetDenomMetadata", creator: DAO, metadata: {base: HONEY, name: "Honey", symbol: "HONEY", description: "Sweet as it gets", uri: "https://example.org/h.png"}},
+    ];
+
+    it("each has its own card and title, with the raw JSON still under the cards", () => {
+        const actions = describeMessages(raw, {daoAddress: DAO, before: null, formatCoin, tickerOf: (d) => (d === HONEY ? "HONEY" : d)});
+        wrap(<WhatItDoes actions={actions} raw={raw} memberCount={null} voting status="VOTING" formatCoin={formatCoin} nameOf={(a) => (a === DAO ? "Honey DAO" : undefined)} daoOf={() => undefined} />);
+        const cards = screen.getAllByTestId("action");
+        expect(cards.map((c) => within(c).getByTestId("action-title").textContent)).toEqual([
+            `Make ${shortAddress(BOB)} the admin of HONEY`,
+            "Mint 500 HONEY to Honey DAO",
+            "Burn 20 HONEY",
+            "Change HONEY's name / logo / description",
+        ]);
+        expect(screen.queryByTestId("action-raw")).toBeNull();
+        expect(cards[2]).toHaveTextContent("Burned from the balance of");
+        expect(cards[3]).toHaveTextContent("Name: Honey");
+        expect(cards[3]).toHaveTextContent("Symbol: HONEY");
+        expect(cards[3]).toHaveTextContent("URI: https://example.org/h.png");
+        expect(cards[3]).toHaveTextContent("Sweet as it gets");
+        // the URI is text: never loaded or linked
+        expect(cards[3].querySelector("a, img")).toBeNull();
+        expect(JSON.parse(screen.getByTestId("raw-messages-json").textContent ?? "null")).toHaveLength(4);
+    });
+
+    it("giving the admin up says only chain governance can name a new one", () => {
+        const actions: MsgAction[] = [{type: "token_change_admin", denom: HONEY, token: "HONEY", newAdmin: ""}];
+        wrap(<WhatItDoes actions={actions} raw={[]} memberCount={null} voting status="VOTING" formatCoin={formatCoin} nameOf={() => undefined} daoOf={() => undefined} />);
+        expect(screen.getByTestId("action-title")).toHaveTextContent("Give up the admin of HONEY");
+        expect(screen.getByTestId("action")).toHaveTextContent("The DAO can no longer mint it or change it, and only chain governance can assign a new admin.");
+        expect(screen.getByTestId("action")).not.toHaveTextContent(/for good|cannot be undone/);
+    });
+
+    it("a metadata change with an empty name and symbol shows no blank label", () => {
+        const actions: MsgAction[] = [{type: "token_set_metadata", denom: HONEY, token: "HONEY", name: "", symbol: "", description: "Words only", uri: ""}];
+        wrap(<WhatItDoes actions={actions} raw={[]} memberCount={null} voting status="VOTING" formatCoin={formatCoin} nameOf={() => undefined} daoOf={() => undefined} />);
+        const card = screen.getByTestId("action");
+        expect(card).toHaveTextContent("Words only");
+        expect(card).not.toHaveTextContent("Name:");
+        expect(card).not.toHaveTextContent("Symbol:");
     });
 });
