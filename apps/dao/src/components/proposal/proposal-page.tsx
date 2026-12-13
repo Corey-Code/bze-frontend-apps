@@ -117,7 +117,7 @@ const Body = ({deps, data, wallet, nowMs, onRetryScan, refresh, version, peek, o
     // read once for the actions and Your vote; re-read after every transaction
     const mine = useAsync(wallet ? `${model.id}:${wallet}:${model.status}:${version}` : null, () => loadMyVote(deps, model, wallet as string));
     const dao = data.dao.ok ? data.dao.value : null;
-    const actions = describeMessages(model.msgs, {daoAddress: dao?.address ?? null, before: model.config, formatCoin: coins.format});
+    const actions = describeMessages(model.msgs, {daoAddress: dao?.address ?? null, before: model.config, formatCoin: coins.format, tickerOf: coins.ticker});
     // the DAOs the actions name by number (a SubDAO, a nominating DAO) are named from the chain; the DAO itself is already known
     const otherIds = daoIdsOf(actions).filter((id) => id !== model.daoId);
     const refs = useAsync(otherIds.length > 0 ? `${model.id}:${otherIds.join(',')}` : null, () => loadDaoRefs(deps, otherIds));

@@ -127,7 +127,7 @@ interface CardProps {
 const ActionCard = ({index, draft, composed, ctx, nested, formatCoin, text, locked, onMoveUp, onEdit, onRemove}: CardProps) => {
     const entry = findAction(draft.type);
     if (!entry) return null;
-    const read = composed?.msg ? tryDescribe(composed.msg, ctx.dao, formatCoin, ctx.subDaos) : null;
+    const read = composed?.msg ? tryDescribe(composed.msg, ctx.dao, formatCoin, ctx.subDaos, ctx.ticker) : null;
     const action: MsgAction | null = read?.ok ? read.action : null;
     const error = composed?.error;
     const number = index + 1;
@@ -157,6 +157,12 @@ const ActionCard = ({index, draft, composed, ctx, nested, formatCoin, text, lock
                         <chakra.details fontSize="12px" color="hg.text.faint">
                             <chakra.summary cursor="pointer">The message as JSON</chakra.summary>
                             <chakra.pre m="0" mt="6px" p="10px" bg="hg.card" borderRadius="10px" overflowX="auto" fontSize="12px" data-testid="action-json">{action.json}</chakra.pre>
+                        </chakra.details>
+                    )}
+                    {draft.type === CUSTOM_ID && action?.type.startsWith('token_') && (
+                        <chakra.details fontSize="12px" color="hg.text.faint">
+                            <chakra.summary cursor="pointer">The message as JSON</chakra.summary>
+                            <chakra.pre m="0" mt="6px" p="10px" bg="hg.card" borderRadius="10px" overflowX="auto" fontSize="12px" data-testid="action-json">{String(draft.fields.json ?? '')}</chakra.pre>
                         </chakra.details>
                     )}
                     {read && !read.ok && <chakra.span color="hg.danger.text" role="alert" data-testid="action-unreadable">{`This message could not be read back: ${read.error}`}</chakra.span>}
@@ -220,7 +226,7 @@ const ActionEditor = ({commitLabel, wording, draft, ctx, nested, editing, format
     const copy = COPY[draft.type];
     const title = sub ? `Manage ${sub.dao.name}` : copy?.form ?? entry.label;
     const tag = sub ? `${ctx.dao.name} is its admin` : copy?.tag;
-    const read = draft.type === CUSTOM_ID && composed.msg && !composed.error ? tryDescribe(composed.msg, ctx.dao, formatCoin, ctx.subDaos) : null;
+    const read = draft.type === CUSTOM_ID && composed.msg && !composed.error ? tryDescribe(composed.msg, ctx.dao, formatCoin, ctx.subDaos, ctx.ticker) : null;
     const rules = draft.type === RULES_ID && composed.msg ? tryDescribe(composed.msg, ctx.dao, formatCoin, ctx.subDaos) : null;
     const changes = rules?.ok && rules.action.type === 'update_config' ? rules.action.changes : null;
 

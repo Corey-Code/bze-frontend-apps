@@ -3,6 +3,7 @@ import {fireEvent, render, screen, within} from "@testing-library/react";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
 import type {DaoProposalMessage} from "@bze/bze-ui-kit";
 import {describeMessages, type MsgAction} from "@/lib/proposal-describe";
+import {shortAddress} from "@/lib/format";
 import {ActionsPanel} from "./actions-panel";
 
 const DAO = "bze1h0neydaoaccountxxxxxxxxxxxxxxxxxey7q";
@@ -78,5 +79,34 @@ describe("ActionsPanel", () => {
             "Withdraw the pending admin nomination of The desk",
             "Accept the admin nomination of DAO 13: the nominee becomes its admin",
         ]);
+    });
+});
+
+describe("ActionsPanel: token messages", () => {
+    const HONEY = "factory/bze1x/uhoney";
+    const TOKEN_MSGS: DaoProposalMessage[] = [
+        {"@type": "/bze.tokenfactory.MsgChangeAdmin", creator: DAO, denom: HONEY, newAdmin: DESK},
+        {"@type": "/bze.tokenfactory.MsgMint", creator: DAO, coins: `500${HONEY}`},
+        {"@type": "/bze.tokenfactory.MsgBurn", creator: DAO, coins: `20${HONEY}`},
+        {"@type": "/bze.tokenfactory.MsgSetDenomMetadata", creator: DAO, metadata: {base: HONEY, name: "Honey", symbol: "HONEY", description: "Sweet", uri: "https://example.org/h.png"}},
+        {"@type": "/bze.tokenfactory.MsgChangeAdmin", creator: DAO, denom: HONEY, newAdmin: ""},
+    ];
+
+    it("each reads as a sentence, not as raw JSON, and the raw JSON stays under them", () => {
+        const actions = describeMessages(TOKEN_MSGS, {daoAddress: DAO, before: null, formatCoin, tickerOf: (d) => (d === HONEY ? "HONEY" : d)});
+        renderPanel(actions, {raw: TOKEN_MSGS, nameOf: (a) => (a === DAO ? "Honey DAO" : undefined), expanded: true});
+        const cards = screen.getAllByTestId("action");
+        expect(cards.map((c) => within(c).getByTestId("action-title").textContent)).toEqual([
+            `Make ${shortAddress(DESK)} the admin of HONEY`,
+            `Mint 500 ${HONEY} to Honey DAO`,
+            `Burn 20 ${HONEY}`,
+            "Change HONEY's name / logo / description",
+            "Give up the admin of HONEY for good",
+        ]);
+        expect(screen.queryByTestId("action-raw")).toBeNull();
+        expect(cards[3]).toHaveTextContent("Name: Honey · Symbol: HONEY");
+        expect(cards[3]).toHaveTextContent("URI: https://example.org/h.png");
+        expect(cards[4]).toHaveTextContent("Nobody will be able to mint more of it or change it again.");
+        expect(JSON.parse(screen.getByTestId("raw-messages-json").textContent ?? "null")).toHaveLength(5);
     });
 });

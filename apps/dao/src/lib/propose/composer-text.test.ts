@@ -2,7 +2,7 @@ import {describe, expect, it} from "vitest";
 import {DAO, DAO_ADDRESS, OTHER, STAKE_DAO, WALLET} from "@/test/composer-fixtures";
 import type {MsgAction} from "@/lib/proposal-describe";
 import {shortAddress} from "@/lib/format";
-import {bytesLine, cardDetail, pickerSubtitle, sizeLine, slotsLine, type CardTextContext, type Segment} from "./composer-text";
+import {bytesLine, cardDetail, pickerSubtitle, sizeLine, slotsLine, tokenTitle, type CardTextContext, type Segment, type TokenAction} from "./composer-text";
 
 const ctx: CardTextContext = {
     formatCoin: (c) => `${c.amount} ${c.denom}`,
@@ -76,5 +76,32 @@ describe("cardDetail", () => {
     it("a handover to the voters and a nomination", () => {
         expect(plain(cardDetail({type: "nominate_admin", daoId: "4", nominee: "", toVoters: true}, ctx))).toBe("Hand it to its own voters");
         expect(plain(cardDetail({type: "nominate_admin", daoId: "4", nominee: OTHER, toVoters: false}, ctx))).toBe(`Nominate *${shortAddress(OTHER)}*`);
+    });
+});
+
+describe("the token messages, read back in words (not as raw JSON)", () => {
+    const HONEY = "factory/bze1x/honey";
+    const admin: TokenAction = {type: "token_change_admin", denom: HONEY, token: "HONEY", newAdmin: OTHER};
+    const renounce: TokenAction = {type: "token_change_admin", denom: HONEY, token: "HONEY", newAdmin: ""};
+    const mint: TokenAction = {type: "token_mint", coin: {denom: HONEY, amount: "5000"}, to: DAO_ADDRESS};
+    const burn: TokenAction = {type: "token_burn", coin: {denom: HONEY, amount: "20"}, from: DAO_ADDRESS};
+    const metadata: TokenAction = {type: "token_set_metadata", denom: HONEY, token: "HONEY", name: "Honey", symbol: "HONEY", description: "", uri: ""};
+
+    it("cardDetail names the account, the amount and the token", () => {
+        expect(plain(cardDetail(admin, ctx))).toBe(`Make *${shortAddress(OTHER)}* the admin of *HONEY*`);
+        expect(plain(cardDetail(renounce, ctx))).toBe("Give up the admin of *HONEY* for good");
+        expect(plain(cardDetail(mint, ctx))).toBe(`Mint *5000 ${HONEY}* to *Founders*`);
+        expect(plain(cardDetail(burn, ctx))).toBe(`Burn *20 ${HONEY}*`);
+        expect(plain(cardDetail(metadata, ctx))).toBe("Change *HONEY*'s name / logo / description");
+    });
+
+    it("tokenTitle is the same sentence in one string, for the proposal page", () => {
+        const who = (a: string) => (a === DAO_ADDRESS ? "Founders" : "Bob");
+        const fmt = (c: {denom: string; amount: string}) => `${c.amount} HONEY`;
+        expect(tokenTitle(admin, fmt, who)).toBe("Make Bob the admin of HONEY");
+        expect(tokenTitle(renounce, fmt, who)).toBe("Give up the admin of HONEY for good");
+        expect(tokenTitle(mint, fmt, who)).toBe("Mint 5000 HONEY to Founders");
+        expect(tokenTitle(burn, fmt, who)).toBe("Burn 20 HONEY");
+        expect(tokenTitle(metadata, fmt, who)).toBe("Change HONEY's name / logo / description");
     });
 });

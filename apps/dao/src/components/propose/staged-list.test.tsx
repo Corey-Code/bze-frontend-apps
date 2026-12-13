@@ -429,3 +429,14 @@ describe("Clear all", () => {
         expect(screen.queryByTestId("actions-clear-all")).toBeNull();
     });
 });
+
+describe("a token message typed as a custom message", () => {
+    it("its card reads it back in words, with the JSON under it", () => {
+        const honey = `factory/${DAO.address}/honey`;
+        const json = JSON.stringify({"@type": "/bze.tokenfactory.MsgMint", creator: DAO.address, coins: `5000${honey}`});
+        render(<Harness ctx={ctxWith()} start={[{key: "a1", type: "custom", fields: {json}}]} />);
+        const row = screen.getByTestId("action-row");
+        expect(within(row).getByTestId("action-preview")).toHaveTextContent(`Mint 5000 ${honey} to ${DAO.name}`);
+        expect(within(row).getByTestId("action-json")).toHaveTextContent(json);
+    });
+});

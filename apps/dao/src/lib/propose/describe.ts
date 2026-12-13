@@ -42,20 +42,21 @@ function asRest(json: Record<string, unknown>): Record<string, unknown> {
  * A message the composer built, read the way the proposal page will read it once it is on chain: the
  * value is written back as the JSON the chain stores and handed to the proposal page's describers
  * (BFE-373), so what is reviewed before signing is what is shown afterwards. A message that cannot be
- * read back stays raw JSON of its own bytes, never silently dropped.
+ * read back stays raw JSON of its own bytes, never silently dropped. `tickerOf` names the token of a
+ * token message (left out, its denom is shortened).
  */
-export function describeBuilt(msg: EncodeObject, dao: ActionContext['dao'], formatCoin: (coin: DaoCoin) => string, subDaos: ActionContext['subDaos'] = null): MsgAction {
+export function describeBuilt(msg: EncodeObject, dao: ActionContext['dao'], formatCoin: (coin: DaoCoin) => string, subDaos: ActionContext['subDaos'] = null, tickerOf?: (denom: string) => string): MsgAction {
     const json: DaoProposalMessage = {'@type': msg.typeUrl, ...asRest(msgValueToJson(msg.typeUrl, msg.value))};
     const beforeOf = (daoId: string): PinnedConfig | null => (subDaos?.find((s) => s.dao.id === daoId)?.dao.config as PinnedConfig | undefined) ?? null;
-    return describeMessage(json, {daoAddress: dao.address, before: dao.config as PinnedConfig, formatCoin, beforeOf});
+    return describeMessage(json, {daoAddress: dao.address, before: dao.config as PinnedConfig, formatCoin, beforeOf, tickerOf});
 }
 
 export type Described = {ok: true; action: MsgAction} | {ok: false; error: string};
 
 /** `describeBuilt` that reports a message it cannot read back instead of throwing. */
-export function tryDescribe(msg: EncodeObject, dao: ActionContext['dao'], formatCoin: (coin: DaoCoin) => string, subDaos: ActionContext['subDaos'] = null): Described {
+export function tryDescribe(msg: EncodeObject, dao: ActionContext['dao'], formatCoin: (coin: DaoCoin) => string, subDaos: ActionContext['subDaos'] = null, tickerOf?: (denom: string) => string): Described {
     try {
-        return {ok: true, action: describeBuilt(msg, dao, formatCoin, subDaos)};
+        return {ok: true, action: describeBuilt(msg, dao, formatCoin, subDaos, tickerOf)};
     } catch (e) {
         return {ok: false, error: (e as Error).message};
     }
@@ -82,10 +83,10 @@ export interface DescribedAll {
 }
 
 /** Describes every message that would be signed; none is left out. */
-export function describeAll(msgs: EncodeObject[], dao: ActionContext['dao'], formatCoin: (coin: DaoCoin) => string, subDaos: ActionContext['subDaos'] = null): DescribedAll {
+export function describeAll(msgs: EncodeObject[], dao: ActionContext['dao'], formatCoin: (coin: DaoCoin) => string, subDaos: ActionContext['subDaos'] = null, tickerOf?: (denom: string) => string): DescribedAll {
     let unreadable = 0;
     const actions = msgs.map((msg) => {
-        const read = tryDescribe(msg, dao, formatCoin, subDaos);
+        const read = tryDescribe(msg, dao, formatCoin, subDaos, tickerOf);
         if (read.ok) return read.action;
         unreadable += 1;
         return rawAction(msg);

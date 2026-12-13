@@ -39,6 +39,28 @@ export function pickerSubtitle(dao: Pick<Dao, 'name' | 'type' | 'admin' | 'addre
 /** What accepting another DAO's nomination means, in the one line of its cards (F7): "<Y>'s proposals will act for <X>, its treasury included." */
 export const acceptLine = (nominee: string, nominating: string): string => `${nominee}'s proposals will act for ${nominating}, its treasury included.`;
 
+export type TokenAction = Extract<MsgAction, {type: 'token_change_admin' | 'token_mint' | 'token_burn' | 'token_set_metadata'}>;
+
+/**
+ * A token message's title, the same on the proposal page and in the composer: "Make <account> the admin of HONEY",
+ * "Mint 5,000 HONEY to <account>", "Burn 5,000 HONEY", "Change HONEY's name / logo / description". `who` names an account.
+ */
+export function tokenTitle(action: TokenAction, formatCoin: (coin: DaoCoin) => string, who: (address: string) => string): string {
+    switch (action.type) {
+        case 'token_change_admin':
+            return action.newAdmin ? `Make ${who(action.newAdmin)} the admin of ${action.token}` : `Give up the admin of ${action.token} for good`;
+        case 'token_mint':
+            return `Mint ${formatCoin(action.coin)} to ${who(action.to)}`;
+        case 'token_burn':
+            return `Burn ${formatCoin(action.coin)}`;
+        case 'token_set_metadata':
+            return `Change ${action.token}'s name / logo / description`;
+    }
+}
+
+/** What giving up a token's admin does (the chain turns minting off with it). */
+export const TOKEN_RENOUNCE_NOTE = 'Nobody will be able to mint more of it or change it again. This cannot be undone.';
+
 /** A piece of an action card's detail line; `strong` pieces are bold. */
 export interface Segment {
     text: string;
@@ -104,6 +126,16 @@ export function cardDetail(action: MsgAction, ctx: CardTextContext): Segment[] {
             return [{text: plural(action.actions.length, 'action'), strong: true}, {text: ` as ${ctx.daoName(action.daoId)}`}];
         case 'create_sub_dao':
             return [{text: action.name, strong: true}, {text: ` · ${subDaoSummary(action)}`}];
+        case 'token_change_admin':
+            return action.newAdmin
+                ? [{text: 'Make '}, ...who(action.newAdmin, ctx), {text: ' the admin of '}, {text: action.token, strong: true}]
+                : [{text: 'Give up the admin of '}, {text: action.token, strong: true}, {text: ' for good'}];
+        case 'token_mint':
+            return [{text: 'Mint '}, {text: ctx.formatCoin(action.coin), strong: true}, {text: ' to '}, ...who(action.to, ctx)];
+        case 'token_burn':
+            return [{text: 'Burn '}, {text: ctx.formatCoin(action.coin), strong: true}];
+        case 'token_set_metadata':
+            return [{text: 'Change '}, {text: action.token, strong: true}, {text: "'s name / logo / description"}];
         case 'other':
             return [{text: action.title, strong: true}];
     }

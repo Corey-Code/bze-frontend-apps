@@ -1,4 +1,4 @@
-import {ratioAtomics, rulesPresetName, type DaoCoin, type DaoProposalMessage, type DaoType} from '@bze/bze-ui-kit';
+import {parseCoins, ratioAtomics, rulesPresetName, truncateDenom, type DaoCoin, type DaoProposalMessage, type DaoType} from '@bze/bze-ui-kit';
 import {MAX_EXECUTION_DEPTH} from './actions/execution';
 import {formatDuration, formatRatio} from './format';
 import {fieldName} from './dao-history';
@@ -6,8 +6,9 @@ import {secondsOf} from './dao-rules';
 import {snakeKeys, type PinnedConfig} from './proposal-model';
 
 // What a proposal does if it passes: each message read into an action the page draws in plain words.
-// The messages run as the DAO. The readers know the bank send and the x/dao self-management messages; a
-// message none of them knows stays a raw JSON block. Everything read here is untrusted chain text: it is
+// The messages run as the DAO. The readers know the bank send, the x/dao self-management messages and the
+// tokenfactory messages a token's admin signs (change admin, mint, burn, set metadata); a message none of
+// them knows stays a raw JSON block. Everything read here is untrusted chain text: it is
 // only ever turned into strings, never into markup.
 
 export interface ConfigChange {
@@ -35,6 +36,14 @@ export type MsgAction =
      * `members` / `sources` count the voters (0 / 0: a Stakers SubDAO with none yet), `rules` the preset's name.
      */
     | {type: 'create_sub_dao'; parent: string; name: string; daoType: DaoType; members: number; sources: number; rules: string}
+    /** Tokenfactory: `token` is the token's name for people (its ticker); `newAdmin` is '' when the admin gives the token up for good. */
+    | {type: 'token_change_admin'; denom: string; token: string; newAdmin: string}
+    /** The chain mints to the signer (`to`): the DAO, or the SubDAO an admin execute runs it as. */
+    | {type: 'token_mint'; coin: DaoCoin; to: string}
+    /** The chain burns from the signer's own balance (`from`). */
+    | {type: 'token_burn'; coin: DaoCoin; from: string}
+    /** The token's whole metadata is replaced by these values. `uri` is untrusted text: shown, never loaded or linked. */
+    | {type: 'token_set_metadata'; denom: string; token: string; name: string; symbol: string; description: string; uri: string}
     | {type: 'other'; typeUrl: string; title: string; json: string};
 
 export interface DescribeContext {
@@ -45,6 +54,8 @@ export interface DescribeContext {
     formatCoin: (coin: DaoCoin) => string;
     /** The rules a DAO has now, by id, for a rules change a sub-DAO runs inside an admin execute; null for one that is not known. */
     beforeOf?: (daoId: string) => PinnedConfig | null;
+    /** A token's ticker by denom, for the token messages; left out, the denom is shortened. */
+    tickerOf?: (denom: string) => string;
 }
 
 /** Nested `MsgAdminExecute` stop being read here at the chain's own depth limit; deeper ones are raw JSON. */
@@ -64,6 +75,17 @@ const coinsOf = (v: unknown): DaoCoin[] =>
             ? [{denom: c.denom, amount: String(c.amount)}]
             : []))
         : [];
+
+/** The one coin of a tokenfactory `coins` string ("5000factory/bze1…/honey"); null when it is not exactly one valid coin. */
+function oneCoinOf(v: unknown): DaoCoin | null {
+    if (typeof v !== 'string') return null;
+    try {
+        const parsed = parseCoins(v);
+        return parsed.length === 1 ? parsed[0] : null;
+    } catch {
+        return null;
+    }
+}
 
 /** "Msg" type URL to words: `/cosmos.bank.v1beta1.MsgMultiSend` → "Multi send". */
 export function titleOfType(typeUrl: string): string {
@@ -231,6 +253,7 @@ export function describeMessage(msg: DaoProposalMessage, ctx: DescribeContext, d
     const typeUrl = str(msg['@type']);
     const body = msg as Record<string, unknown>;
     const raw = (): MsgAction => ({type: 'other', typeUrl, title: titleOfType(typeUrl), json: JSON.stringify(msg, null, 2)});
+    const tickerOf = ctx.tickerOf ?? truncateDenom;
 
     switch (typeUrl) {
         case '/cosmos.bank.v1beta1.MsgSend': {
@@ -258,6 +281,28 @@ export function describeMessage(msg: DaoProposalMessage, ctx: DescribeContext, d
             return {type: 'accept_admin', daoId: str(field(body, 'dao_id')), nominee: str(field(body, 'nominee'))};
         case '/bze.dao.MsgCreateDao':
             return describeCreate(body, ctx) ?? raw();
+        case '/bze.tokenfactory.MsgChangeAdmin': {
+            const denom = str(field(body, 'denom'));
+            return {type: 'token_change_admin', denom, token: tickerOf(denom), newAdmin: str(field(body, 'new_admin'))};
+        }
+        case '/bze.tokenfactory.MsgMint': {
+            const coin = oneCoinOf(field(body, 'coins'));
+            return coin ? {type: 'token_mint', coin, to: str(field(body, 'creator'))} : raw();
+        }
+        case '/bze.tokenfactory.MsgBurn': {
+            const coin = oneCoinOf(field(body, 'coins'));
+            return coin ? {type: 'token_burn', coin, from: str(field(body, 'creator'))} : raw();
+        }
+        case '/bze.tokenfactory.MsgSetDenomMetadata': {
+            const m = field(body, 'metadata');
+            if (!isObject(m)) return raw();
+            const metadata = snakeKeys(m);
+            const denom = str(metadata.base);
+            return {
+                type: 'token_set_metadata', denom, token: tickerOf(denom), name: str(metadata.name), symbol: str(metadata.symbol),
+                description: str(metadata.description), uri: str(metadata.uri),
+            };
+        }
         case '/bze.dao.MsgAdminExecute': {
             if (depth + 1 >= MAX_NESTING) return raw();
             const inner = field(body, 'msgs');

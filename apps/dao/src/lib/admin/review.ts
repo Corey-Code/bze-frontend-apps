@@ -71,6 +71,14 @@ export function actionPhrase(action: MsgAction, ctx: ReviewContext): string {
             return `run ${plural(action.actions.length, 'action')} as ${target(action.daoId, ctx)}`;
         case 'create_sub_dao':
             return `create the SubDAO "${action.name}"`;
+        case 'token_change_admin':
+            return action.newAdmin ? `make ${who(action.newAdmin, ctx)} the admin of ${action.token}` : `give up the admin of ${action.token} for good`;
+        case 'token_mint':
+            return `mint ${ctx.formatCoin(action.coin)} to ${who(action.to, ctx)}`;
+        case 'token_burn':
+            return `burn ${ctx.formatCoin(action.coin)}`;
+        case 'token_set_metadata':
+            return `change ${action.token}'s name, logo and description`;
         case 'other':
             return `send "${action.title}"`;
     }

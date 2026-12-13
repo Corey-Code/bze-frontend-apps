@@ -6,6 +6,7 @@ import {AddressLine, Panel} from '@/components/dao/page/panel';
 import {PlainText} from '@/components/ui/plain-text';
 import {shortAddress} from '@/lib/format';
 import {subDaoSummary, type ConfigChange, type MsgAction} from '@/lib/proposal-describe';
+import {TOKEN_RENOUNCE_NOTE, tokenTitle} from '@/lib/propose/composer-text';
 
 interface Props {
     actions: MsgAction[];
@@ -159,6 +160,24 @@ export const Described = ({action, formatCoin, nameOf, signerOf, daoOf}: {action
                     <Fact>{`${subDaoSummary(action)} · run by ${nameOf(action.parent) ?? 'this DAO'}`}</Fact>
                 </Flex>
             );
+        case 'token_change_admin': case 'token_mint': case 'token_burn': case 'token_set_metadata': {
+            const title = tokenTitle(action, formatCoin, (a) => nameOf(a) ?? shortAddress(a));
+            return (
+                <Flex direction="column" gap="4px">
+                    <Fact testId="action-title">{title}</Fact>
+                    {action.type === 'token_change_admin' && (action.newAdmin ? <AddressLine address={action.newAdmin} name={nameOf(action.newAdmin)} /> : <Fact>{TOKEN_RENOUNCE_NOTE}</Fact>)}
+                    {action.type === 'token_mint' && <AddressLine address={action.to} name={nameOf(action.to)} />}
+                    {action.type === 'token_burn' && <Flex gap="6px" align="center" wrap="wrap" fontSize="13px" color="fg.muted"><span>from</span><AddressLine address={action.from} name={nameOf(action.from)} /></Flex>}
+                    {action.type === 'token_set_metadata' && (
+                        <>
+                            <Fact>{`Name: ${action.name} · Symbol: ${action.symbol}`}</Fact>
+                            {action.uri && <Fact>{`URI: ${action.uri}`}</Fact>}
+                            {action.description && <PlainText text={action.description} color="fg.muted" />}
+                        </>
+                    )}
+                </Flex>
+            );
+        }
         case 'other':
             return (
                 <Flex direction="column" gap="6px">
@@ -213,6 +232,10 @@ const SUMMARY: Record<MsgAction['type'], string> = {
     accept_admin: 'Accept the admin nomination',
     admin_execute: 'Run actions as a SubDAO',
     create_sub_dao: 'Create a SubDAO',
+    token_change_admin: "Change a token's admin",
+    token_mint: 'Mint tokens',
+    token_burn: 'Burn tokens',
+    token_set_metadata: "Change a token's metadata",
     other: 'Other action',
 };
 

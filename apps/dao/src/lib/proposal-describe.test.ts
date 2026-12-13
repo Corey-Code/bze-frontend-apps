@@ -1,5 +1,5 @@
 import {describe, expect, it} from "vitest";
-import type {DaoCoin, DaoProposalMessage} from "@bze/bze-ui-kit";
+import {truncateDenom, type DaoCoin, type DaoProposalMessage} from "@bze/bze-ui-kit";
 import {daoIdsOf, type MsgAction, configValueText, describeMessage, describeMessages, MAX_NESTING, subDaoSummary, titleOfType, type DescribeContext} from "./proposal-describe";
 import {CONFIG} from "@/test/proposal-fixtures";
 
@@ -184,5 +184,57 @@ describe("a SubDAO being created", () => {
         expect(describeMessage(create({creator: "bze1someone", admin: "bze1someone"}), ctx).type).toBe("other");
         // inside an admin execute the account is the SubDAO's: creator = admin is enough
         expect(describeMessage(create({creator: "bze1sub", admin: "bze1sub"}), {...ctx, daoAddress: null}).type).toBe("create_sub_dao");
+    });
+});
+
+describe("describeMessage: the tokenfactory messages a token's admin signs", () => {
+    const HONEY = "factory/bze1dao/honey";
+    const tickers: DescribeContext = {...ctx, tickerOf: (d) => (d === HONEY ? "HONEY" : d)};
+
+    it("a change of admin names the token by its ticker and the new admin, in either spelling", () => {
+        expect(describeMessage(msg("/bze.tokenfactory.MsgChangeAdmin", {creator: "bze1dao", denom: HONEY, newAdmin: "bze1new"}), tickers))
+            .toEqual({type: "token_change_admin", denom: HONEY, token: "HONEY", newAdmin: "bze1new"});
+        expect(describeMessage(msg("/bze.tokenfactory.MsgChangeAdmin", {creator: "bze1dao", denom: HONEY, new_admin: "bze1new"}), tickers))
+            .toMatchObject({type: "token_change_admin", newAdmin: "bze1new"});
+    });
+
+    it("an empty new admin is the admin giving the token up", () => {
+        expect(describeMessage(msg("/bze.tokenfactory.MsgChangeAdmin", {creator: "bze1dao", denom: HONEY, newAdmin: ""}), tickers))
+            .toEqual({type: "token_change_admin", denom: HONEY, token: "HONEY", newAdmin: ""});
+    });
+
+    it("without a ticker lookup the denom is shortened, never left raw JSON", () => {
+        const action = describeMessage(msg("/bze.tokenfactory.MsgChangeAdmin", {creator: "bze1dao", denom: HONEY, newAdmin: "bze1new"}), ctx);
+        expect(action).toMatchObject({type: "token_change_admin", token: truncateDenom(HONEY)});
+    });
+
+    it("a mint reads its one coin and goes to the signer, as the chain does", () => {
+        expect(describeMessage(msg("/bze.tokenfactory.MsgMint", {creator: "bze1dao", coins: `5000000${HONEY}`}), tickers))
+            .toEqual({type: "token_mint", coin: {denom: HONEY, amount: "5000000"}, to: "bze1dao"});
+    });
+
+    it("a burn reads its one coin and burns from the signer's own balance", () => {
+        expect(describeMessage(msg("/bze.tokenfactory.MsgBurn", {creator: "bze1dao", coins: `250${HONEY}`}), tickers))
+            .toEqual({type: "token_burn", coin: {denom: HONEY, amount: "250"}, from: "bze1dao"});
+    });
+
+    it("a mint or burn whose coins cannot be read stays raw JSON", () => {
+        for (const coins of ["", "abc", `5${HONEY},6ubze`, 5]) {
+            expect(describeMessage(msg("/bze.tokenfactory.MsgMint", {creator: "bze1dao", coins}), tickers)).toMatchObject({type: "other"});
+            expect(describeMessage(msg("/bze.tokenfactory.MsgBurn", {creator: "bze1dao", coins}), tickers)).toMatchObject({type: "other"});
+        }
+    });
+
+    it("a metadata change reads the new name, symbol, description and URI of the token its base names", () => {
+        const metadata = {base: HONEY, display: "honey", name: "Honey", symbol: "HONEY", description: "Sweet", uri: "https://example.org/honey.png", uriHash: "", denomUnits: []};
+        expect(describeMessage(msg("/bze.tokenfactory.MsgSetDenomMetadata", {creator: "bze1dao", metadata}), tickers)).toEqual({
+            type: "token_set_metadata", denom: HONEY, token: "HONEY", name: "Honey", symbol: "HONEY", description: "Sweet", uri: "https://example.org/honey.png",
+        });
+        expect(describeMessage(msg("/bze.tokenfactory.MsgSetDenomMetadata", {creator: "bze1dao"}), tickers)).toMatchObject({type: "other"});
+    });
+
+    it("inside an admin execute, a mint goes to the SubDAO that signs it", () => {
+        const action = describeMessage(msg("/bze.dao.MsgAdminExecute", {dao_id: "7", msgs: [{"@type": "/bze.tokenfactory.MsgMint", creator: "bze1sub", coins: `1${HONEY}`}]}), tickers);
+        expect(action).toEqual({type: "admin_execute", daoId: "7", actions: [{type: "token_mint", coin: {denom: HONEY, amount: "1"}, to: "bze1sub"}]});
     });
 });
