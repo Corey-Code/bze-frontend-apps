@@ -207,7 +207,9 @@ describe("pageButtons", () => {
 });
 
 describe("formatLockPeriod", () => {
-    it.each([[21, "21d"], [1, "1d"], [0.25, "6h"], [600 / 86_400, "10m"], [1 / 86_400, "1m"]])("shows %s days as %s", (days, text) => {
+    it.each([
+        [21, "21 days"], [1, "1 day"], [3, "3 days"], [0.25, "6 hours"], [1 / 24, "1 hour"], [600 / 86_400, "10 min"], [1 / 86_400, "less than a minute"],
+    ])("shows %s days as %s", (days, text) => {
         expect(formatLockPeriod(days)).toBe(text);
     });
 
@@ -219,6 +221,11 @@ describe("formatLockPeriod", () => {
 describe("native staking's lock", () => {
     it("keeps an unbonding under a day", () => {
         const rows = buildStakingRows({ native: { ...native(0, 0), unlockSeconds: 600 }, nativeDenom: "ubze", simple: [], compounded: [] }, lookups);
-        expect(formatLockPeriod(byId(rows, "native").lockDays)).toBe("10m");
+        expect(formatLockPeriod(byId(rows, "native").lockDays)).toBe("10 min");
+    });
+
+    it("shows an hour-long unbonding as 1 hour", () => {
+        const rows = buildStakingRows({ native: { ...native(0, 0), unlockSeconds: 3600 }, nativeDenom: "ubze", simple: [], compounded: [] }, lookups);
+        expect(formatLockPeriod(byId(rows, "native").lockDays)).toBe("1 hour");
     });
 });
