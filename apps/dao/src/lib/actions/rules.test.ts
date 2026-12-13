@@ -1,6 +1,6 @@
 import {describe, expect, it} from "vitest";
 import {packDaoMsgs, type DaoConfig} from "@bze/bze-ui-kit";
-import {ctxWith, CONFIG, DAO, DAO_ADDRESS, PARAMS} from "@/test/composer-fixtures";
+import {ctxWith, CONFIG, DAO, DAO_ADDRESS, PARAMS, STAKE_DAO} from "@/test/composer-fixtures";
 import {tryDescribe} from "../propose/describe";
 import {rulesConfig, rulesEntry, rulesFromFields} from "./rules";
 
@@ -119,7 +119,7 @@ describe("the voting-rules action", () => {
         const good = rulesEntry.initialFields(c);
         const broken: Record<string, string>[] = [
             {}, {...good, preset: "bogus"}, {...good, allowExpedite: "yes"}, {...good, refundPolicy: "SOMETIMES"},
-            {...good, costDestination: "BANK"}, {...good, keptDepositDestination: ""},
+            {...good, costDestination: "BANK"}, {...good, keptDepositDestination: ""}, {...good, votingUnit: "weeks"},
             Object.fromEntries(Object.entries(good).filter(([k]) => k !== "thresholdPct")),
         ];
         for (const fields of broken) {
@@ -127,6 +127,32 @@ describe("the voting-rules action", () => {
             expect(rulesEntry.validate(fields, c)).toMatch(/saved rules are incomplete/);
             expect(() => rulesEntry.build(fields, c)).toThrow(/incomplete/);
         }
+    });
+
+    it("stores each period with its unit, and reads a draft saved without units in days", () => {
+        const hourly = ctx({voting_period: "3600s", expedited_period: "3600s"});
+        expect(rulesEntry.initialFields(hourly)).toMatchObject({votingDays: "1", votingUnit: "hours", expeditedDays: "1", expeditedUnit: "hours"});
+        expect(rulesEntry.initialFields(ctx())).toMatchObject({votingDays: "3", votingUnit: "days", expeditedDays: "1", expeditedUnit: "days"});
+        const old = Object.fromEntries(Object.entries(rulesEntry.initialFields(ctx())).filter(([k]) => k !== "votingUnit" && k !== "expeditedUnit"));
+        expect(rulesFromFields(old)).toMatchObject({ok: true, rules: {votingUnit: "days", expeditedUnit: "days"}});
+        expect(rulesEntry.validate(old, ctx())).toMatch(/same rules the DAO has today/);
+    });
+
+    it("a period typed in hours is sent in hours, and a changed unit alone is a change", () => {
+        const c = ctx();
+        expect(rulesConfig(edit(c, {votingDays: "36", votingUnit: "hours"}), c)).toMatchObject({config: {voting_period: "129600s"}});
+        // 1 day → 1 hour: only the unit changed, and the period is sent
+        expect(rulesConfig(edit(c, {expeditedUnit: "hours"}), c)).toMatchObject({config: {expedited_period: "3600s"}});
+        expect(described(c, edit(c, {expeditedUnit: "hours"})).changes.map((x) => x.field)).toEqual(["expedited_period"]);
+    });
+
+    it("a stakers DAO refuses an expedited period shorter than the minimum expedite delay; a member list does not", () => {
+        // the fixtures' min_expedite_delay is 12 hours
+        const stake = ctxWith({dao: STAKE_DAO});
+        expect(rulesEntry.validate(edit(stake, {expeditedDays: "6", expeditedUnit: "hours"}), stake)).toMatch(/expedited period must be at least 12 hours: a stakers DAO settles an expedited vote early/);
+        expect(rulesEntry.validate(edit(stake, {expeditedDays: "12", expeditedUnit: "hours"}), stake)).toBeUndefined();
+        const members = ctx();
+        expect(rulesEntry.validate(edit(members, {expeditedDays: "6", expeditedUnit: "hours"}), members)).toBeUndefined();
     });
 
     it("tells that open proposals keep their rules, once the rules are valid", () => {

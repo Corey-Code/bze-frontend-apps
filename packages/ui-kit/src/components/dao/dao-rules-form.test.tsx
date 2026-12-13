@@ -228,6 +228,21 @@ describe('DaoRulesForm', () => {
             expect(screen.queryByText('Check the rules')).toBeNull()
         })
 
+        it('a stakers DAO refuses an expedited duration shorter than the minimum expedite delay, and says why', () => {
+            // the recorded params: min_expedite_delay 1 day
+            const short = {...TC, expeditedDays: '12', expeditedUnit: 'hours' as const}
+            renderForm({rules: short, presetId: 'token-community', depositDenom: HONEY, voters: 'voting power'})
+            const errors = screen.getAllByTestId('rules-field-error')
+            expect(errors.map(e => e.textContent)).toEqual([
+                'At least 1 day: a stakers DAO settles an expedited vote early at the earliest 1 day after it is submitted, so a shorter one could never settle early.',
+            ])
+            expect(screen.getByTestId('rules-expeditedDays').contains(errors[0])).toBe(true)
+            cleanup()
+            // a member list keeps no delay
+            renderForm({rules: short, presetId: 'token-community', depositDenom: HONEY, voters: 'members'})
+            expect(screen.queryAllByTestId('rules-field-error')).toHaveLength(0)
+        })
+
         it('a problem no field explains is shown below the form', () => {
             renderForm({error: 'Something the chain refuses.'})
             expect(screen.getByText('Something the chain refuses.')).toBeTruthy()
@@ -299,5 +314,44 @@ describe('DaoRulesForm', () => {
     it('warns about free proposals in one sentence with the real slot count', () => {
         renderForm()
         expect(screen.getByTestId('free-proposals').textContent).toBe('Proposals are free: anyone who can submit can fill all 10 proposal slots.')
+    })
+})
+
+describe('duration fields: a number and a unit', () => {
+    it('the unit follows the value: hours for 1 hour, days for 7 days', () => {
+        renderForm({rules: {...SM, votingDays: '1', votingUnit: 'hours', allowExpedite: true, expeditedDays: '1', expeditedUnit: 'hours'}})
+        expect((screen.getByTestId('rules-votingDays-input') as HTMLInputElement).value).toBe('1')
+        expect((screen.getByTestId('rules-votingDays-unit') as HTMLSelectElement).value).toBe('hours')
+        expect((screen.getByTestId('rules-expeditedDays-unit') as HTMLSelectElement).value).toBe('hours')
+        cleanup()
+        renderForm()
+        expect((screen.getByTestId('rules-votingDays-input') as HTMLInputElement).value).toBe('7')
+        expect((screen.getByTestId('rules-votingDays-unit') as HTMLSelectElement).value).toBe('days')
+        expect(within(screen.getByTestId('rules-votingDays-unit')).getAllByRole('option').map(o => o.textContent)).toEqual(['hours', 'days'])
+    })
+
+    it('picking a unit keeps the number and changes what it means', () => {
+        const {last} = renderForm()
+        fireEvent.change(screen.getByTestId('rules-votingDays-unit'), {target: {value: 'hours'}})
+        expect(last()[1]).toMatchObject({votingDays: '7', votingUnit: 'hours'})
+    })
+
+    it('the same length in another unit is not an edit, and "was" uses the duration text', () => {
+        renderForm({rules: {...SM, votingDays: '168', votingUnit: 'hours'}})
+        expect(screen.queryByTestId('rules-edited')).toBeNull()
+        cleanup()
+        const current = {...SM, votingDays: '1', votingUnit: 'hours' as const}
+        renderForm({
+            presetId: 'simple-majority',
+            presets: [{id: 'current', name: 'Current rules', line: 'Today', rules: current}],
+            baselineId: 'current',
+        })
+        expect(screen.getByTestId('rules-votingDays').textContent).toContain('Edited · was 1 hour')
+    })
+
+    it('turning expedite on brings a longer expedited duration down to the voting one, unit included', () => {
+        const {last} = renderForm({rules: {...SM, votingDays: '5', votingUnit: 'hours', expeditedDays: '1', expeditedUnit: 'days'}})
+        fireEvent.click(screen.getByRole('switch', {name: 'Allow expedited proposals'}))
+        expect(last()[1]).toMatchObject({allowExpedite: true, expeditedDays: '5', expeditedUnit: 'hours'})
     })
 })

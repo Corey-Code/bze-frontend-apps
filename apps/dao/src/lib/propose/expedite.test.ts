@@ -24,4 +24,24 @@ describe("expeditedExplanation", () => {
         expect(full).toContain("at the earliest the minimum expedite delay after submission");
         expect(short).toBe("Shorter vote (the expedited period) that can settle early.");
     });
+
+    it("a stake DAO whose expedited vote ends before the delay never says it can settle early", () => {
+        // 6 hours expedited, 12 hours delay
+        const {full, short} = expeditedExplanation({...STAKE_DAO, config: {...CONFIG, expedited_period: "21600s"}}, "43200s");
+        expect(full).toBe("Shorter vote (6 hours). It ends before a stakers' DAO can settle it early (at the earliest 12 hours after submission), so the normal turnout and yes share decide it.");
+        expect(short).toBe("6-hour vote.");
+        expect(full).not.toContain("can settle early once");
+        // a member list has no delay
+        expect(expeditedExplanation({...DAO, config: {...CONFIG, expedited_period: "21600s"}}, "43200s").short).toBe("6-hour vote that can settle early.");
+        // exactly the delay can settle early
+        expect(expeditedExplanation({...STAKE_DAO, config: {...CONFIG, expedited_period: "43200s"}}, "43200s").full).toContain("that can settle early, at the earliest 12 hours");
+    });
+
+    it("an expedited vote as long as the normal vote is not called shorter", () => {
+        const same = {...CONFIG, expedited_period: CONFIG.voting_period};
+        const {full} = expeditedExplanation({...DAO, config: same}, "0s");
+        expect(full).toMatch(/^Vote \(3 days, as long as a normal vote\) that can settle early once/);
+        expect(full).not.toContain("Shorter");
+        expect(expeditedExplanation({...DAO, config: {...same, voting_period: "5400s", expedited_period: "5400s"}}, "0s").short).toBe("Vote (1 hour 30 minutes) that can settle early.");
+    });
 });

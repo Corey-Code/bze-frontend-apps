@@ -500,7 +500,7 @@ const Wizard = ({preset, locked, draft: savedDraft, onDraftChange, services, par
     const rows = daoSourceRows({sources: ctx.sources, electorate: draft.electorate, params, lockedDenom: lockedStakingDenom, tickerOf: denomTicker});
     const summary = summarizeDaoElectorate(draft.electorate, ctx.sources, lockedStakingDenom);
     const members = memberRows(draft.membersText);
-    const parsed = rulesToConfig(draft.rules, ctx);
+    const parsed = rulesToConfig(draft.rules, {...ctx, stake});
     const voters = stake ? 'voting power' : 'members';
     // a SubDAO with no voters yet has no staking token, so its Token community preset asks no deposit
     const rulesDepositDenom = noVoters ? undefined : stakingDenom;
@@ -561,7 +561,7 @@ const Wizard = ({preset, locked, draft: savedDraft, onDraftChange, services, par
     // the rules' coin lists: BZE, then the staked token(s) of the voters, then (the form adds it) the coin set now
     const rulesCoinPins = [...new Set([nativeDenom, ...(rulesDepositDenom ? [rulesDepositDenom] : []), ...(stake && lockedStakingDenom ? [lockedStakingDenom] : [])])]
         .map((denom) => ({denom, note: denom === nativeDenom ? 'The chain coin' : 'Your voters stake it'}));
-    const rulesFixCount = rulesFieldErrorCount(draft.rules, ctx);
+    const rulesFixCount = rulesFieldErrorCount(draft.rules, {...ctx, stake});
     const parentName = subDao?.parent.name ?? '';
 
     return (
@@ -763,8 +763,8 @@ const Wizard = ({preset, locked, draft: savedDraft, onDraftChange, services, par
                         ? ['Run by', parentName]
                         : ['Admin', draft.adminChoice === 'voters' ? 'None: the DAO governs itself' : adminIsDao ? adminIsDao.name : adminOf(draft, creator) === creator ? 'You' : adminOf(draft, creator)],
                     ['Rules', !config ? '' : subDao
-                        ? <chakra.span key="r" display="inline-flex" alignItems="center" gap="6px">{presetName}<InfoTip label="About the rules" align="start">{rulesSentence(config, voters)}</InfoTip></chakra.span>
-                        : rulesSentence(config, voters)],
+                        ? <chakra.span key="r" display="inline-flex" alignItems="center" gap="6px">{presetName}<InfoTip label="About the rules" align="start">{rulesSentence(config, voters, stake ? {minExpediteDelay: params.min_expedite_delay} : undefined)}</InfoTip></chakra.span>
+                        : rulesSentence(config, voters, stake ? {minExpediteDelay: params.min_expedite_delay} : undefined)],
                     ['Proposals', draft.rules.openSubmission ? 'Anyone can submit' : stake ? 'Stakers only' : 'Members only'],
                     ...(config ? ([['Proposal cost', money.cost], ['Proposal deposit', money.deposit]] as [string, ReactNode][]) : []),
                 ];

@@ -10,8 +10,10 @@ import {prettyAmount} from '../../utils/amount';
 import {unknownCoinOption, type CoinOption, type CoinPin} from '../../utils/coin-options';
 import {
     daoRulesPresets,
+    DaoDurationUnit,
     DaoRulesDraft,
     DaoRulesField,
+    durationFieldSeconds,
     DaoRulesPreset,
     freeProposalsWarning,
     rulesAmountSet,
@@ -21,7 +23,7 @@ import {
     visibleRulesFields,
 } from '../../utils/dao/create';
 import {durationSeconds} from '../../utils/dao/msgs';
-import {formatPeriod} from '../../utils/dao/validate';
+import {durationText} from '../../utils/duration';
 import type {DaoParams} from '../../types/dao';
 import {Select, type SelectChoice} from './dao-form-parts';
 
@@ -72,7 +74,14 @@ const REFUNDS: SelectChoice<DaoRulesDraft['refundPolicy']>[] = [
 const labelOf = <T extends string>(choices: SelectChoice<T>[], value: T): string => choices.find((c) => c.value === value)?.label ?? value;
 
 const NUMBER = /^\d+(\.\d+)?$/;
-const daysText = (days: string): string => (NUMBER.test(days.trim()) ? `${days.trim()} day${new BigNumber(days.trim()).isEqualTo(1) ? '' : 's'}` : days);
+const UNITS: DaoDurationUnit[] = ['hours', 'days'];
+/** A duration field's unit key. */
+const unitKeyOf = (key: 'votingDays' | 'expeditedDays') => (key === 'votingDays' ? 'votingUnit' : 'expeditedUnit');
+/** A duration field as read-only text ("1 hour", "7 days"); the typed text when it is not a number. */
+const durationFieldText = (value: string, unit?: DaoDurationUnit): string => {
+    const seconds = durationFieldSeconds(value, unit);
+    return seconds === undefined ? value : durationText(seconds);
+};
 
 /** The edited dot, the label, its ⓘ, the field, "Edited · was …" under it and its error. */
 const FieldShell = ({label, htmlFor, tip, edited, was, error, children, testId}: {
@@ -123,6 +132,48 @@ const NumberBox = ({id, value, onChange, unit, prefix, invalid, testId}: {
     </Flex>
 );
 
+/** A duration: its number and, inside the box, its unit (hours or days). */
+const DurationBox = ({id, value, onChange, unit, onUnit, unitLabel, invalid, testId, unitTestId}: {
+    id: string; value: string; onChange: (v: string) => void; unit: DaoDurationUnit; onUnit: (u: DaoDurationUnit) => void; unitLabel: string; invalid?: boolean; testId?: string; unitTestId?: string;
+}) => (
+    <Flex align="center" gap="8px" h="44px" ps="12px" pe="4px" bg="hg.inset" borderWidth="1px" borderColor={invalid ? 'hg.danger' : 'hg.hairline'} borderRadius="hg.md" minW="0" _focusWithin={{borderColor: 'app.border'}}>
+        <chakra.input
+            id={id}
+            inputMode="decimal"
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+            aria-invalid={invalid || undefined}
+            flex="1"
+            minW="0"
+            border="0"
+            outline="none"
+            bg="transparent"
+            color="fg"
+            fontSize="15px"
+            fontWeight="500"
+            data-testid={testId}
+        />
+        <chakra.select
+            value={unit}
+            onChange={(e) => onUnit(e.target.value as DaoDurationUnit)}
+            aria-label={unitLabel}
+            flex="none"
+            h="36px"
+            px="8px"
+            border="0"
+            borderRadius="hg.sm"
+            bg="transparent"
+            color="fg.muted"
+            fontSize="13px"
+            cursor="pointer"
+            _focusVisible={{outline: '2px solid', outlineColor: 'app.border'}}
+            data-testid={unitTestId}
+        >
+            {UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
+        </chakra.select>
+    </Flex>
+);
+
 const Group = ({title, aside, children, testId}: {title: string; aside?: ReactNode; children: ReactNode; testId?: string}) => (
     <chakra.fieldset m="0" p="0" border="0" minW="0" display="flex" flexDirection="column" gap="12px" data-testid={testId}>
         <Flex as="legend" align="center" gap="12px" w="100%" p="0" minH="28px">
@@ -153,11 +204,13 @@ export const DaoRulesForm = ({
     const edits = baseline ? rulesEdits(rules, baseline.rules, nativeDenom) : [];
     const edited = (f: DaoRulesField) => edits.includes(f);
     const visible = visibleRulesFields(rules);
-    const allErrors = rulesFieldErrors(rules, {params, decimalsOf, nativeDenom, tickerOf});
+    // a stakers DAO (anything but a member list) has the minimum expedite delay
+    const stake = voters !== 'members';
+    const allErrors = rulesFieldErrors(rules, {params, decimalsOf, nativeDenom, tickerOf, stake});
     const errorOf = (f: DaoRulesField): string | undefined => (visible.includes(f) ? allErrors[f] : undefined);
     const fieldErrorCount = visible.filter((f) => allErrors[f]).length;
 
-    const parsed = rulesToConfig(rules, {params, decimalsOf, nativeDenom});
+    const parsed = rulesToConfig(rules, {params, decimalsOf, nativeDenom, stake});
     const config = 'config' in parsed ? parsed.config : undefined;
     const free = config ? freeProposalsWarning(config, params.max_open_proposals) !== null : false;
 
@@ -169,7 +222,7 @@ export const DaoRulesForm = ({
 
     let periodBounds = '1 hour to 90 days.';
     try {
-        periodBounds = `Between ${formatPeriod(durationSeconds(params.min_voting_period))} and ${formatPeriod(durationSeconds(params.max_voting_period))}.`;
+        periodBounds = `Between ${durationText(durationSeconds(params.min_voting_period))} and ${durationText(durationSeconds(params.max_voting_period))}.`;
     } catch {
         // unreadable params: the generic line stays
     }
@@ -178,12 +231,14 @@ export const DaoRulesForm = ({
     const toggleExpedite = () => {
         if (rules.allowExpedite) { set({allowExpedite: false}); return; }
         const below = (v: string, floor: string) => !NUMBER.test(v.trim()) || (NUMBER.test(floor.trim()) && new BigNumber(v.trim()).isLessThan(floor.trim()));
-        const above = (v: string, cap: string) => !NUMBER.test(v.trim()) || (NUMBER.test(cap.trim()) && new BigNumber(v.trim()).isGreaterThan(cap.trim()));
+        const expedited = durationFieldSeconds(rules.expeditedDays, rules.expeditedUnit);
+        const voting = durationFieldSeconds(rules.votingDays, rules.votingUnit);
+        const longer = expedited === undefined || (voting !== undefined && expedited > voting);
         set({
             allowExpedite: true,
             expediteQuorumPct: below(rules.expediteQuorumPct, rules.quorumPct) ? rules.quorumPct : rules.expediteQuorumPct,
             expediteThresholdPct: below(rules.expediteThresholdPct, rules.thresholdPct) ? rules.thresholdPct : rules.expediteThresholdPct,
-            expeditedDays: above(rules.expeditedDays, rules.votingDays) ? rules.votingDays : rules.expeditedDays,
+            ...(longer ? {expeditedDays: rules.votingDays, expeditedUnit: rules.votingUnit} : {}),
         });
     };
 
@@ -254,10 +309,24 @@ export const DaoRulesForm = ({
     );
 
     const numberField = (key: 'quorumPct' | 'thresholdPct' | 'votingDays' | 'expeditedDays' | 'expediteQuorumPct' | 'expediteThresholdPct', label: string, tip: string, unit: string, prefix?: string) => {
-        const days = key === 'votingDays' || key === 'expeditedDays';
+        const unitKey = key === 'votingDays' || key === 'expeditedDays' ? unitKeyOf(key) : undefined;
         return (
-            <FieldShell label={label} htmlFor={fid(key)} tip={tip} edited={edited(key)} was={base ? (days ? daysText(base[key]) : pct(base[key])) : undefined} error={errorOf(key)} testId={`rules-${key}`}>
-                <NumberBox id={fid(key)} value={rules[key]} onChange={(v) => set({[key]: v} as Partial<DaoRulesDraft>)} unit={unit} prefix={prefix} invalid={!!errorOf(key)} testId={`rules-${key}-input`}/>
+            <FieldShell label={label} htmlFor={fid(key)} tip={tip} edited={edited(key)} was={base ? (unitKey ? durationFieldText(base[key], base[unitKey]) : pct(base[key])) : undefined} error={errorOf(key)} testId={`rules-${key}`}>
+                {unitKey ? (
+                    <DurationBox
+                        id={fid(key)}
+                        value={rules[key]}
+                        onChange={(v) => set({[key]: v} as Partial<DaoRulesDraft>)}
+                        unit={rules[unitKey] ?? 'days'}
+                        onUnit={(u) => set({[unitKey]: u} as Partial<DaoRulesDraft>)}
+                        unitLabel={`${label} unit`}
+                        invalid={!!errorOf(key)}
+                        testId={`rules-${key}-input`}
+                        unitTestId={`rules-${key}-unit`}
+                    />
+                ) : (
+                    <NumberBox id={fid(key)} value={rules[key]} onChange={(v) => set({[key]: v} as Partial<DaoRulesDraft>)} unit={unit} prefix={prefix} invalid={!!errorOf(key)} testId={`rules-${key}-input`}/>
+                )}
             </FieldShell>
         );
     };

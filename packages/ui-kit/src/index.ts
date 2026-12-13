@@ -319,7 +319,7 @@ export {
 } from './utils/dao/create';
 export type {
     CreateDaoStep, CreateDaoDraft, CreateDaoPreset, CreateDaoLocked, CreateDaoContext, DaoRulesDraft, DaoRulePresetId, DaoAdminChoice, MemberRow, CreateDaoArgs,
-    DaoRulesPreset
+    DaoRulesPreset, DaoDurationUnit
 } from './utils/dao/create';
 export {
     daoSourceKey, daoSourceRows, toggleDaoSource, validateDaoSources, summarizeDaoElectorate, electorateStakingDenom
