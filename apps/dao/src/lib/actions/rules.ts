@@ -127,7 +127,7 @@ export function rulesConfig(fields: ActionFields, ctx: ActionContext): RulesConf
         ...(untouched(byConfig('proposal_cost')) ? {costAmount: ''} : {}),
         ...(untouched(byConfig('proposal_deposit')) ? {depositAmount: ''} : {}),
     };
-    const typed = rulesToConfig(typing, {params: ctx.params, decimalsOf: ctx.decimalsOf, nativeDenom: ctx.nativeDenom, stake: ctx.dao.type === 'DAO_TYPE_STAKE'});
+    const typed = rulesToConfig(typing, {params: ctx.params, decimalsOf: ctx.decimalsOf, nativeDenom: ctx.nativeDenom, stake: ctx.dao.type === 'DAO_TYPE_STAKE', currentRules: shown});
     if ('error' in typed) return typed;
 
     const kept: DaoConfig = {...typed.config};

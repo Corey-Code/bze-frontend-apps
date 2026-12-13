@@ -30,6 +30,7 @@ const renderForm = (over: Partial<Props> = {}) => {
                 onChange={onChange}
                 params={RECORDED_PARAMS.params}
                 voters="members"
+                stake={false}
                 denoms={['ubze']}
                 tickerOf={tickerOf}
                 decimalsOf={() => 6}
@@ -231,7 +232,7 @@ describe('DaoRulesForm', () => {
         it('a stakers DAO refuses an expedited duration shorter than the minimum expedite delay, and says why', () => {
             // the recorded params: min_expedite_delay 1 day
             const short = {...TC, expeditedDays: '12', expeditedUnit: 'hours' as const}
-            renderForm({rules: short, presetId: 'token-community', depositDenom: HONEY, voters: 'voting power'})
+            renderForm({rules: short, presetId: 'token-community', depositDenom: HONEY, voters: 'voting power', stake: true})
             const errors = screen.getAllByTestId('rules-field-error')
             expect(errors.map(e => e.textContent)).toEqual([
                 'At least 1 day: a stakers DAO settles an expedited vote early at the earliest 1 day after it is submitted, so a shorter one could never settle early.',
@@ -239,8 +240,22 @@ describe('DaoRulesForm', () => {
             expect(screen.getByTestId('rules-expeditedDays').contains(errors[0])).toBe(true)
             cleanup()
             // a member list keeps no delay
-            renderForm({rules: short, presetId: 'token-community', depositDenom: HONEY, voters: 'members'})
+            renderForm({rules: short, presetId: 'token-community', depositDenom: HONEY, voters: 'members', stake: false})
             expect(screen.queryAllByTestId('rules-field-error')).toHaveLength(0)
+        })
+
+        it('changing a DAO that already has a shorter expedited duration: only a new value is checked against the delay', () => {
+            const short = {...TC, expeditedDays: '12', expeditedUnit: 'hours' as const}
+            // unchanged (also as 0.5 days): no error, the other rules can still change
+            renderForm({rules: {...short, quorumPct: '40'}, presetId: 'current', depositDenom: HONEY, voters: 'voting power', stake: true, currentRules: short})
+            expect(screen.queryAllByTestId('rules-field-error')).toHaveLength(0)
+            cleanup()
+            renderForm({rules: {...short, expeditedDays: '0.5', expeditedUnit: 'days'}, presetId: 'current', depositDenom: HONEY, voters: 'voting power', stake: true, currentRules: short})
+            expect(screen.queryAllByTestId('rules-field-error')).toHaveLength(0)
+            cleanup()
+            // another value below the delay is refused
+            renderForm({rules: {...short, expeditedDays: '6'}, presetId: 'current', depositDenom: HONEY, voters: 'voting power', stake: true, currentRules: short})
+            expect(screen.getByTestId('rules-expeditedDays').textContent).toContain('At least 1 day: a stakers DAO settles an expedited vote early')
         })
 
         it('a problem no field explains is shown below the form', () => {

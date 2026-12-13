@@ -728,6 +728,7 @@ const Wizard = ({preset, locked, draft: savedDraft, onDraftChange, services, par
                                 onChange={(presetId, rules) => setDraft(d => withFilledRules(d, presetId as CreateDaoDraft['presetId'], rules, rulesDepositDenom))}
                                 params={params}
                                 voters={voters}
+                                stake={stake}
                                 coins={rulesCoins}
                                 suggestedCoins={rulesCoinPins}
                                 depositDenom={rulesDepositDenom}

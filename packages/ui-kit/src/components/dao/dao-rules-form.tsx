@@ -36,6 +36,10 @@ export interface DaoRulesFormProps {
     params: DaoParams;
     /** "members" for a member list, "voting power" for stakers. */
     voters: string;
+    /** A stakers DAO: with expedite on, the expedited duration must be at least the params' `min_expedite_delay`. */
+    stake: boolean;
+    /** The rules the DAO has today, when changing them: an unchanged expedite setting is not checked against the delay. */
+    currentRules?: DaoRulesDraft;
     /** The preset cards, in order. Default: Small council, Simple majority, Token community (`daoRulesPresets`). */
     presets?: DaoRulesPreset[];
     /** The preset the edited marks and the "was …" notes compare with. Default: the picked one. */
@@ -193,7 +197,7 @@ const Group = ({title, aside, children, testId}: {title: string; aside?: ReactNo
  * data itself: the host passes the coins.
  */
 export const DaoRulesForm = ({
-    presetId, rules, onChange, params, voters, presets: givenPresets, baselineId, coins, suggestedCoins, denoms, depositDenom, tickerOf, decimalsOf,
+    presetId, rules, onChange, params, voters, stake, currentRules, presets: givenPresets, baselineId, coins, suggestedCoins, denoms, depositDenom, tickerOf, decimalsOf,
     nativeDenom, error, coinPresentation = 'auto',
 }: DaoRulesFormProps) => {
     const uid = useId();
@@ -204,13 +208,11 @@ export const DaoRulesForm = ({
     const edits = baseline ? rulesEdits(rules, baseline.rules, nativeDenom) : [];
     const edited = (f: DaoRulesField) => edits.includes(f);
     const visible = visibleRulesFields(rules);
-    // a stakers DAO (anything but a member list) has the minimum expedite delay
-    const stake = voters !== 'members';
-    const allErrors = rulesFieldErrors(rules, {params, decimalsOf, nativeDenom, tickerOf, stake});
+    const allErrors = rulesFieldErrors(rules, {params, decimalsOf, nativeDenom, tickerOf, stake, currentRules});
     const errorOf = (f: DaoRulesField): string | undefined => (visible.includes(f) ? allErrors[f] : undefined);
     const fieldErrorCount = visible.filter((f) => allErrors[f]).length;
 
-    const parsed = rulesToConfig(rules, {params, decimalsOf, nativeDenom, stake});
+    const parsed = rulesToConfig(rules, {params, decimalsOf, nativeDenom, stake, currentRules});
     const config = 'config' in parsed ? parsed.config : undefined;
     const free = config ? freeProposalsWarning(config, params.max_open_proposals) !== null : false;
 
@@ -308,7 +310,7 @@ export const DaoRulesForm = ({
         </FieldShell>
     );
 
-    const numberField = (key: 'quorumPct' | 'thresholdPct' | 'votingDays' | 'expeditedDays' | 'expediteQuorumPct' | 'expediteThresholdPct', label: string, tip: string, unit: string, prefix?: string) => {
+    const numberField = (key: 'quorumPct' | 'thresholdPct' | 'votingDays' | 'expeditedDays' | 'expediteQuorumPct' | 'expediteThresholdPct', label: string, tip: string, unit = '', prefix?: string) => {
         const unitKey = key === 'votingDays' || key === 'expeditedDays' ? unitKeyOf(key) : undefined;
         return (
             <FieldShell label={label} htmlFor={fid(key)} tip={tip} edited={edited(key)} was={base ? (unitKey ? durationFieldText(base[key], base[unitKey]) : pct(base[key])) : undefined} error={errorOf(key)} testId={`rules-${key}`}>
@@ -432,7 +434,7 @@ export const DaoRulesForm = ({
                 <SimpleGrid columns={{base: 1, md: 3}} gap="14px">
                     {numberField('quorumPct', 'Turnout needed', `Quorum: the share of all ${voters} that must vote.`, '% of all')}
                     {numberField('thresholdPct', 'Yes needed', 'Threshold: yes must be more than this share of the yes and no votes.', '% of yes + no', 'more than')}
-                    {numberField('votingDays', 'Voting duration', periodBounds, 'days')}
+                    {numberField('votingDays', 'Voting duration', periodBounds)}
                 </SimpleGrid>
             </Group>
 
@@ -470,7 +472,7 @@ export const DaoRulesForm = ({
                 {edited('allowExpedite') && base && <chakra.span fontSize="12px" color="hg.warning" data-testid="rules-was">Edited · was {base.allowExpedite ? 'on' : 'off'}</chakra.span>}
                 {rules.allowExpedite ? (
                     <SimpleGrid columns={{base: 1, md: 3}} gap="14px">
-                        {numberField('expeditedDays', 'Expedited duration', 'A shorter vote that settles as soon as enough of all voters agree. At most the voting duration.', 'days')}
+                        {numberField('expeditedDays', 'Expedited duration', 'A shorter vote that settles as soon as enough of all voters agree. At most the voting duration.')}
                         {numberField('expediteQuorumPct', 'Turnout needed', `Expedite quorum: the share of all ${voters} that must vote. At least the normal turnout.`, '% of all')}
                         {numberField('expediteThresholdPct', 'Yes needed', `Expedite threshold: yes must be more than this share of all ${voters}. At least the normal yes share.`, '% of all', 'more than')}
                     </SimpleGrid>

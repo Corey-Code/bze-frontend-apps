@@ -269,6 +269,12 @@ export interface DaoRulesContext {
      * submission, so with expedite on the expedited period must be at least that long. A member list has no delay.
      */
     stake?: boolean;
+    /**
+     * The rules the DAO has today (changing an existing DAO's rules). The stakers delay is then only checked when the
+     * expedite switch or the expedited period (as a length of time) differs from them, so a DAO that already has a
+     * shorter expedited period can still change its other rules. Without them (a new DAO) it is always checked.
+     */
+    currentRules?: DaoRulesDraft;
 }
 
 /** The seconds a duration field says, in its unit (days when none); undefined when it is not a number. */
@@ -291,8 +297,10 @@ const durationField = (seconds: number): {value: string; unit: DaoDurationUnit} 
  * The stakers rule of an expedited period (see `DaoRulesContext.stake`): the minimum expedite delay as text when
  * `seconds` is shorter than it, else undefined (also for a member list, or a delay that is unreadable or zero).
  */
-const expediteDelayShortfall = (seconds: number, ctx: Pick<DaoRulesContext, 'params' | 'stake'>): string | undefined => {
-    if (!ctx.stake) return undefined;
+const expediteDelayShortfall = (seconds: number, rules: DaoRulesDraft, ctx: Pick<DaoRulesContext, 'params' | 'stake' | 'currentRules'>): string | undefined => {
+    if (!ctx.stake || !rules.allowExpedite) return undefined;
+    const current = ctx.currentRules;
+    if (current && current.allowExpedite && sameDuration(rules.expeditedDays, rules.expeditedUnit, current.expeditedDays, current.expeditedUnit)) return undefined;
     const delay = parseDurationSeconds(ctx.params.min_expedite_delay);
     if (delay === null || delay <= 0 || seconds >= delay) return undefined;
     return durationText(delay);
@@ -331,7 +339,7 @@ export const rulesToConfig = (
     if (votingSeconds === undefined) return {error: `The voting period must be a number of ${rules.votingUnit ?? 'days'}.`};
     const expeditedSeconds = durationFieldSeconds(expeditedDays, expeditedUnit);
     if (expeditedSeconds === undefined) return {error: `The expedited period must be a number of ${expeditedUnit ?? 'days'}.`};
-    const delay = rules.allowExpedite ? expediteDelayShortfall(expeditedSeconds, ctx) : undefined;
+    const delay = expediteDelayShortfall(expeditedSeconds, rules, ctx);
     if (delay) return {error: `The expedited period must be at least ${delay}: ${expediteDelayReason(delay)}`};
 
     const coin = (label: string, amount: string, denom: string): DaoCoin | null | Error => {
@@ -953,11 +961,16 @@ export const rulesFieldErrors = (
     if (rules.allowExpedite) {
         const expedited = durationFieldSeconds(rules.expeditedDays, rules.expeditedUnit);
         if (expedited === undefined) errors.expeditedDays = `Enter a number of ${rules.expeditedUnit ?? 'days'}.`;
-        else if (voting !== undefined && expedited > voting) errors.expeditedDays = `At most the voting duration (${durationText(voting)}).`;
-        else if (min !== undefined && expedited < min) errors.expeditedDays = `At least ${durationText(min)}.`;
         else {
-            const delay = expediteDelayShortfall(expedited, ctx);
-            if (delay) errors.expeditedDays = `At least ${delay}: ${expediteDelayReason(delay)}`;
+            // a voting duration shorter than the stakers delay leaves no expedited duration that fits: say why
+            const noFit = voting !== undefined ? expediteDelayShortfall(voting, rules, ctx) : undefined;
+            const delay = expediteDelayShortfall(expedited, rules, ctx);
+            if (noFit && (delay || expedited > voting!)) {
+                errors.expeditedDays = `No expedited duration fits: it must be at most the voting duration (${durationText(voting!)}) and at least ${noFit}, because ${expediteDelayReason(noFit)} Make the voting duration at least ${noFit}, or turn expedited proposals off.`;
+            }
+            else if (voting !== undefined && expedited > voting) errors.expeditedDays = `At most the voting duration (${durationText(voting)}).`;
+            else if (min !== undefined && expedited < min) errors.expeditedDays = `At least ${durationText(min)}.`;
+            else if (delay) errors.expeditedDays = `At least ${delay}: ${expediteDelayReason(delay)}`;
         }
         const eq = pct(rules.expediteQuorumPct);
         if (!eq) errors.expediteQuorumPct = 'Enter a percentage.';

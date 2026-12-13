@@ -155,6 +155,16 @@ describe("the voting-rules action", () => {
         expect(rulesEntry.validate(edit(members, {expeditedDays: "6", expeditedUnit: "hours"}), members)).toBeUndefined();
     });
 
+    it("a stakers DAO that already has a shorter expedited period can change its other rules, but not pick another short one", () => {
+        // like DAO #5: a 6-hour expedited period against a 12-hour delay
+        const short = ctxWith({dao: {...STAKE_DAO, config: {...CONFIG, expedited_period: "21600s"}}});
+        expect(rulesEntry.validate(edit(short, {quorumPct: "45"}), short)).toBeUndefined();
+        expect(rulesConfig(edit(short, {quorumPct: "45"}), short)).toMatchObject({config: {min_quorum: "0.45", expedited_period: "21600s"}});
+        // the same length in days is still unchanged
+        expect(rulesEntry.validate(edit(short, {quorumPct: "45", expeditedDays: "0.25", expeditedUnit: "days"}), short)).toBeUndefined();
+        expect(rulesEntry.validate(edit(short, {expeditedDays: "3", expeditedUnit: "hours"}), short)).toMatch(/expedited period must be at least 12 hours/);
+    });
+
     it("tells that open proposals keep their rules, once the rules are valid", () => {
         const c = ctx();
         expect(rulesEntry.warnings?.(edit(c, {quorumPct: "45"}), c).join(" ")).toMatch(/open now keep the rules they started with/);
