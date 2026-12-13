@@ -138,7 +138,8 @@ describe("ProposalPage", () => {
             expect(treasury).toHaveBeenCalledWith(DAO_ADDRESS);
             expect(within(screen.getByTestId("settle-banner")).getByTestId("treasury-short")).toBe(notice);
             // voting end (30 Oct 2026 11:20 UTC) + the 14-day execution window
-            expect(notice).toHaveTextContent("The treasury holds 20 BZE and this proposal pays 50 BZE. Settling now records the result, but the payment fails. It can be retried until 13 Nov 2026, 11:20 UTC once the treasury has the funds.");
+            // the year shows only when the test runs in another year than the deadline's
+            expect(notice).toHaveTextContent(/The treasury holds 20 BZE and this proposal pays 50 BZE\. Settling now records the result, but the payment fails\. It can be retried until 13 Nov( 2026)?, 11:20 UTC once the treasury has the funds\./);
         });
 
         it("says nothing when the treasury covers the actions", async () => {

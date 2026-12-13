@@ -19,9 +19,11 @@ describe("describeStatus", () => {
     });
 
     it("an execution failure names the retry deadline", () => {
-        const view = read("EXECUTION_FAILED", {retryDeadline: "2026-12-01T10:00:00.000Z"});
+        const failed = {status: "EXECUTION_FAILED" as const, ...flags, retryDeadline: "2026-12-01T10:00:00.000Z"};
+        const view = describeStatus(failed, new Date("2026-11-20T00:00:00Z"));
         expect(view.key).toBe("failed");
-        expect(view.note).toContain("retry until 1 Dec 2026, 10:00 UTC");
+        expect(view.note).toContain("retry until 1 Dec, 10:00 UTC.");
+        expect(describeStatus(failed, new Date("2027-01-05T00:00:00Z")).note).toContain("retry until 1 Dec 2026, 10:00 UTC.");
     });
 
     it.each([

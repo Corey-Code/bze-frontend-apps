@@ -1,4 +1,5 @@
 import BigNumber from 'bignumber.js';
+import {dateTimeText} from '@bze/bze-ui-kit';
 
 export interface FeeAsset {
     decimals: number;
@@ -20,14 +21,13 @@ export function formatDay(iso: string | null | undefined): string {
     return date.toLocaleDateString('en-GB', {day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC'});
 }
 
-/** A date and time for the history: "1 Nov 2026, 10:00 UTC"; empty when the time is missing or unreadable. */
-export function formatDateTime(iso: string | null | undefined): string {
+/**
+ * A date and time, in UTC like the rest of the app: "1 Nov, 10:05 UTC", with the year when it is not the year of
+ * `now` ("1 Nov 2025, 10:05 UTC"); empty when the time is missing or unreadable.
+ */
+export function formatDateTime(iso: string | null | undefined, now: Date = new Date()): string {
     if (!iso) return '';
-    const date = new Date(iso);
-    if (Number.isNaN(date.getTime())) return '';
-    const day = date.toLocaleDateString('en-GB', {day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC'});
-    const time = date.toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit', timeZone: 'UTC'});
-    return `${day}, ${time} UTC`;
+    return dateTimeText(iso, {utc: true, now});
 }
 
 /** Unix seconds (the chain sends them as strings) as an ISO time; null when unreadable or zero. */

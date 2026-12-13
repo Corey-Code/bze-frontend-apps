@@ -1,3 +1,4 @@
+import {dateTimeText} from '@bze/bze-ui-kit';
 import type {ProposalModel, SettleAttempt} from './proposal-model';
 import {settleKind} from './proposal-actions';
 import {describeExecutionError} from './proposal-timeline';
@@ -43,31 +44,31 @@ const valid = (iso: string | null | undefined): Date | null => {
     return Number.isNaN(d.getTime()) ? null : d;
 };
 
-const day = (d: Date, year: boolean) => d.toLocaleDateString('en-GB', {day: 'numeric', month: 'short', ...(year ? {year: 'numeric'} : {}), timeZone: 'UTC'});
-const time = (d: Date) => d.toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit', timeZone: 'UTC'});
+const day = (d: Date) => d.toLocaleDateString('en-GB', {day: 'numeric', month: 'short', timeZone: 'UTC'});
 
-/** "15 Nov 2026 13:00 UTC", the timeline's form; empty when unreadable. */
-export function stampOf(iso: string | null | undefined): string {
-    const d = valid(iso);
-    return d ? `${day(d, true)} ${time(d)} UTC` : '';
+// "22 Nov, 13:00 UTC", with the year when it is not the year of `now` ("22 Nov 2025, 13:00 UTC"): the app's one
+// date-time text; empty when unreadable. The three names below are the call sites' words for it.
+const stamp = (iso: string | null | undefined, now: Date): string => (iso ? dateTimeText(iso, {utc: true, now}) : '');
+
+/** A step's time on the timeline: "15 Nov, 13:00 UTC". */
+export function stampOf(iso: string | null | undefined, now: Date = new Date()): string {
+    return stamp(iso, now);
 }
 
-/** "22 Nov, 13:00 UTC", the header's form (no year). */
-export function shortStampOf(iso: string | null | undefined): string {
-    const d = valid(iso);
-    return d ? `${day(d, false)}, ${time(d)} UTC` : '';
+/** The header's time: "22 Nov, 13:00 UTC". */
+export function shortStampOf(iso: string | null | undefined, now: Date = new Date()): string {
+    return stamp(iso, now);
 }
 
-/** "6 Dec 2026, 13:00 UTC", a deadline in a sentence. */
-export function deadlineOf(iso: string | null | undefined): string {
-    const d = valid(iso);
-    return d ? `${day(d, true)}, ${time(d)} UTC` : '';
+/** A deadline in a sentence: "6 Dec, 13:00 UTC". */
+export function deadlineOf(iso: string | null | undefined, now: Date = new Date()): string {
+    return stamp(iso, now);
 }
 
 /** "30 Oct", a day in a sentence. */
 export function dayOf(iso: string | null | undefined): string {
     const d = valid(iso);
-    return d ? day(d, false) : '';
+    return d ? day(d) : '';
 }
 
 const plural = (n: number, unit: string, short: boolean) => (short && unit === 'hour' ? `${n} h` : `${n} ${unit}${n === 1 ? '' : 's'}`);
@@ -96,11 +97,12 @@ export function countdown(iso: string | null | undefined, nowMs: number, short =
  */
 export function headerClock(p: Pick<ProposalModel, 'status' | 'votingEnded' | 'votingEnd' | 'expedited'>, nowMs: number, phone = false): string {
     if (p.status !== 'VOTING' || !p.votingEnd) return '';
-    if (p.votingEnded) return `Voting ended · ${shortStampOf(p.votingEnd)}`;
+    const now = new Date(nowMs);
+    if (p.votingEnded) return `Voting ended · ${shortStampOf(p.votingEnd, now)}`;
     const left = countdown(p.votingEnd, nowMs, phone);
-    if (phone) return left ? `${p.expedited ? 'Expedited · ends' : 'Voting ends'} ${left}` : `${p.expedited ? 'Expedited · ends' : 'Voting ends'} ${shortStampOf(p.votingEnd)}`;
-    if (p.expedited) return left ? `Expedited · ends ${left}` : `Expedited · ends ${shortStampOf(p.votingEnd)}`;
-    return left ? `Voting ends ${left} · ${shortStampOf(p.votingEnd)}` : `Voting ends ${shortStampOf(p.votingEnd)}`;
+    if (phone) return left ? `${p.expedited ? 'Expedited · ends' : 'Voting ends'} ${left}` : `${p.expedited ? 'Expedited · ends' : 'Voting ends'} ${shortStampOf(p.votingEnd, now)}`;
+    if (p.expedited) return left ? `Expedited · ends ${left}` : `Expedited · ends ${shortStampOf(p.votingEnd, now)}`;
+    return left ? `Voting ends ${left} · ${shortStampOf(p.votingEnd, now)}` : `Voting ends ${shortStampOf(p.votingEnd, now)}`;
 }
 
 /** "37.7 %", the page's way of writing a share (a space before the sign). */
@@ -190,7 +192,7 @@ export function stateCard(
     if (kind === 'retry') {
         if (noRetry) return {kind, tone: 'danger', title: 'Passed · execution failed', text: noRetry};
         const why = p.outcome?.executionError ? describeExecutionError(p.outcome.executionError) : '';
-        const until = deadlineOf(p.retryDeadline);
+        const until = deadlineOf(p.retryDeadline, new Date(nowMs));
         return {
             kind, tone: 'danger', title: 'Passed · execution failed',
             text: `It passed, but ${n === 1 ? 'its action' : 'its actions'} failed${why ? `: ${why}` : ''}. Anyone can retry${until ? ` until ${until}` : ' until the retry deadline'}; it works once the cause is fixed.`,

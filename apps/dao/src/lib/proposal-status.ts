@@ -33,8 +33,8 @@ export const statusLabel = (status: DaoProposalStatus): string => LABELS[status]
 export const statusTone = (status: DaoProposalStatus): StatusTone =>
     ({VOTING: 'info', REJECTED: 'danger', EXECUTED: 'success', EXECUTION_FAILED: 'warning', EXPIRED: 'neutral', CANCELLED: 'neutral'} as const)[status];
 
-/** The status of a proposal in words, with the chain's settle flags and the retry deadline. */
-export function describeStatus(p: Pick<ProposalModel, 'status' | 'votingEnded' | 'expediteSettleable' | 'retryDeadline'>): StatusView {
+/** The status of a proposal in words, with the chain's settle flags and the retry deadline; `now` is the clock for the deadline's year. */
+export function describeStatus(p: Pick<ProposalModel, 'status' | 'votingEnded' | 'expediteSettleable' | 'retryDeadline'>, now: Date = new Date()): StatusView {
     switch (p.status) {
         case 'VOTING':
             if (p.votingEnded) {
@@ -45,7 +45,7 @@ export function describeStatus(p: Pick<ProposalModel, 'status' | 'votingEnded' |
                 note: p.expediteSettleable ? 'The expedited bars are already met: it can be settled before the voting period ends.' : '',
             };
         case 'EXECUTION_FAILED': {
-            const until = formatDateTime(p.retryDeadline);
+            const until = formatDateTime(p.retryDeadline, now);
             return {
                 key: 'failed', label: 'Execution failed', tone: 'warning', live: false,
                 note: until ? `It passed but its actions failed. Anyone can retry until ${until}.` : 'It passed but its actions failed. Anyone can retry until the retry deadline.',

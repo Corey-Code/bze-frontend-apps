@@ -106,10 +106,10 @@ describe("describeDaoEvent", () => {
 
 describe("historyTime", () => {
     const now = Date.parse("2026-11-28T15:00:00Z");
-    it("today, this year and an older year, in UTC", () => {
-        expect(historyTime("2026-11-28T09:12:00Z", now)).toBe("Today 09:12");
-        expect(historyTime("2026-11-18T14:40:00Z", now)).toBe("18 Nov 14:40");
-        expect(historyTime("2025-11-18T14:40:00Z", now)).toBe("18 Nov 2025 14:40");
+    it("the app's one date-time text in UTC, the year only when it is not this year", () => {
+        expect(historyTime("2026-11-28T09:12:00Z", now)).toBe("28 Nov, 09:12 UTC");
+        expect(historyTime("2026-11-18T14:40:00Z", now)).toBe("18 Nov, 14:40 UTC");
+        expect(historyTime("2025-11-18T14:40:00Z", now)).toBe("18 Nov 2025, 14:40 UTC");
     });
     it("missing or unreadable: empty", () => {
         expect(historyTime(null, now)).toBe("");

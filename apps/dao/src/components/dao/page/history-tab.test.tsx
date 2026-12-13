@@ -63,8 +63,8 @@ describe("the History tab", () => {
             total: 2,
         })));
         const [members, rules] = await screen.findAllByTestId("history-item");
-        expect(within(members).getByTestId("history-time")).toHaveTextContent(/^10 Nov( 2026)? 09:00$/);
-        expect(within(members).getByTestId("history-time")).toHaveAttribute("title", "10 Nov 2026, 09:00 UTC");
+        expect(within(members).getByTestId("history-time")).toHaveTextContent(/^10 Nov( 2026)?, 09:00 UTC$/);
+        expect(within(members).getByTestId("history-time").getAttribute("title")).toMatch(/^10 Nov( 2026)?, 09:00 UTC$/);
         expect(members).toHaveAttribute("data-icon", "members");
         expect(within(members).getByTestId("history-title")).toHaveTextContent("Members changed");
         expect(within(members).getByTestId("history-details")).toHaveTextContent("Added Hive Council · Removed bze1old");

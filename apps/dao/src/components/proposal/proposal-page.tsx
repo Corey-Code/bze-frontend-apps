@@ -144,7 +144,7 @@ const Body = ({deps, data, wallet, nowMs, onRetryScan, refresh, version, peek, o
         checkTreasury({msgs: model.msgs, daoAddress: dao?.address ?? null, treasury: treasuryAddress && treasury.data && !treasury.error ? treasury.data : null, params}),
         coins.exact,
         // a failed execution has the chain's deadline; before the settle it is voting end + the execution window
-        deadlineOf(model.retryDeadline ?? (kind === 'settle' ? retryUntil(model, params) : null)),
+        deadlineOf(model.retryDeadline ?? (kind === 'settle' ? retryUntil(model, params) : null), new Date(nowMs)),
     );
     const nameOf = (a: string) => (a === dao?.address ? dao.name : undefined);
     const memberCount = model.daoType === 'DAO_TYPE_STATIC_LIST' && dao ? dao.members.length : null;

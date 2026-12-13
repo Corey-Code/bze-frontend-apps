@@ -51,8 +51,11 @@ describe("DAO page formats", () => {
         expect(isoFromUnix("1790000000")).toBe("2026-09-21T14:13:20.000Z");
         expect(isoFromUnix("0")).toBeNull();
         expect(isoFromUnix("x")).toBeNull();
-        expect(formatDateTime("2026-11-01T10:05:00Z")).toBe("1 Nov 2026, 10:05 UTC");
-        expect(formatDateTime(null)).toBe("");
+        const now = new Date("2026-11-20T00:00:00Z");
+        expect(formatDateTime("2026-11-01T10:05:00Z", now)).toBe("1 Nov, 10:05 UTC");
+        expect(formatDateTime("2025-11-01T10:05:00Z", now)).toBe("1 Nov 2025, 10:05 UTC");
+        expect(formatDateTime(null, now)).toBe("");
+        expect(formatDateTime("soon", now)).toBe("");
     });
 
     it("shortAddress", () => {
