@@ -28,8 +28,11 @@ import {
     type TxPosition,
 } from "@/lib/token-activity";
 
+import type {TokenTxFeed} from "@/hooks/token-site/useTokenLiveUpdates";
+
 import {scanKeys, scanRetry, stakingProgramsKey} from "./queries";
 import {useScanClient} from "./scan-client";
+import {useLiveTokenActivity} from "./useLiveTokenActivity";
 
 export interface TokenActivityOptions {
     /** Rows wanted at first, and how many more each `loadMore` asks for. */
@@ -38,6 +41,8 @@ export interface TokenActivityOptions {
     pageSize?: number;
     /** Every reward program (any staking denom), to tell which program unstakes are the token's; defaults to the chain's. */
     loadPrograms?: () => Promise<StakingRewardSDKType[]>;
+    /** Where new blocks come from, to refetch after the token's transactions; defaults to the app's chain feed. */
+    feed?: TokenTxFeed;
 }
 
 export interface TokenActivity {
@@ -154,14 +159,16 @@ async function readStakeExits(client: ScanClient, from: ExitCursors | null, sign
  * The token's Activity: one row per transaction (see lib/token-activity/rows.ts), newest first.
  * Each row's transaction is read for its fee, signer and message count; the row shows at once
  * and fills in when it arrives. The token's unstakes (lib/token-activity/stake-exits.ts) are
- * merged in by height; reading them failing leaves them out and nothing else.
+ * merged in by height; reading them failing leaves them out and nothing else. While mounted,
+ * transactions touching the token refetch the list (`useLiveTokenActivity`).
  */
 export function useTokenActivity(
     token: ActivityToken | undefined,
-    {rows: step = 25, pageSize = 100, loadPrograms = chainPrograms}: TokenActivityOptions = {},
+    {rows: step = 25, pageSize = 100, loadPrograms = chainPrograms, feed}: TokenActivityOptions = {},
 ): TokenActivity {
     const client = useScanClient();
     const denom = token?.denom ?? "";
+    useLiveTokenActivity(denom, feed);
     const [wanted, setWanted] = useState(step);
 
     const transfers = useInfiniteQuery({

@@ -1,0 +1,107 @@
+'use client';
+
+import {useCallback, useEffect, useRef} from "react";
+import {getChainFeed, getSettings, getStakingRewards} from "@bze/bze-ui-kit";
+
+import {
+    createStakedUpdater,
+    eventsTouchToken,
+    type LiveUpdater,
+    NEW_BLOCK_QUERY,
+    newBlockHeight,
+    newBlockTxEvents,
+    programExitIds,
+} from "@/lib/token-site/live-updates";
+
+/** Where a token page hears of new blocks, and how it tells which token a reward program stakes. */
+export interface TokenTxFeed {
+    /** Calls `handler` with every NewBlock notification; returns the unsubscribe. */
+    subscribe: (handler: (result: unknown) => void) => () => void;
+    /** Every reward program, read only when a block holds an exit of a program not seen yet. */
+    loadPrograms: () => Promise<{ reward_id: string; staking_denom: string }[]>;
+}
+
+/** The app's shared chain feed (it joins the app listener's NewBlock subscription). */
+export const chainTokenTxFeed: TokenTxFeed = {
+    subscribe: (handler) => {
+        const rpcEndpoint = getSettings().endpoints.rpcEndpoint;
+        if (!rpcEndpoint) return () => {};
+        return getChainFeed(rpcEndpoint).subscribe(NEW_BLOCK_QUERY, handler);
+    },
+    loadPrograms: async () => (await getStakingRewards()).list,
+};
+
+/**
+ * Calls `onTokenTx(height)` for every new block with a transaction touching `denom` (see
+ * lib/token-site/live-updates.ts), while mounted. `feed` is read when the denom changes.
+ */
+export function useTokenTxFeed(denom: string, onTokenTx: (height: number) => void, feed: TokenTxFeed = chainTokenTxFeed): void {
+    const onTokenTxRef = useRef(onTokenTx);
+    const feedRef = useRef(feed);
+    useEffect(() => {
+        onTokenTxRef.current = onTokenTx;
+        feedRef.current = feed;
+    }, [onTokenTx, feed]);
+
+    useEffect(() => {
+        if (!denom) return;
+        let active = true;
+        // Reward id -> staking denom; a program's staking denom never changes.
+        const programDenoms = new Map<string, string>();
+
+        const handle = async (result: unknown) => {
+            const height = newBlockHeight(result);
+            if (height === undefined) return;
+            const events = newBlockTxEvents(result);
+            if (programExitIds(events).some((id) => !programDenoms.has(id))) {
+                try {
+                    for (const program of await feedRef.current.loadPrograms()) {
+                        programDenoms.set(program.reward_id, program.staking_denom);
+                    }
+                } catch (e) {
+                    console.error("failed to load the reward programs", e);
+                }
+            }
+            if (active && eventsTouchToken(events, denom, programDenoms)) onTokenTxRef.current(height);
+        };
+
+        const unsubscribe = feedRef.current.subscribe((result) => void handle(result));
+        return () => {
+            active = false;
+            unsubscribe();
+        };
+    }, [denom]);
+}
+
+/** Runs `create`'s updater while `denom` stays, and hands it each transaction touching `denom`. */
+export function useLiveUpdater(denom: string, create: () => LiveUpdater, feed?: TokenTxFeed): void {
+    const createRef = useRef(create);
+    useEffect(() => {
+        createRef.current = create;
+    }, [create]);
+
+    const updater = useRef<LiveUpdater | undefined>(undefined);
+    useEffect(() => {
+        if (!denom) return;
+        const current = createRef.current();
+        updater.current = current;
+        return () => {
+            current.stop();
+            if (updater.current === current) updater.current = undefined;
+        };
+    }, [denom]);
+
+    const onTokenTx = useCallback((height: number) => updater.current?.onTokenTx(height), []);
+    useTokenTxFeed(denom, onTokenTx, feed);
+}
+
+/** Re-reads Staked (`reload`) after transactions touching `denom`, once per burst (debounced with a cap). */
+export function useLiveStaked(denom: string, reload: () => void | Promise<void>, feed?: TokenTxFeed): void {
+    const reloadRef = useRef(reload);
+    useEffect(() => {
+        reloadRef.current = reload;
+    }, [reload]);
+
+    const create = useCallback(() => createStakedUpdater(() => reloadRef.current()), []);
+    useLiveUpdater(denom, create, feed);
+}
