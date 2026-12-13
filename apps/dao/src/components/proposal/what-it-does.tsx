@@ -289,7 +289,6 @@ function headingOf(status: DaoProposalStatus): string {
     }
 }
 
-/** E2 "What it does if it passes" (its heading follows the status): one numbered card per message, in order, then every message as raw JSON. */
 /** The members after each action, in order: every members change of this DAO counts from the one before it. */
 function membersAfter(actions: MsgAction[], start: number | null): (number | null)[] {
     let count = start;
@@ -300,6 +299,7 @@ function membersAfter(actions: MsgAction[], start: number | null): (number | nul
     });
 }
 
+/** E2, the actions card (its heading follows the status, `headingOf`): one numbered card per message, in order, then every message as raw JSON. */
 export const WhatItDoes = ({actions, raw, voting, status, executed = false, staleAccepts, subDaos, ...ctx}: Props) => {
     const after = membersAfter(actions, voting ? ctx.memberCount : null);
     // the n-th "Create a SubDAO" action created the n-th new DAO
