@@ -48,6 +48,7 @@ vi.mock("@/hooks/useFeePayment", () => ({
         canPayFee: payment.canPayFee,
         isLoading: false,
         method: payment.canPayFee ? "native" : "insufficient",
+        shortMessage: payment.canPayFee ? undefined : "Not enough BZE: 24 BZE short.",
         gasFee: {
             denom: "ubze",
             amount: new BigNumber(payment.gasAmount),
@@ -268,7 +269,7 @@ describe("Create an order-book market (/market/new)", { timeout: 20_000 }, () =>
             payment.canPayFee = false;
             queryParams.current = new URLSearchParams({ base: "utok", quote: "ubze" });
             renderPage();
-            expect(screen.getByText("Not enough BZE: you hold 1,000 BZE.")).toBeInTheDocument();
+            expect(screen.getByText("Not enough BZE: 24 BZE short.")).toBeInTheDocument();
             expect(createButton()).toBeDisabled();
         });
 

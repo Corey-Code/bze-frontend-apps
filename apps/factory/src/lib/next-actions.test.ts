@@ -1,11 +1,12 @@
 import { describe, it, expect, vi } from "vitest";
-import { getBurnerApp, getDexApp } from "@bze/bze-ui-kit";
+import { getBurnerApp, getDaoApp, getDexApp } from "@bze/bze-ui-kit";
 import { factsFromTokenSetup, nextActions, type NextAction, type NextActionKind, type NextActionContext } from "./next-actions";
 
 const HONEY = "factory/bze1creator/uhoney";
 const ENC = encodeURIComponent(HONEY);
 const DEX = getDexApp().href;
 const BURNER = getBurnerApp().href;
+const DAO = getDaoApp().href.replace(/\/+$/, "");
 
 const keys = (r: { recommended?: NextAction; more: NextAction[] }) => ({
     recommended: r.recommended?.key,
@@ -51,6 +52,12 @@ describe("nextActions", () => {
         const r = nextActions("simpleRewardCreated", { stakedDenom: HONEY, stakedTicker: "HONEY" });
         expect(keys(r)).toEqual({ recommended: "stakeOnDex", more: [] });
         expect(target(r.recommended)).toEqual({ app: "dex", href: `${DEX}/staking?search=HONEY` });
+    });
+
+    it("simpleRewardCreated: Stake on DEX opens the new reward's DEX page once its id is known", () => {
+        const r = nextActions("simpleRewardCreated", { stakedDenom: HONEY, stakedTicker: "HONEY", rewardId: "18" });
+        expect(keys(r)).toEqual({ recommended: "stakeOnDex", more: [] });
+        expect(target(r.recommended)).toEqual({ app: "dex", href: `${DEX}/staking/details?id=simple%3A18` });
     });
 
     it("compoundedCreated: Stake on DEX, then Add more rewards", () => {
@@ -111,10 +118,35 @@ describe("nextActions", () => {
         });
     });
 
+    describe("daoCreated", () => {
+        it("the token's admin: Hand the token to this DAO, then Open the DAO and Make a proposal", () => {
+            const handToDao = vi.fn();
+            const r = nextActions("daoCreated", { denom: HONEY, ticker: "HONEY", daoId: "9", handToDao });
+            expect(keys(r)).toEqual({ recommended: "handToDao", more: ["openDao", "propose"] });
+            expect(r.recommended?.title).toBe("Hand HONEY to this DAO");
+            expect(r.recommended?.cta).toBe("Hand HONEY to this DAO");
+            expect(target(r.recommended)).toEqual({ onClick: handToDao });
+            expect(target(byKey(r, "openDao"))).toEqual({ app: "dao", href: `${DAO}/dao/9` });
+            expect(target(byKey(r, "propose"))).toEqual({ app: "dao", href: `${DAO}/dao/9/propose` });
+        });
+
+        it("anyone else (or a member list): Open the DAO, then Fund the treasury on its page and Make a proposal", () => {
+            for (const ctx of [{ denom: HONEY, ticker: "HONEY", daoId: "9" }, { daoId: "9" }]) {
+                const r = nextActions("daoCreated", ctx);
+                expect(keys(r)).toEqual({ recommended: "openDao", more: ["fundTreasury", "propose"] });
+                expect(target(r.recommended)).toEqual({ app: "dao", href: `${DAO}/dao/9` });
+                expect(byKey(r, "fundTreasury")?.title).toBe("Fund the treasury");
+                expect(target(byKey(r, "fundTreasury"))).toEqual({ app: "dao", href: `${DAO}/dao/9` });
+                expect(byKey(r, "propose")?.title).toBe("Make a proposal");
+                expect(target(byKey(r, "propose"))).toEqual({ app: "dao", href: `${DAO}/dao/9/propose` });
+            }
+        });
+    });
+
     it("never proposes renouncing or transferring the admin, and never more than three more", () => {
         const kinds: NextActionKind[] = [
             "tokenCreated", "poolCreated", "marketCreated", "simpleRewardCreated", "compoundedCreated",
-            "prizeAdded", "multisendFinished", "raffleStarted", "listed",
+            "prizeAdded", "multisendFinished", "raffleStarted", "listed", "daoCreated",
         ];
         const ctx: NextActionContext = { denom: HONEY, ticker: "HONEY", base: HONEY, quote: "ubze", stakedDenom: HONEY };
         for (const kind of kinds) {

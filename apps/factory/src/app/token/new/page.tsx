@@ -1,6 +1,7 @@
 "use client"
 
 import { DaoAddressNote } from '@/components/dao-admin/dao-admin-summary'
+import { AdminAddressField } from '@/components/dao-admin/admin-address-field'
 import React, { useCallback, useEffect, useState } from 'react'
 import { Button, chakra, Field, Grid, HStack, Input, Text, Textarea, VStack } from '@chakra-ui/react'
 import {
@@ -10,10 +11,8 @@ import {
     prettyAmount,
     toBigNumber,
     truncateAddress,
-    uAmountToBigNumberAmount,
-    useAsset,
-    useBalance,
     useCreationFees,
+    validateBZEBech32Address,
 } from '@bze/bze-ui-kit'
 import { useChain } from '@interchain-kit/react'
 import {
@@ -49,8 +48,9 @@ import {
     loadTokenDraft,
     saveTokenDraft,
 } from '@/lib/token-draft'
-import { notEnoughText } from '@/lib/format'
 import { ADMIN_POWERS } from '@/lib/permissions'
+import { daoLabel } from '@/lib/dao-admin'
+import { useDaoAdmin } from '@/hooks/useDaoAdmin'
 
 const CREATE_KINDS: TxSpec = ['create-denom', 'mint', 'set-denom-metadata']
 const CREATE_AND_HAND_OVER_KINDS: TxSpec = ['create-denom', 'mint', 'set-denom-metadata', 'change-admin']
@@ -93,9 +93,7 @@ function TokenNewContent() {
 
     const fee = fees.createDenomFee
     const txKind = form.adminChoice === 'other' ? CREATE_AND_HAND_OVER_KINDS : CREATE_KINDS
-    const { canPayFee, isLoading: isBalanceLoading } = useFeePayment(fee, txKind)
-    const { asset: feeAsset } = useAsset(fee?.denom ?? '')
-    const { balance: feeBalance } = useBalance(fee?.denom ?? '')
+    const { canPayFee, isLoading: isBalanceLoading, shortMessage } = useFeePayment(fee, txKind)
 
     const buildMsgs = useCallback(() => (address ? createTokenMsgs(form, address) : undefined), [address, form])
     const { refreshAssetsAfterTx } = useFactoryContext()
@@ -133,6 +131,10 @@ function TokenNewContent() {
         steps.close()
     }
 
+    // The other admin's DAO, when it is one: the Permissions summary and the review name it.
+    const adminCandidate = form.adminChoice === 'other' ? form.adminAddress.trim() : ''
+    const { dao: adminDao } = useDaoAdmin(adminCandidate !== '' && validateBZEBech32Address(adminCandidate).isValid ? adminCandidate : undefined)
+
     if (done) return <TokenDone input={done.input} hash={done.hash} />
 
     const ticker = form.symbol || 'TICKER'
@@ -155,8 +157,6 @@ function TokenNewContent() {
 
     const chooseAdmin = (adminChoice: AdminChoice) => update({ adminChoice })
 
-    const feeTicker = feeAsset?.ticker ?? fee?.denom ?? ''
-    const feeBalanceText = prettyAmount(uAmountToBigNumberAmount(feeBalance.amount, feeAsset?.decimals ?? 6))
     const payRows = [{ label: 'Creation fee', coin: fee }]
 
     const aside = (
@@ -261,7 +261,7 @@ function TokenNewContent() {
                 title="Permissions"
                 question="Who can change it later?"
                 {...steps.step('permissions')}
-                summary={handsOver ? `Admin: ${truncateAddress(otherAdmin)}` : 'Admin: your wallet'}
+                summary={handsOver ? `Admin: ${adminDao ? daoLabel(adminDao) : truncateAddress(otherAdmin)}` : 'Admin: your wallet'}
                 onBack={steps.back}
                 action={{ label: 'Review token', onClick: () => answer('permissions'), disabled: !isPermissionsValid }}
             >
@@ -283,11 +283,9 @@ function TokenNewContent() {
                     {handsOver && (
                         <Field.Root invalid={errorFor('adminAddress') !== ''}>
                             <Field.Label>Admin address</Field.Label>
-                            <Input
-                                placeholder="bze1…"
-                                fontFamily="mono"
+                            <AdminAddressField
                                 value={form.adminAddress}
-                                onChange={(e) => update({ adminAddress: e.target.value })}
+                                onChange={(adminAddress) => update({ adminAddress })}
                                 onBlur={() => touch('adminAddress')}
                             />
                             <Field.ErrorText>{errorFor('adminAddress')}</Field.ErrorText>
@@ -314,9 +312,11 @@ function TokenNewContent() {
                     ]}
                     extra={[{
                         label: 'Admin',
-                        value: handsOver
-                            ? <chakra.span fontFamily="mono" overflowWrap="anywhere">{otherAdmin}</chakra.span>
-                            : 'You',
+                        value: !handsOver
+                            ? 'You'
+                            : adminDao
+                                ? <chakra.span overflowWrap="anywhere" title={otherAdmin}>{daoLabel(adminDao)}</chakra.span>
+                                : <chakra.span fontFamily="mono" overflowWrap="anywhere">{otherAdmin}</chakra.span>,
                     }]}
                     submitLabel="Create token"
                     onSubmit={create}
@@ -327,7 +327,7 @@ function TokenNewContent() {
                     {!address ? (
                         <SubmitNote>Connect your wallet.</SubmitNote>
                     ) : !isBalanceLoading && !canPayFee && (
-                        <SubmitNote tone="error">{notEnoughText(feeTicker, feeBalanceText)}</SubmitNote>
+                        <SubmitNote tone="error">{shortMessage}</SubmitNote>
                     )}
                 </ReviewStep>
             )}

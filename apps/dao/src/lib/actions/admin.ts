@@ -40,7 +40,7 @@ const nomineeCheck = (nominee: string, dao: Pick<ActionContext['dao'], 'address'
 /** Nominate an admin for a self-owned DAO. The DAO stays self-owned until the nominee accepts. */
 export const nominateEntry: ActionEntry = {
     id: NOMINATE_ID,
-    label: 'Nominate an admin',
+    label: 'Change admin',
     description: 'Hand the DAO to a person or another DAO once they accept.',
     available: (dao) => isSelfOwned(dao),
     initialFields: () => ({nominee: ''}),
@@ -50,7 +50,7 @@ export const nominateEntry: ActionEntry = {
     warnings(fields, ctx) {
         const warnings = [`The DAO stays self-owned until the nominee accepts. ${EXTERNAL_ADMIN_POWER}`];
         if (ctx.dao.pending_admin !== '') {
-            warnings.push('A nomination is already pending: the chain accepts one at a time (error 1112). Put a "Withdraw the admin nomination" action before this one, or this one fails.');
+            warnings.push(`A nomination is already pending: the chain accepts one at a time (error 1112). Put a "${withdrawEntry.label}" action before this one, or this one fails.`);
         }
         return warnings;
     },
@@ -64,7 +64,7 @@ export const nominateEntry: ActionEntry = {
 /** Withdraw the pending nomination of a self-owned DAO. */
 export const withdrawEntry: ActionEntry = {
     id: WITHDRAW_ID,
-    label: 'Withdraw the admin nomination',
+    label: 'Withdraw the pending admin nomination',
     description: 'Cancel the pending nomination before the nominee accepts it.',
     available: (dao) => isSelfOwned(dao) && dao.pending_admin !== '',
     initialFields: () => ({}),

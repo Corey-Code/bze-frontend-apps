@@ -37,6 +37,7 @@ import {
     rulesFieldErrorCount,
     rulesFieldErrors,
     rulesPresetLabel,
+    rulesSentence,
     visibleRulesFields,
     withFilledRules,
     daoSupplyOf,
@@ -546,6 +547,15 @@ describe('a SubDAO draft', () => {
         expect(subDaoArgsFromDraft(sub({membersText: addr(3)}), subCtx)).toMatchObject({args: {type: 'DAO_TYPE_STATIC_LIST', members: [addr(3)], electorate: null}})
     })
 
+    it('a Stakers SubDAO refuses an expedited duration shorter than the minimum expedite delay; a member list does not', () => {
+        const short = {...presetRules('token-community'), expeditedDays: '12', expeditedUnit: 'hours' as const}
+        const error = 'The expedited period must be at least 1 day: a stakers DAO settles an expedited vote early at the earliest 1 day after it is submitted, so a shorter one could never settle early.'
+        expect(validateSubDaoStep('rules', sub({type: 'DAO_TYPE_STAKE', rules: short}), subCtx)).toBe(error)
+        expect(subDaoArgsFromDraft(sub({type: 'DAO_TYPE_STAKE', rules: short}), subCtx)).toEqual({error})
+        expect(validateSubDaoStep('rules', sub({rules: short, membersText: addr(3)}), subCtx)).toBeUndefined()
+        expect(subDaoArgsFromDraft(sub({rules: short, membersText: addr(3)}), subCtx)).toHaveProperty('args')
+    })
+
     it('with no voters the Token community preset asks no deposit (and keeps an edited one)', () => {
         const withDeposit = sub({type: 'DAO_TYPE_STAKE', presetId: 'token-community', rules: presetRules('token-community', 'factory/bze1x/honey', SUPPLY)})
         expect(withoutVotersDeposit(withDeposit, SUPPLY).rules).toMatchObject({depositAmount: '', depositDenom: ''})
@@ -649,5 +659,131 @@ describe('the rules form model', () => {
         const aligned = alignHiddenRules(off, PARAMS)
         expect(aligned).toMatchObject({expedite_quorum: r.config.min_quorum, expedite_threshold: r.config.threshold})
         expect(validateDaoConfig(aligned, PARAMS)).toBeUndefined()
+    })
+})
+
+describe('durations in hours or days', () => {
+    const sm = presetRules('simple-majority')
+    const tc = presetRules('token-community', 'factory/bze1x/honey')
+    const configOf = (rules: typeof sm) => {
+        const r = rulesToConfig(rules, ctx())
+        if (!('config' in r)) throw new Error(r.error)
+        return r.config
+    }
+
+    it('a config opens in the unit that fits each period: whole days in days, anything else in hours', () => {
+        const hour = configOf({...sm, votingDays: '1', votingUnit: 'hours', allowExpedite: true, expeditedDays: '1', expeditedUnit: 'hours'})
+        expect(rulesFromConfig(hour, ctx().decimalsOf)).toMatchObject({votingDays: '1', votingUnit: 'hours', expeditedDays: '1', expeditedUnit: 'hours'})
+        expect(rulesFromConfig(configOf(sm), ctx().decimalsOf)).toMatchObject({votingDays: '7', votingUnit: 'days'})
+        expect(rulesFromConfig({...configOf(sm), voting_period: '129600s'}, ctx().decimalsOf)).toMatchObject({votingDays: '36', votingUnit: 'hours'})
+    })
+
+    it('a period typed in hours is sent in hours, and one with no unit counts in days', () => {
+        expect(configOf({...sm, votingDays: '1', votingUnit: 'hours'}).voting_period).toBe('3600s')
+        expect(configOf({...sm, votingDays: '36', votingUnit: 'hours'}).voting_period).toBe('129600s')
+        expect(configOf({...sm, votingDays: '2', votingUnit: 'days'}).voting_period).toBe('172800s')
+        expect(configOf({...sm, votingDays: '2'}).voting_period).toBe('172800s')
+        // a hidden expedited period that is not a number follows the voting period, unit included
+        expect(configOf({...sm, votingDays: '5', votingUnit: 'hours', expeditedDays: ''}).expedited_period).toBe('18000s')
+    })
+
+    it('the errors use the unit and the shared duration text', () => {
+        const c = ctx()
+        expect(rulesFieldErrors({...sm, votingDays: 'x', votingUnit: 'hours'}, c)).toEqual({votingDays: 'Enter a number of hours.'})
+        expect(rulesFieldErrors({...sm, votingDays: '30', votingUnit: 'hours'}, c)).toEqual({})
+        expect(rulesFieldErrors({...sm, votingDays: '30', votingUnit: 'hours', allowExpedite: true, expeditedDays: '2'}, c))
+            .toEqual({expeditedDays: 'At most the voting duration (1 day 6 hours).'})
+        expect(rulesFieldErrors({...sm, votingDays: '0.5', votingUnit: 'hours'}, c)).toEqual({votingDays: 'Between 1 hour and 90 days.'})
+    })
+
+    it('the same length of time in another unit is not an edit', () => {
+        expect(rulesEdits({...sm, votingDays: '168', votingUnit: 'hours'}, sm, 'ubze')).toEqual([])
+        expect(rulesEdits({...sm, votingDays: '7', votingUnit: 'hours'}, sm, 'ubze')).toEqual(['votingDays'])
+        expect(rulesEdits({...tc, expeditedDays: '24', expeditedUnit: 'hours'}, tc, 'ubze')).toEqual([])
+    })
+})
+
+describe('the minimum expedite delay of a stakers DAO', () => {
+    // the recorded params: min_expedite_delay 86400s (1 day)
+    const tc = presetRules('token-community', 'factory/bze1x/honey')
+    const short = {...tc, expeditedDays: '12', expeditedUnit: 'hours' as const}
+    const why = 'a stakers DAO settles an expedited vote early at the earliest 1 day after it is submitted, so a shorter one could never settle early.'
+
+    it('refuses a shorter expedited period under its field, and in the config', () => {
+        const c = {...ctx(), stake: true}
+        expect(rulesFieldErrors(short, c)).toEqual({expeditedDays: `At least 1 day: ${why}`})
+        expect(rulesToConfig(short, c)).toEqual({error: `The expedited period must be at least 1 day: ${why}`})
+        // exactly the delay passes
+        expect(rulesFieldErrors({...short, expeditedDays: '24'}, c)).toEqual({})
+        expect(rulesToConfig({...short, expeditedDays: '24'}, c)).toHaveProperty('config')
+    })
+
+    it('a member list keeps no delay, and expedite off checks nothing', () => {
+        expect(rulesFieldErrors(short, ctx())).toEqual({})
+        expect(rulesToConfig(short, ctx())).toHaveProperty('config')
+        const off = {...short, allowExpedite: false}
+        expect(rulesToConfig(off, {...ctx(), stake: true})).toHaveProperty('config')
+    })
+
+    it('a voting duration shorter than the delay says why no expedited duration fits', () => {
+        const c = {...ctx(), stake: true}
+        const hourly = {...tc, votingDays: '5', votingUnit: 'hours' as const}
+        const noFit = `No expedited voting time fits: it must be at most the voting time (5 hours) and at least 1 day, because ${why} Make the voting time at least 1 day, or turn expedited proposals off.`
+        // the expedited 1 day is longer than the voting time, and anything shorter is below the delay
+        expect(rulesFieldErrors(hourly, c)).toEqual({expeditedDays: noFit})
+        expect(rulesFieldErrors({...hourly, expeditedDays: '2', expeditedUnit: 'hours'}, c)).toEqual({expeditedDays: noFit})
+        // a member list only hears the voting-duration cap
+        expect(rulesFieldErrors(hourly, ctx())).toEqual({expeditedDays: 'At most the voting duration (5 hours).'})
+    })
+
+    it('changing an existing DAO: an unchanged shorter expedited period is not checked, a new one is', () => {
+        const c = {...ctx(), stake: true, currentRules: short}
+        // the same expedite (also as 0.5 days) with another field changed passes
+        expect(rulesFieldErrors({...short, quorumPct: '40'}, c)).toEqual({})
+        expect(rulesToConfig({...short, quorumPct: '40'}, c)).toHaveProperty('config')
+        expect(rulesToConfig({...short, expeditedDays: '0.5', expeditedUnit: 'days'}, c)).toHaveProperty('config')
+        // another value below the delay, or expedite turned back on, is checked
+        expect(rulesFieldErrors({...short, expeditedDays: '6'}, c)).toEqual({expeditedDays: `At least 1 day: ${why}`})
+        expect(rulesToConfig(short, {...c, currentRules: {...short, allowExpedite: false}})).toHaveProperty('error')
+    })
+
+    it('a zero or unreadable delay asks nothing', () => {
+        for (const min_expedite_delay of ['0s', '?']) {
+            expect(rulesFieldErrors(short, {...ctx({params: {...PARAMS, min_expedite_delay}}), stake: true})).toEqual({})
+        }
+    })
+
+    it('the steps of a stakers DAO refuse it, those of a member list do not', () => {
+        expect(validateCreateDaoStep('rules', stakeDraft({rules: short}), ctx())).toBe(`The expedited period must be at least 1 day: ${why}`)
+        expect(validateCreateDaoStep('rules', draft({rules: short}), ctx())).toBeUndefined()
+        expect(rulesFieldErrorCount(short, {...ctx(), stake: true})).toBe(1)
+    })
+})
+
+describe('rulesSentence', () => {
+    const configOf = (rules: ReturnType<typeof presetRules>) => {
+        const r = rulesToConfig(rules, ctx())
+        if (!('config' in r)) throw new Error(r.error)
+        return r.config
+    }
+    const sc = configOf(presetRules('small-council'))
+
+    it('writes the voting duration with the shared duration text', () => {
+        const hour = configOf({...presetRules('simple-majority'), votingDays: '1', votingUnit: 'hours'})
+        expect(rulesSentence(hour, 'members')).toBe('A proposal passes when at least 40 % of all members vote and more than 50 % of the yes and no votes are yes, after 1 hour. No expedited voting.')
+        expect(rulesSentence({...hour, voting_period: '3603s'}, 'members')).toContain('after 1 hour.')
+        expect(rulesSentence(sc, 'members')).toContain('after 3 days.')
+    })
+
+    it('a member list settles an expedited vote right away', () => {
+        expect(rulesSentence(sc, 'members')).toMatch(/With expedite, more than 50 % of ALL members voting yes settles it right away\.$/)
+    })
+
+    it('a stakers DAO settles it early, at the earliest the params delay after submission', () => {
+        expect(rulesSentence(sc, 'voting power', {minExpediteDelay: '86400s'}))
+            .toMatch(/With expedite, more than 50 % of ALL voting power voting yes settles it early, at the earliest 1 day after submission\.$/)
+        expect(rulesSentence(sc, 'voting power', {minExpediteDelay: '43200s'})).toContain('at the earliest 12 hours after submission.')
+        expect(rulesSentence(sc, 'voting power', {minExpediteDelay: '?'})).toContain('at the earliest the minimum expedite delay after submission.')
+        expect(rulesSentence(sc, 'voting power', {minExpediteDelay: '0s'})).toMatch(/settles it right away\.$/)
     })
 })

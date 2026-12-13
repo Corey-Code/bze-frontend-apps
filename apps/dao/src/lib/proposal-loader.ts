@@ -10,6 +10,7 @@ import {DaoModuleUnsupported, parseDaoId, type Part} from './dao-view-loader';
 import {modelFromChain, modelFromScan, type ProposalModel} from './proposal-model';
 import type {ScanOptionCounts, ScanProposalDetail, ScanVoteList} from './proposal-types';
 import type {SubDaoLookup} from './sub-dao-created';
+import type {CloseTimes} from './close-times';
 
 /** What the proposal pages read from the chain, injected so tests need no network. */
 export interface ProposalChain {
@@ -25,7 +26,7 @@ export interface ProposalChain {
     getStakingDenom(electorate: DaoStakeElectorate): Promise<string | null>;
     /** The address's stake now in every x/rewards position it holds, keyed as x/dao sources (`sr/{reward_id}`, `dr/{staking_denom}`). */
     getStakes(address: string): Promise<{source: string; amount: string}[]>;
-    /** The height the address joined (or last added to) a source at; null when the chain has no join record. */
+    /** The height the address joined (or re-joined) a source at; null when the chain has no join record. A top-up does not move it. */
     getJoinHeight(source: string, address: string): Promise<string | null>;
 }
 
@@ -38,6 +39,8 @@ export interface ProposalDeps {
     subDaos?: Pick<SubDaoLookup, 'txEvents' | 'daosByAdmin'>;
     /** The spendable balances of an account (the DAO's treasury); throws when they cannot be read. Without it the treasury is not checked. */
     treasury?: (address: string) => Promise<DaoCoin[]>;
+    /** The block times behind the real close dates ("Settled early on 28 Nov", "Cancelled on 1 Dec"); without it the planned end decides the words. */
+    closeTimes?: CloseTimes;
 }
 
 const settle = <T,>(read: () => Promise<T>): Promise<Part<T>> =>
@@ -289,8 +292,8 @@ export interface MyVote {
      */
     currentWeight: string | null;
     /**
-     * Stake DAOs while voting: the stake in a pinned source that does not count because the wallet joined or added
-     * to it at or after the proposal's submit block. Empty when there is none or it could not be read.
+     * Stake DAOs while voting: the stake in a pinned source that does not count because it was added (a join, a
+     * re-join or a top-up) at or after the proposal's submit block. Empty when there is none or it could not be read.
      */
     notCounted: NotCounted[];
 }
@@ -303,29 +306,25 @@ const pinnedSources = (electorate: DaoStakeElectorate): string[] => [
 ];
 
 /**
- * What the wallet holds in each pinned source minus what the chain counted for it (`shares`), where the join
- * record says why: the chain leaves a source out when the wallet joined it, or added to it (a top-up moves the
- * join height), at or after the submit block. Any read that fails leaves the list empty: it never claims a reason.
+ * What the wallet holds in each pinned source minus what the chain counted for it (`shares`). The chain counts
+ * the stake held at the submit block (capped at the stake now) and leaves out only what was added at or after it;
+ * there is no partial exit, so anything held beyond the counted share was added after the proposal started. A
+ * failed read leaves the list empty: it never claims a reason.
  */
 async function notCountedOf(
     deps: ProposalDeps,
-    model: Pick<ProposalModel, 'electorate' | 'submitHeight'>,
+    model: Pick<ProposalModel, 'electorate'>,
     wallet: string,
     shares: {source: string; amount: string}[],
 ): Promise<NotCounted[]> {
-    const {electorate, submitHeight} = model;
-    if (!electorate || !submitHeight || !/^\d+$/.test(submitHeight)) return [];
+    const {electorate} = model;
+    if (!electorate) return [];
     try {
         const stakes = await deps.chain.getStakes(wallet);
-        const left = pinnedSources(electorate).flatMap((source): NotCounted[] => {
+        return pinnedSources(electorate).flatMap((source): NotCounted[] => {
             const held = stakes.filter((s) => s.source === source).reduce((sum, s) => sum + big(s.amount), BigInt(0));
             const counted = shares.filter((s) => s.source === source).reduce((sum, s) => sum + big(s.amount), BigInt(0));
             return held > counted ? [{source, amount: (held - counted).toString()}] : [];
-        });
-        const joined = await Promise.all(left.map((n) => deps.chain.getJoinHeight(n.source, wallet)));
-        return left.filter((_, i) => {
-            const height = joined[i];
-            return height !== null && /^\d+$/.test(height) && BigInt(height) >= BigInt(submitHeight);
         });
     } catch {
         return [];
@@ -355,12 +354,12 @@ export async function loadMyVote(
 
 /** The line in Your vote for stake that does not count on this proposal. */
 export const notCountedLine = (amount: string, source: string): string =>
-    `Your ${amount} in ${source} doesn't count here: you joined or added to it after this proposal started.`;
+    `Your ${amount} in ${source} doesn't count here: it was added after this proposal started.`;
 
 /** Why a wallet cannot vote with weight 0, for the DAO's kind (`daoName` names it on a member list). */
 export const noWeightReason = (daoType: string | null, daoName?: string | null): string =>
     daoType === 'DAO_TYPE_STAKE'
-        ? 'You joined or added to your stake after this proposal started, so it counts 0 here. It counts on every proposal submitted from now on.'
+        ? 'You joined after this proposal started, so your stake counts 0 here. It counts on every proposal submitted from now on.'
         : `Only members of ${daoName || 'this DAO'} vote. Anyone can still settle a proposal when it's ready.`;
 
 /** Your vote when the wallet's weight on the proposal is 0: the pill and the line under it. */

@@ -44,6 +44,7 @@ vi.mock("@/hooks/useFeePayment", () => ({
         canPayFee: payment.canPayFee,
         isLoading: false,
         method: payment.canPayFee ? "native" : "insufficient",
+        shortMessage: payment.canPayFee ? undefined : "Not enough BZE: 24,990.004 BZE short.",
         gasFee: { amount: new BigNumber(4000), displayAmount: new BigNumber("0.004"), ticker: "BZE", isLoading: false },
     }),
 }));
@@ -124,7 +125,7 @@ async function answerPermissions(admin?: string) {
     const q = step("Permissions");
     if (admin) {
         await userEvent.click(within(q).getByRole("radio", { name: /Another address/ }));
-        await userEvent.type(within(q).getByPlaceholderText("bze1…"), admin);
+        await userEvent.type(within(q).getByRole("textbox", { name: "Admin DAO or address" }), admin);
     }
     await userEvent.click(button(q, "Review token"));
 }
@@ -333,23 +334,50 @@ describe("Create a token (/token/new)", { timeout: 20_000 }, () => {
             const q = step("Permissions");
             await userEvent.click(within(q).getByRole("radio", { name: /Another address/ }));
             expect(button(q, "Review token")).toBeDisabled();
-            await userEvent.type(within(q).getByPlaceholderText("bze1…"), ME);
+            await userEvent.type(within(q).getByRole("textbox", { name: "Admin DAO or address" }), ME);
             await userEvent.tab();
             expect(within(q).getByText("That's your own wallet. Pick My wallet instead.")).toBeInTheDocument();
             expect(button(q, "Review token")).toBeDisabled();
         });
 
         it("shows the DAO line under the address when the other admin is a DAO's account", async () => {
-            daoQueries.byAddress.mockResolvedValue({ id: "7", name: "Honey Guild", type: "DAO_TYPE_STATIC_LIST", address: OTHER });
+            daoQueries.byAddress.mockResolvedValue({ id: "7", name: "Honey Guild", type: "DAO_TYPE_STATIC_LIST", address: OTHER, admin: OTHER });
+            daoQueries.controller.mockResolvedValue({ controller: OTHER, end_reason: "SELF_OWNED", path: [OTHER] });
             renderPage();
             await answerDetails();
             await answerSupply();
             const q = step("Permissions");
             await userEvent.click(within(q).getByRole("radio", { name: /Another address/ }));
-            await userEvent.type(within(q).getByPlaceholderText("bze1…"), OTHER);
+            await userEvent.type(within(q).getByRole("textbox", { name: "Admin DAO or address" }), OTHER);
             expect(await within(q).findByTestId("dao-admin-summary")).toHaveTextContent("DAO Honey Guild (#7)");
             expect(await within(q).findByTestId("dao-admin-controller")).toHaveTextContent("Controlled by its voters");
             expect(button(q, "Review token")).toBeEnabled();
+        });
+
+        it("a typed DAO name that was not picked is no admin: Review stays disabled", async () => {
+            renderPage();
+            await answerDetails();
+            await answerSupply();
+            const q = step("Permissions");
+            await userEvent.click(within(q).getByRole("radio", { name: /Another address/ }));
+            await userEvent.type(within(q).getByRole("textbox", { name: "Admin DAO or address" }), "Honey Guild");
+            expect(button(q, "Review token")).toBeDisabled();
+        });
+
+        it("names a DAO admin by its name in the summary and the review", async () => {
+            daoQueries.byAddress.mockResolvedValue({ id: "7", name: "Honey Guild", type: "DAO_TYPE_STATIC_LIST", address: OTHER, admin: OTHER });
+            renderPage();
+            await answerDetails();
+            await answerSupply();
+            const q = step("Permissions");
+            await userEvent.click(within(q).getByRole("radio", { name: /Another address/ }));
+            await userEvent.type(within(q).getByRole("textbox", { name: "Admin DAO or address" }), OTHER);
+            expect(await within(q).findByTestId("admin-picked-name")).toHaveTextContent("Honey Guild");
+            await waitFor(() => expect(button(q, "Review token")).toBeEnabled());
+            await userEvent.click(button(q, "Review token"));
+            expect(step("Permissions")).toHaveTextContent("Admin: DAO Honey Guild (#7)");
+            expect(step("Review")).toHaveTextContent("AdminDAO Honey Guild (#7)");
+            expect(step("Review")).not.toHaveTextContent(OTHER);
         });
 
         it("shows no DAO line for a plain address", async () => {
@@ -358,7 +386,7 @@ describe("Create a token (/token/new)", { timeout: 20_000 }, () => {
             await answerSupply();
             const q = step("Permissions");
             await userEvent.click(within(q).getByRole("radio", { name: /Another address/ }));
-            await userEvent.type(within(q).getByPlaceholderText("bze1…"), OTHER);
+            await userEvent.type(within(q).getByRole("textbox", { name: "Admin DAO or address" }), OTHER);
             await waitFor(() => expect(daoQueries.byAddress).toHaveBeenCalledWith(OTHER));
             expect(within(q).queryByTestId("dao-admin-summary")).not.toBeInTheDocument();
         });
@@ -414,7 +442,7 @@ describe("Create a token (/token/new)", { timeout: 20_000 }, () => {
         it.each([
             ["no wallet", () => { wallet.address = undefined; }, "Connect your wallet."],
             ["the fee is unknown", () => { feeState.fee = undefined; }, "Could not load the current fee from the chain. Please refresh and try again."],
-            ["the fee can't be paid", () => { payment.canPayFee = false; }, "Not enough BZE: you hold 10 BZE."],
+            ["the fee can't be paid", () => { payment.canPayFee = false; }, "Not enough BZE: 24,990.004 BZE short."],
         ])("keeps Create token disabled when %s", async (_name, setup, note) => {
             setup();
             renderPage();

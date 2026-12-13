@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderHook, waitFor } from "@testing-library/react";
 import type { Dao } from "@bze/bze-ui-kit";
 import type { DaoAdminServices } from "@/lib/dao-admin";
-import { useDaoAdmin, useDaoAdmins } from "./useDaoAdmin";
+import { useDaoAdmin, useDaoAdmins, useDaoController } from "./useDaoAdmin";
 
 const DAO_ADDRESS = "bze1sx6ep2vtlzsdj73tseeq3ydahqyt0ey2gs3tg0";
 const PLAIN = "bze1z3mkcr2jz424w6m49frgjmy9uhlrx69phqwg3l";
@@ -74,5 +74,55 @@ describe("useDaoAdmins", () => {
         const { result } = renderHook(() => useDaoAdmins([DAO_ADDRESS, PLAIN, DAO_ADDRESS, undefined, ""], services));
         await waitFor(() => expect(Object.keys(result.current.lookups).sort()).toEqual([DAO_ADDRESS, PLAIN].sort()));
         expect(services.byAddress).toHaveBeenCalledTimes(2);
+    });
+});
+
+describe("useDaoController", () => {
+    const OWN = { id: "9", address: PLAIN };
+    const ctrl = (end_reason: "ACCOUNT" | "SELF_OWNED", controller: string, path: string[]) => ({ controller, end_reason, path });
+
+    it("a DAO with no admin above it: no name lookup", async () => {
+        const services = make({ controller: vi.fn(async () => ctrl("SELF_OWNED", PLAIN, [PLAIN])) });
+        const { result } = renderHook(() => useDaoController(OWN, services));
+        await waitFor(() => expect(result.current).toBeDefined());
+        expect(result.current).toEqual({ controller: ctrl("SELF_OWNED", PLAIN, [PLAIN]) });
+        expect(services.controller).toHaveBeenCalledWith("9");
+        expect(services.byAddress).not.toHaveBeenCalled();
+    });
+
+    it("another DAO at the end of the chain is looked up before the answer is given", async () => {
+        let release: (d: Dao | null) => void = () => {};
+        const services = make({
+            controller: vi.fn(async () => ctrl("SELF_OWNED", DAO_ADDRESS, [PLAIN, "bze1mid", DAO_ADDRESS])),
+            byAddress: vi.fn(() => new Promise<Dao | null>((r) => { release = r; })),
+        });
+        const { result } = renderHook(() => useDaoController(OWN, services));
+        await waitFor(() => expect(services.byAddress).toHaveBeenCalledWith(DAO_ADDRESS));
+        expect(result.current).toBeUndefined();
+        release(DAO);
+        await waitFor(() => expect(result.current?.controllerDao).toEqual(DAO));
+    });
+
+    it("a failed name lookup still gives the controller", async () => {
+        const services = make({
+            controller: vi.fn(async () => ctrl("SELF_OWNED", DAO_ADDRESS, [PLAIN, DAO_ADDRESS])),
+            byAddress: vi.fn(async () => { throw new Error("network"); }),
+        });
+        const { result } = renderHook(() => useDaoController(OWN, services));
+        await waitFor(() => expect(result.current).toBeDefined());
+        expect(result.current).toEqual({ controller: ctrl("SELF_OWNED", DAO_ADDRESS, [PLAIN, DAO_ADDRESS]), controllerDao: undefined });
+    });
+
+    it("an account in control needs no lookup; a failed controller query gives nothing", async () => {
+        const services = make({ controller: vi.fn(async () => ctrl("ACCOUNT", DAO_ADDRESS, [PLAIN])) });
+        const { result } = renderHook(() => useDaoController(OWN, services));
+        await waitFor(() => expect(result.current?.controller.end_reason).toBe("ACCOUNT"));
+        expect(services.byAddress).not.toHaveBeenCalled();
+
+        const failing = make({ controller: vi.fn(async () => { throw new Error("boom"); }) });
+        const { result: failed } = renderHook(() => useDaoController(OWN, failing));
+        await waitFor(() => expect(failing.controller).toHaveBeenCalled());
+        await new Promise((r) => setTimeout(r, 20));
+        expect(failed.current).toBeUndefined();
     });
 });

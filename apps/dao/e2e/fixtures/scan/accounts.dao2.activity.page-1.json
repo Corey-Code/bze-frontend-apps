@@ -1,0 +1,73 @@
+{
+  "source": "hand-written (BZE Scan account activity shape, numbered page; testnet has no DAO yet)",
+  "recorded": "2026-12-13",
+  "method": "GET",
+  "path": "/api/scan/accounts/bze1qpnpkg3fxqmnu32v2ddxz6r0we7cfzuju9qjws/activity",
+  "query": {
+    "page": "1",
+    "limit": "20"
+  },
+  "status": 200,
+  "body": {
+    "items": [
+      {
+        "time": "2026-11-12T09:00:00Z",
+        "height": 120,
+        "tx_index": 0,
+        "tx_hash": "AA11",
+        "kind": "transfer",
+        "category": "received",
+        "is_signer": false,
+        "success": true,
+        "counterparty": {
+          "address": "bze1qqq3kg3fxqmnu32v2ddxz6r0we7cfzujuzps7g",
+          "label": null,
+          "moniker": null
+        },
+        "deltas": [
+          {
+            "denom": "ubze",
+            "amount": "5000000",
+            "symbol": "BZE",
+            "exponent": 6
+          }
+        ],
+        "msg_types": [
+          "/cosmos.bank.v1beta1.MsgSend"
+        ],
+        "details": null,
+        "fee": null
+      },
+      {
+        "time": "2026-11-11T09:00:00Z",
+        "height": 110,
+        "tx_index": 0,
+        "tx_hash": "BB22",
+        "kind": "transfer",
+        "category": "sent",
+        "is_signer": false,
+        "success": true,
+        "counterparty": {
+          "address": "bze1qqq3kg3fxqmnu32v2ddxz6r0we7cfzujuzps7g",
+          "label": null,
+          "moniker": null
+        },
+        "deltas": [
+          {
+            "denom": "ubze",
+            "amount": "-2000000",
+            "symbol": "BZE",
+            "exponent": 6
+          }
+        ],
+        "msg_types": [
+          "/cosmos.bank.v1beta1.MsgSend"
+        ],
+        "details": null,
+        "fee": null
+      }
+    ],
+    "next_cursor": null,
+    "total": 2
+  }
+}

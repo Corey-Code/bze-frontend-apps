@@ -277,40 +277,37 @@ describe("loadMyVote", () => {
         const power = {current: "0", proposals: [{proposal_id: "7", eligible_weight: "300", shares: [{source: "sr/17", amount: "300"}]}]};
         const stakes = [{source: "sr/17", amount: "1000"}, {source: "sr/18", amount: "50"}, {source: "dr/uhoney", amount: "40"}, {source: "sr/99", amount: "5"}];
 
-        it("is the stake in each pinned source minus the shares counted for it, where the wallet joined at or after the submit block", async () => {
-            const heights: Record<string, string | null> = {"sr/17": "150", "sr/18": "100", "dr/uhoney": "99"};
-            const getJoinHeight = vi.fn(async (source: string) => heights[source] ?? null);
+        it("is the stake in each pinned source minus the shares counted for it, whatever the join record says", async () => {
+            const getJoinHeight = vi.fn(async () => "42");
             const d = deps({getVotingPower: async () => power, getStakes: async () => stakes, getJoinHeight});
             const mine = await loadMyVote(d, stake, "bze1me");
-            // sr/17: 1000 held, 300 counted, joined above the submit block; sr/18 joined in it (the chain's >=); dr/uhoney before it
-            expect(mine.notCounted).toEqual([{source: "sr/17", amount: "700"}, {source: "sr/18", amount: "50"}]);
-            expect(getJoinHeight).toHaveBeenCalledWith("sr/17", "bze1me");
-            // a source outside the pinned electorate is never asked about
-            expect(getJoinHeight).not.toHaveBeenCalledWith("sr/99", "bze1me");
-        });
-
-        it("joined below the submit block, or without a join record, counts: no line", async () => {
-            const d = deps({getVotingPower: async () => power, getStakes: async () => stakes, getJoinHeight: async (source) => (source === "sr/17" ? "42" : null)});
-            expect((await loadMyVote(d, stake, "bze1me")).notCounted).toEqual([]);
-        });
-
-        it("stake that is fully counted asks for no join record", async () => {
-            const getJoinHeight = vi.fn(async () => "500");
-            const d = deps({getVotingPower: async () => power, getStakes: async () => [{source: "sr/17", amount: "300"}], getJoinHeight});
-            expect((await loadMyVote(d, stake, "bze1me")).notCounted).toEqual([]);
+            // sr/17: 1000 held, 300 counted; sr/18 and dr/uhoney: none counted; sr/99 is outside the pinned electorate
+            expect(mine.notCounted).toEqual([{source: "sr/17", amount: "700"}, {source: "sr/18", amount: "50"}, {source: "dr/uhoney", amount: "40"}]);
+            // a top-up no longer moves the join record, so it is not read for a reason
             expect(getJoinHeight).not.toHaveBeenCalled();
+        });
+
+        it("a top-up after the submit: only the added part is listed, the stake held before keeps counting", async () => {
+            const topUp = {current: "1010", proposals: [{proposal_id: "7", eligible_weight: "1000", shares: [{source: "sr/17", amount: "1000"}]}]};
+            const d = deps({getVotingPower: async () => topUp, getStakes: async () => [{source: "sr/17", amount: "1010"}], getJoinHeight: async () => "42"});
+            const mine = await loadMyVote(d, stake, "bze1me");
+            expect(mine.eligibleWeight).toBe("1000");
+            expect(mine.notCounted).toEqual([{source: "sr/17", amount: "10"}]);
+        });
+
+        it("stake that is fully counted gives no line", async () => {
+            const d = deps({getVotingPower: async () => power, getStakes: async () => [{source: "sr/17", amount: "300"}]});
+            expect((await loadMyVote(d, stake, "bze1me")).notCounted).toEqual([]);
         });
 
         it("a read that fails leaves the list empty and the rest of the vote intact", async () => {
             const d = deps({getVotingPower: async () => power, getStakes: async () => { throw new Error("down"); }});
             expect(await loadMyVote(d, stake, "bze1me")).toEqual({ballot: null, eligibleWeight: "300", currentWeight: "0", notCounted: []});
-            const e = deps({getVotingPower: async () => power, getStakes: async () => stakes, getJoinHeight: async () => { throw new Error("down"); }});
-            expect((await loadMyVote(e, stake, "bze1me")).notCounted).toEqual([]);
         });
     });
 
-    it("the line says the wallet joined or added to the source", () => {
-        expect(notCountedLine("12,000 HONEY", "Staking reward 12")).toBe("Your 12,000 HONEY in Staking reward 12 doesn't count here: you joined or added to it after this proposal started.");
+    it("the line says the stake was added after the proposal started", () => {
+        expect(notCountedLine("12,000 HONEY", "Staking reward 12")).toBe("Your 12,000 HONEY in Staking reward 12 doesn't count here: it was added after this proposal started.");
     });
 
     it("a member list with the wallet in it now but weight 0 here: it was added after the proposal started", async () => {
@@ -340,7 +337,7 @@ describe("noWeightView", () => {
     });
 
     it("a stake DAO keeps its own reason whatever its stake now", () => {
-        const stake = {pill: "Can't vote", text: "You joined or added to your stake after this proposal started, so it counts 0 here. It counts on every proposal submitted from now on."};
+        const stake = {pill: "Can't vote", text: "You joined after this proposal started, so your stake counts 0 here. It counts on every proposal submitted from now on."};
         expect(noWeightView("DAO_TYPE_STAKE", "Hive", "500")).toEqual(stake);
         expect(noWeightView("DAO_TYPE_STAKE", "Hive", "0")).toEqual(stake);
     });

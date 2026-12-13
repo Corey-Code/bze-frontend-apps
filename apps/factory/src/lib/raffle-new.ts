@@ -61,7 +61,7 @@ export function validateTicketPrice(amount: string, decimals: number, ticker: st
     const trimmed = amount.trim()
     const fraction = trimmed.split('.')[1]
     if (/^\d+(\.\d+)?$/.test(trimmed) && /[1-9]/.test(trimmed) && fraction && fraction.length > decimals) {
-        return `The smallest ticket price is ${displayAmount('1', decimals)} ${ticker}.`
+        return `The smallest contribution per entry is ${displayAmount('1', decimals)} ${ticker}.`
     }
     return validateAmount(amount, decimals)
 }
@@ -212,9 +212,9 @@ export interface RafflePlay {
 /** "500,000 HONEY in the pot". */
 export const potSummary = (pot: string) => `${pot} in the pot`
 
-/** "7 days · 10 HONEY a ticket · 1 in 100 · winner gets 50%". */
+/** "7 days · 10 HONEY per entry · 1 in 100 · winner gets 50%". */
 export function rafflePlaySummary({ days, ticket, oneIn, percent }: RafflePlay): string {
-    return `${fmt(days)} ${days === 1 ? 'day' : 'days'} · ${ticket} a ticket · 1 in ${fmt(oneIn)} · winner gets ${percent}%`
+    return `${fmt(days)} ${days === 1 ? 'day' : 'days'} · ${ticket} per entry · 1 in ${fmt(oneIn)} · winner gets ${percent}%`
 }
 
 /** What the raffle wizard hands its Done screen (kept in the pending-tx store, so serialisable). */

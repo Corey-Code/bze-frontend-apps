@@ -1,10 +1,9 @@
 'use client';
 
 import React, {useState} from "react";
-import {Box, chakra, Flex, Skeleton} from "@chakra-ui/react";
+import {Box, chakra, Skeleton} from "@chakra-ui/react";
 import {DEFAULT_DENOM_BRANDING, isFactoryDenom, useAsset, useLiquidityPools} from "@bze/bze-ui-kit";
 
-import {useNavigation} from "@/hooks/useNavigation";
 import {useEarnOpportunities} from "@/hooks/token-site/useEarnOpportunities";
 import {useTokenBrandKit} from "@/hooks/token-site/useTokenBrandKit";
 import {TokenFeeModeProvider} from "@/hooks/token-site/useTokenFeeMode";
@@ -12,7 +11,7 @@ import {TokenWalletProvider} from "@/hooks/token-site/useTokenWallet";
 import {siteSections} from "@/lib/token-site/sections";
 import {isTradable} from "@/lib/token-site/swap";
 
-import {TokenSiteTheme, TsButton, TsCard, ts, tsContainer} from "./kit";
+import {TokenSiteTheme, ts, tsContainer} from "./kit";
 import {ActivitySnippet} from "./activity";
 import {BurnRaffle, BurnSection} from "./burn";
 import {EarnSection} from "./earn";
@@ -23,27 +22,9 @@ import {SiteFooter} from "./site-footer";
 import {StakeSection} from "./stake";
 import {SiteHeader} from "./site-header";
 import {TokenDetails} from "./token-details";
+import {TokenNotFound} from "./token-not-found";
 import {TradeSection} from "./trade";
 import {WalletDrawer} from "./wallet";
-
-function NotFound() {
-    const {navigate} = useNavigation();
-
-    return (
-        <Box {...tsContainer} py={{base: "72px", md: "120px"}}>
-            <TsCard p={{base: "28px", md: "40px"}} maxW="640px" mx="auto">
-                <Flex direction="column" align="center" gap="14px" textAlign="center">
-                    <chakra.h1 m="0" fontSize="26px" fontWeight={700}>Token not found</chakra.h1>
-                    <chakra.p m="0" color={ts.muted} lineHeight="1.55">
-                        We couldn&apos;t find a Token Factory token for this link. It may have been removed,
-                        the denom is not a factory token, or the link is incorrect.
-                    </chakra.p>
-                    <TsButton variant="ghost" onClick={() => navigate("/")}>Browse all tokens</TsButton>
-                </Flex>
-            </TsCard>
-        </Box>
-    );
-}
 
 function Loading() {
     return (
@@ -74,7 +55,7 @@ export function TokenSite({denom}: { denom: string }) {
     }
 
     if (!resolved || !kit) {
-        return <TokenSiteTheme kit={DEFAULT_DENOM_BRANDING}><NotFound/></TokenSiteTheme>;
+        return <TokenNotFound/>;
     }
 
     // Stake, Burn and Activity always exist (R5, R10), Earn while something pays T (R7), Trade while T sits in a pool (R8).

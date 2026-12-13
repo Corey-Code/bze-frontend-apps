@@ -471,3 +471,33 @@ describe("a prefilled form can be cleared", () => {
         }
     });
 });
+
+describe("an unknown DAO", () => {
+    const view = (d: DaoViewDeps) => render(
+        <ChakraProvider value={defaultSystem}>
+            <ProposePage id="99" deps={d} relationDeps={relationDeps()} nominationChain={nominationChain("0")} />
+        </ChakraProvider>,
+    );
+
+    it("shows the shared not found card with one All DAOs button, and no composer", async () => {
+        view(deps(pageDao()));
+        const card = await screen.findByTestId("not-found-card");
+        expect(card).toHaveTextContent("DAO not found");
+        expect(card).toHaveTextContent("We couldn't find one for this link. It may be on mainnet or testnet only.");
+        expect(screen.getByTestId("not-found-card-action")).toHaveTextContent("All DAOs");
+        expect(screen.getByTestId("not-found-card-action")).toHaveAttribute("href", "/");
+        expect(screen.queryByTestId("add-action")).toBeNull();
+    });
+
+    it("never shows the card while the DAO is still loading", async () => {
+        let release: (dao: null) => void = () => {};
+        const d = deps(pageDao());
+        d.chain.getDao = vi.fn(() => new Promise<null>((resolve) => { release = resolve; }));
+        view(d);
+        expect(screen.getByTestId("propose-loading")).toBeInTheDocument();
+        expect(screen.queryByTestId("not-found-card")).toBeNull();
+        release(null);
+        expect(await screen.findByTestId("not-found-card")).toBeInTheDocument();
+        expect(screen.queryByTestId("propose-loading")).toBeNull();
+    });
+});

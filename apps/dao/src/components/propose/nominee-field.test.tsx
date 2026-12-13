@@ -111,6 +111,15 @@ describe("the nominee field", () => {
         expect(await screen.findByTestId("nominee-search-down")).toHaveTextContent("Paste the address instead.");
     });
 
+    it("takes the whole width of its field, while typing and once a DAO is picked", async () => {
+        render(<Harness search={client()} />);
+        const wrapper = screen.getByTestId("nominee").parentElement!;
+        expect(wrapper).toHaveStyle({position: "relative", width: "100%"});
+        expect(wrapper.parentElement).toHaveStyle({width: "100%"});
+        fireEvent.change(screen.getByTestId("nominee"), {target: {value: OTHER}});
+        expect(await screen.findByTestId("nominee-picked")).toHaveStyle({width: "100%"});
+    });
+
     it("without a search it is a plain address field", () => {
         let value = "";
         render(<Harness search={null} onValue={(v) => { value = v; }} />);

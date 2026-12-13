@@ -11,7 +11,7 @@ export interface DescribedEvent {
     /** Extra lines: the members added, the fields changed. The tab joins them with " · ". */
     details: string[];
     icon: EventIcon;
-    /** The faint third line: the event's name and its raw fields ("EventAdminExecuted · 1 message"). */
+    /** The faint third line: the event's raw extras ("1 message", "min_quorum, voting_period"); empty when it has none. */
     meta: string;
 }
 
@@ -90,7 +90,7 @@ export function describeDaoEvent(event: Pick<ScanDaoEvent, 'type' | 'attrs'>, co
 const sourcesLine = (rewards: string[], denom: string): string =>
     [...(denom ? ['Compounded reward'] : []), ...rewards.map((id) => `Simple reward #${Number(id) || id}`)].join(' + ');
 
-/** The event's name and its raw fields, as the board's faint third line writes them. */
+/** The event's raw extras, as the board's faint third line writes them; the event's own name stays out of user text. */
 function metaLine(event: Pick<ScanDaoEvent, 'type' | 'attrs'>): string {
     const a = attrsOf(event.attrs);
     const kind = eventKind(event.type);
@@ -103,7 +103,7 @@ function metaLine(event: Pick<ScanDaoEvent, 'type' | 'attrs'>): string {
         const fields = list(a.fields);
         if (fields.length > 0) extra.push(fields.join(', '));
     }
-    return [kind, ...extra].join(' · ');
+    return extra.join(' · ');
 }
 
 function describe(event: Pick<ScanDaoEvent, 'type' | 'attrs'>, context: HistoryContext): Omit<DescribedEvent, 'meta'> {

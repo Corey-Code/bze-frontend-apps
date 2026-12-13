@@ -13,6 +13,7 @@ import {
     useLiquidityPools,
 } from '@bze/bze-ui-kit'
 import { CompoundedRewardItem, SimpleRewardItem, StakableOffer, YoursTag } from '@/components/rewards/reward-items'
+import { TokenDisc } from '@/components/ui/token-disc'
 import { compoundedNewHref } from '@/lib/denom-reward'
 import { RewardGroup, rewardCount } from '@/lib/rewards-directory'
 
@@ -30,7 +31,7 @@ function StakedLogo({ denom, size = '8' }: { denom: string; size?: string }) {
     if (pool && base && quote) {
         return <LPTokenLogo baseAssetLogo={base.logo} quoteAssetLogo={quote.logo} baseAssetSymbol={base.ticker} quoteAssetSymbol={quote.ticker} size={size} />
     }
-    return <TokenLogo src={asset?.logo} symbol={asset?.ticker ?? ''} size={size} circular={true} />
+    return <TokenLogo src={asset?.logo} symbol={asset?.ticker ?? ''} size={size} circular={true} customFallback={<TokenDisc ticker={asset?.ticker ?? ''} size={Number(size) * 4} />} />
 }
 
 function Label({ children }: { children: React.ReactNode }) {
@@ -43,7 +44,7 @@ function Earn({ earn }: { earn: string[] }) {
     if (earn.length === 0) return <Text as="span" fontSize="13px" color="hg.text.faint">—</Text>
     return (
         <HStack gap="6px" minW={0}>
-            <TokenLogo src={asset?.logo} symbol={asset?.ticker ?? ''} size="5" circular={true} />
+            <TokenLogo src={asset?.logo} symbol={asset?.ticker ?? ''} size="5" circular={true} customFallback={<TokenDisc ticker={asset?.ticker ?? ''} size={20} />} />
             <Text as="span" fontSize="13px" fontWeight="600" truncate>{asset?.ticker ?? earn[0]}</Text>
             {earn.length > 1 && (
                 <Text as="span" fontSize="12px" color="hg.text.faint" flexShrink={0}>

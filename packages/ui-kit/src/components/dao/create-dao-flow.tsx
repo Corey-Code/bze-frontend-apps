@@ -11,13 +11,14 @@ import {DaoModuleNotSupportedError, getDaoByAddress, getDaoParams} from '../../q
 import {getDaoStakeSources, getTxEvents, getTxLanding, type TxLanding} from '../../query/dao_sources';
 import {useAssets} from '../../hooks/useAssets';
 import {useCoinOptions} from '../../hooks/useCoinOptions';
-import {useBalance} from '../../hooks/useBalances';
+import {useBalance, useBalances} from '../../hooks/useBalances';
 import {useBZETx} from '../../hooks/useTx';
 import {useCreateDao} from '../../hooks/useCreateDao';
 import {useFeeEstimate} from '../../hooks/useFeeEstimate';
 import {useGasFeeEstimate} from '../../hooks/useGasFeeEstimate';
 import {useTxFeeDenom} from '../../hooks/useTxFeeDenom';
 import {FeeEstimateRow} from '../fee-estimate';
+import {canAffordTx} from '../../utils/gas_fee';
 import {prettyAmount, uAmountToBigNumberAmount} from '../../utils/amount';
 import {DaoCreated, FetchTxEvents} from '../../utils/dao/created';
 import {plural} from '../../utils/plural';
@@ -147,7 +148,11 @@ interface FlowBaseProps {
 /** The answers so far and what the wallet pays: the data of a host's "Your DAO" panel. Plain strings only. */
 export interface CreateDaoPanel {
     rows: {label: string; value: string}[];
-    pay?: {fee: string; holds: string; enough: boolean | null};
+    pay?: {
+        fee: string; holds: string; enough: boolean | null;
+        /** The creation fee as the chain asks it (native denom, base units); absent when there is none. */
+        feeCoin?: {denom: string; amount: string};
+    };
 }
 
 export type CreateDaoFlowProps = FlowBaseProps & (
@@ -283,6 +288,28 @@ const WalletWizard = (props: FlowBaseProps & {onCreated: (created: DaoCreated) =
     const {balance} = useBalance(payDenom);
     const feeText = daoCreationFeeText({fee, destination: params.dao_creation_fee_destination, txFeeDenom, decimalsOf: denomDecimals, tickerOf: denomTicker});
     const cannotPay = hasFee && !estimate.isLoading && estimate.method === 'insufficient';
+    const {getBalanceByDenom} = useBalances();
+    // how much is missing once the gas and the fee are summed, preferring the denom the fee is taken in
+    const shortfalls = cannotPay
+        ? canAffordTx({
+            gasFee: {denom: gas.denom, amount: gas.amount},
+            moduleFee: estimate.resolvedFee ?? {denom: fee.denom, amount: fee.amount},
+            balanceOf: denom => getBalanceByDenom(denom).amount,
+        }).shortfalls
+        : [];
+    const shortfall = shortfalls.find(s => s.denom === payDenom) ?? shortfalls[0];
+    const heldText = `${prettyAmount(uAmountToBigNumberAmount(balance.amount, denomDecimals(payDenom)))} ${denomTicker(payDenom)}`;
+    // short of the fee: the chain falls back to the native fee, so the line shows that balance
+    const nativeHeldText = `${prettyAmount(uAmountToBigNumberAmount(getBalanceByDenom(fee.denom).amount, denomDecimals(fee.denom)))} ${denomTicker(fee.denom)}`;
+    // no denom named by the summed check: count the native fee (+ gas in that denom) against its balance
+    const feeMissing = new BigNumber(fee.amount)
+        .plus(gas.denom === fee.denom ? (gas.amount ?? 0) : 0)
+        .minus(getBalanceByDenom(fee.denom).amount);
+    const shortText = shortfall
+        ? `${prettyAmount(uAmountToBigNumberAmount(shortfall.missing, denomDecimals(shortfall.denom)))} ${denomTicker(shortfall.denom)} short.`
+        : feeMissing.gt(0)
+            ? `${prettyAmount(uAmountToBigNumberAmount(feeMissing, denomDecimals(fee.denom)))} ${denomTicker(fee.denom)} short.`
+            : 'not enough.';
     const done = status === 'created' || status === 'unread' || status === 'pending';
 
     const end = (result: {status: string; created?: DaoCreated}) => {
@@ -302,6 +329,7 @@ const WalletWizard = (props: FlowBaseProps & {onCreated: (created: DaoCreated) =
                 fee: hasFee ? feeText.amount : 'No creation fee',
                 holds: `${prettyAmount(uAmountToBigNumberAmount(balance.amount, denomDecimals(payDenom)))} ${denomTicker(payDenom)}`,
                 enough: hasFee ? !cannotPay : null,
+                ...(hasFee ? {feeCoin: {denom: fee.denom, amount: fee.amount}} : {}),
             },
             fee: (
                 <Flex direction="column" gap="8px" p="16px" borderRadius="hg.md" bg="hg.inset" data-testid="review-fee">
@@ -309,9 +337,8 @@ const WalletWizard = (props: FlowBaseProps & {onCreated: (created: DaoCreated) =
                     {hasFee && <FeeEstimateRow txKind="create-dao" fee={{denom: fee.denom, amount: fee.amount}} label="Creation fee" description={`A one-time payment to create the DAO. It ${feeText.destination}.`}/>}
                     <chakra.span fontSize="14px" data-testid="fee-amount">{hasFee ? <><strong>{feeText.amount}</strong>, {daoFeeDestinationTail(params.dao_creation_fee_destination)}</> : 'No creation fee'}</chakra.span>
                     {hasFee && <chakra.span fontSize="13px" color="fg.muted">Paid in: {feeText.paidIn} {feeText.transferFeeNote}</chakra.span>}
-                    <chakra.span fontSize="14px" data-testid="fee-balance">
-                        You hold {prettyAmount(uAmountToBigNumberAmount(balance.amount, denomDecimals(payDenom)))} {denomTicker(payDenom)}{' '}
-                        {hasFee && (cannotPay ? <chakra.span color="hg.danger">not enough</chakra.span> : <chakra.span color="hg.success">✓ enough</chakra.span>)}
+                    <chakra.span fontSize="14px" data-testid="fee-balance" color={!hasFee ? undefined : cannotPay ? 'hg.danger' : 'hg.success'}>
+                        {!hasFee ? `You hold ${heldText}` : cannotPay ? `You hold ${nativeHeldText}: ${shortText}` : `You hold enough ${denomTicker(payDenom)}`}
                     </chakra.span>
                 </Flex>
             ),
@@ -384,10 +411,12 @@ const SubDaoWizard = (props: FlowBaseProps & {subDao: SubDaoMode; services: Crea
                             : 'No creation fee'}
                     </chakra.span>
                     {hasFee && (
-                        <chakra.span fontSize="13px" color="fg.muted" data-testid="fee-balance">
+                        <chakra.span fontSize="13px" color={held === null ? 'fg.muted' : short ? 'hg.warning' : 'hg.success'} data-testid="fee-balance">
                             {held === null
                                 ? 'The treasury could not be read right now.'
-                                : <>{`Treasury holds ${coin(fee.denom, held)} `}{short ? <chakra.span color="hg.warning">not enough</chakra.span> : <chakra.span color="hg.success">✓ enough</chakra.span>}</>}
+                                : short
+                                    ? `Treasury holds ${coin(fee.denom, held)}: ${coin(fee.denom, spends.minus(held))} short.`
+                                    : `Treasury holds enough ${denomTicker(fee.denom)}`}
                         </chakra.span>
                     )}
                 </Flex>
@@ -507,7 +536,7 @@ const Wizard = ({preset, locked, draft: savedDraft, onDraftChange, services, par
     const rows = daoSourceRows({sources: ctx.sources, electorate: draft.electorate, params, lockedDenom: lockedStakingDenom, tickerOf: denomTicker});
     const summary = summarizeDaoElectorate(draft.electorate, ctx.sources, lockedStakingDenom);
     const members = memberRows(draft.membersText);
-    const parsed = rulesToConfig(draft.rules, ctx);
+    const parsed = rulesToConfig(draft.rules, {...ctx, stake});
     const voters = stake ? 'voting power' : 'members';
     // a SubDAO with no voters yet has no staking token, so its Token community preset asks no deposit
     const rulesDepositDenom = noVoters ? undefined : stakingDenom;
@@ -578,7 +607,7 @@ const Wizard = ({preset, locked, draft: savedDraft, onDraftChange, services, par
     // the rules' coin lists: BZE, then the staked token(s) of the voters, then (the form adds it) the coin set now
     const rulesCoinPins = [...new Set([nativeDenom, ...(rulesDepositDenom ? [rulesDepositDenom] : []), ...(stake && lockedStakingDenom ? [lockedStakingDenom] : [])])]
         .map((denom) => ({denom, note: denom === nativeDenom ? 'The chain coin' : 'Your voters stake it'}));
-    const rulesFixCount = rulesFieldErrorCount(draft.rules, ctx);
+    const rulesFixCount = rulesFieldErrorCount(draft.rules, {...ctx, stake});
     const parentName = subDao?.parent.name ?? '';
 
     return (
@@ -745,6 +774,7 @@ const Wizard = ({preset, locked, draft: savedDraft, onDraftChange, services, par
                                 onChange={(presetId, rules) => setDraft(d => withFilledRules(d, presetId as CreateDaoDraft['presetId'], rules, rulesDepositDenom, supplyOf))}
                                 params={params}
                                 voters={voters}
+                                stake={stake}
                                 coins={rulesCoins}
                                 suggestedCoins={rulesCoinPins}
                                 depositDenom={rulesDepositDenom}
@@ -781,8 +811,8 @@ const Wizard = ({preset, locked, draft: savedDraft, onDraftChange, services, par
                         ? ['Run by', parentName]
                         : ['Admin', draft.adminChoice === 'voters' ? 'None: the DAO governs itself' : adminIsDao ? adminIsDao.name : adminOf(draft, creator) === creator ? 'You' : adminOf(draft, creator)],
                     ['Rules', !config ? '' : subDao
-                        ? <chakra.span key="r" display="inline-flex" alignItems="center" gap="6px">{presetName}<InfoTip label="About the rules" align="start">{rulesSentence(config, voters)}</InfoTip></chakra.span>
-                        : rulesSentence(config, voters)],
+                        ? <chakra.span key="r" display="inline-flex" alignItems="center" gap="6px">{presetName}<InfoTip label="About the rules" align="start">{rulesSentence(config, voters, stake ? {minExpediteDelay: params.min_expedite_delay} : undefined)}</InfoTip></chakra.span>
+                        : rulesSentence(config, voters, stake ? {minExpediteDelay: params.min_expedite_delay} : undefined)],
                     ['Proposals', draft.rules.openSubmission ? 'Anyone can submit' : stake ? 'Stakers only' : 'Members only'],
                     ...(config ? ([['Proposal cost', money.cost], ['Proposal deposit', money.deposit]] as [string, ReactNode][]) : []),
                 ];

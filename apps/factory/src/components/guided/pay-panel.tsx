@@ -22,6 +22,7 @@ import {
 } from '@bze/bze-ui-kit'
 import { useChain } from '@interchain-kit/react'
 import { useFeePayment } from '@/hooks/useFeePayment'
+import { notEnoughShortText } from '@/lib/format'
 import { TokenDisc } from '@/components/ui/token-disc'
 
 export interface PayRow {
@@ -207,7 +208,7 @@ export function spentBesidesFee(rows: PayRow[], moduleFee?: FeeCoin): FeeCoin[] 
 export function PayPanel({ rows, moduleFee, txKind, isLoading, feeUnknown, footer, feeFirst }: PayPanelProps) {
     const { address } = useChain(getChainName())
     const { asset: feeAsset } = useAsset(moduleFee?.denom ?? '')
-    const { balance, isLoading: isBalanceLoading } = useBalance(moduleFee?.denom ?? '')
+    const { isLoading: isBalanceLoading } = useBalance(moduleFee?.denom ?? '')
     const payment = useFeePayment(moduleFee, txKind, spentBesidesFee(rows, moduleFee), { feeFirst })
 
     if (isLoading) {
@@ -241,7 +242,6 @@ export function PayPanel({ rows, moduleFee, txKind, isLoading, feeUnknown, foote
     // The ≈ ALT estimate belongs to the module fee row only (the first row carrying it).
     const moduleRowIndex = moduleFeeRowIndex(rows, moduleFee)
     const totals = payTotals(rows, hasGas ? { denom: payment.gasFee.denom, amount: payment.gasFee.amount.toFixed(0) } : undefined)
-    const nativeBalance = prettyAmount(uAmountToBigNumberAmount(balance.amount, feeAsset?.decimals ?? 6))
 
     return (
         <PanelShell>
@@ -323,9 +323,7 @@ export function PayPanel({ rows, moduleFee, txKind, isLoading, feeUnknown, foote
                         <HStack gap="8px" color="hg.danger.text" align="start">
                             <Box mt="3px" flexShrink={0}><LuCircleAlert size={16} /></Box>
                             <Text fontSize="14px" lineHeight="1.5">
-                                {payment.shortMessage ?? (payment.isAltSelected
-                                    ? `Not enough ${altTicker} or ${nativeTicker}: you hold ${prettyAmount(payment.altBalanceDisplay)} ${altTicker} and ${nativeBalance} ${nativeTicker}.`
-                                    : `Not enough ${nativeTicker}: you hold ${nativeBalance} ${nativeTicker}.`)}
+                                {payment.shortMessage ?? notEnoughShortText(nativeTicker)}
                             </Text>
                         </HStack>
                     )}

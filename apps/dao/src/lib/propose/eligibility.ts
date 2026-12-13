@@ -1,4 +1,4 @@
-import type {Dao, DaoParams, DaoVotingPowerResponse} from '@bze/bze-ui-kit';
+import {plural, type Dao, type DaoParams, type DaoVotingPowerResponse} from '@bze/bze-ui-kit';
 import BigNumber from 'bignumber.js';
 import type {Part} from '../dao-view-loader';
 import type {StakeSource} from '../dao-voters';
@@ -60,7 +60,7 @@ export function proposerStatus(input: EligibilityInput): ProposerStatus {
 
     const max = Number(params.max_open_proposals);
     if (openCount !== null && openCount >= max) {
-        return {kind: 'blocked', cause: 'full', message: `${openCount} of ${max} proposal slots are in use. Wait for one to be settled (1120).`};
+        return {kind: 'blocked', cause: 'full', message: `${openCount} of ${max} proposal slots ${plural(openCount, 'is', 'are')} in use. Wait for one to be settled (1120).`};
     }
 
     if (dao.config.open_submission) return {kind: 'allowed', reason: 'You can propose: anyone can submit proposals to this DAO.'};
@@ -73,6 +73,6 @@ export function proposerStatus(input: EligibilityInput): ProposerStatus {
 
     if (!power.ok || power.value === null) return {kind: 'unknown'};
     return positive(power.value.current)
-        ? {kind: 'maybe', reason: 'You have stake in this DAO. It counts only if you joined or added to it before the block your proposal lands in; the chain checks that before anything is signed.'}
+        ? {kind: 'maybe', reason: 'You have stake in this DAO. It counts only if you joined before the block your proposal lands in; the chain checks that before anything is signed.'}
         : {kind: 'not-a-voter', cause: 'no-stake', message: noStakeText(null)};
 }

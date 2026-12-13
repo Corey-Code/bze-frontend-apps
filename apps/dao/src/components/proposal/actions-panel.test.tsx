@@ -3,6 +3,7 @@ import {fireEvent, render, screen, within} from "@testing-library/react";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
 import type {DaoProposalMessage} from "@bze/bze-ui-kit";
 import {describeMessages, type MsgAction} from "@/lib/proposal-describe";
+import {shortAddress} from "@/lib/format";
 import {ActionsPanel} from "./actions-panel";
 
 const DAO = "bze1h0neydaoaccountxxxxxxxxxxxxxxxxxey7q";
@@ -51,8 +52,8 @@ describe("ActionsPanel", () => {
         renderPanel(actions, {daoOf: (id) => (names[id] ? {name: names[id]} : undefined), expanded: true});
         const titles = screen.getAllByTestId("action-title").map((t) => t.textContent);
         expect(titles).toEqual([
-            "Nominate a new admin for HONEY Holders (they have to accept)",
-            "Hand Garden club to its own voters: the admin steps down and no outside account controls it.",
+            "Change admin of HONEY Holders (the nominee has to accept)",
+            "Change admin of Garden club to its own voters: the admin steps down and no outside account controls it.",
             "Run an action as the SubDAO Garden club",
             "Send 1 ubze from the SubDAO Garden club",
         ]);
@@ -78,5 +79,44 @@ describe("ActionsPanel", () => {
             "Withdraw the pending admin nomination of The desk",
             "Accept the admin nomination of DAO 13: the nominee becomes its admin",
         ]);
+    });
+});
+
+describe("ActionsPanel: token messages", () => {
+    const HONEY = "factory/bze1x/uhoney";
+    const TOKEN_MSGS: DaoProposalMessage[] = [
+        {"@type": "/bze.tokenfactory.MsgChangeAdmin", creator: DAO, denom: HONEY, newAdmin: DESK},
+        {"@type": "/bze.tokenfactory.MsgMint", creator: DAO, coins: `500${HONEY}`},
+        {"@type": "/bze.tokenfactory.MsgBurn", creator: DAO, coins: `20${HONEY}`},
+        {"@type": "/bze.tokenfactory.MsgSetDenomMetadata", creator: DAO, metadata: {base: HONEY, name: "Honey", symbol: "HONEY", description: "Sweet", uri: "https://example.org/h.png"}},
+        {"@type": "/bze.tokenfactory.MsgChangeAdmin", creator: DAO, denom: HONEY, newAdmin: ""},
+    ];
+
+    it("each reads as a sentence, not as raw JSON, and the raw JSON stays under them", () => {
+        const actions = describeMessages(TOKEN_MSGS, {daoAddress: DAO, before: null, formatCoin, tickerOf: (d) => (d === HONEY ? "HONEY" : d)});
+        renderPanel(actions, {raw: TOKEN_MSGS, nameOf: (a) => (a === DAO ? "Honey DAO" : undefined), expanded: true});
+        const cards = screen.getAllByTestId("action");
+        expect(cards.map((c) => within(c).getByTestId("action-title").textContent)).toEqual([
+            `Make ${shortAddress(DESK)} the admin of HONEY`,
+            `Mint 500 ${HONEY} to Honey DAO`,
+            `Burn 20 ${HONEY}`,
+            "Change HONEY's name / logo / description",
+            "Give up the admin of HONEY",
+        ]);
+        expect(screen.queryByTestId("action-raw")).toBeNull();
+        expect(cards[3]).toHaveTextContent("Name: Honey · Symbol: HONEY");
+        expect(cards[3]).toHaveTextContent("URI: https://example.org/h.png");
+        expect(cards[4]).toHaveTextContent("only chain governance can assign a new admin");
+        expect(cards[4]).not.toHaveTextContent(/for good|cannot be undone/);
+        expect(JSON.parse(screen.getByTestId("raw-messages-json").textContent ?? "null")).toHaveLength(5);
+    });
+
+    it("a metadata change with no name or symbol prints no empty label", () => {
+        const msgs: DaoProposalMessage[] = [{"@type": "/bze.tokenfactory.MsgSetDenomMetadata", creator: DAO, metadata: {base: HONEY, description: "Only words"}}];
+        renderPanel(describeMessages(msgs, {daoAddress: DAO, before: null, formatCoin}), {expanded: true});
+        const card = screen.getByTestId("action");
+        expect(card).toHaveTextContent("Only words");
+        expect(card).not.toHaveTextContent("Name:");
+        expect(card).not.toHaveTextContent("Symbol:");
     });
 });
