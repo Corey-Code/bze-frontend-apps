@@ -48,7 +48,7 @@ import {VenueTag} from "@/components/ui/trading/venue";
 import {ChangePill, SideBadge} from "@/components/ui/trading/badges";
 import {PairLogo} from "@/components/ui/trading/pair-logo";
 import {
-    BalanceButton, Cell, DataTable, depthPercent, EmptyState, EmptyTableRow, MarketStat, OrderBookRow, OrderField, OrderForm, Panel,
+    BalanceButton, Cell, DataTable, depthPercent, EmptyState, EmptyTableRow, LoadingTableRow, MarketStat, OrderBookLoading, OrderBookRow, OrderField, OrderForm, Panel,
 } from "@/components/ui/trading/market-parts";
 
 const {createOrder, fillOrders} = bze.tradebin.MessageComposer.withTypeUrl;
@@ -148,10 +148,14 @@ const TradingPageContent = () => {
     const [myOrders, setMyOrders] = useState<OrderSDKType[]>([]);
     const [submittingCancel, setSubmittingCancel] = useState(false);
     const [submittingOrder, setSubmittingOrder] = useState(false);
+    // Whether each list's first load has finished: until then it shows a shimmer, not its "No…" text.
+    const [historyLoaded, setHistoryLoaded] = useState(false);
+    const [myHistoryLoaded, setMyHistoryLoaded] = useState(false);
+    const [myOrdersLoaded, setMyOrdersLoaded] = useState(false);
 
     const {idParam, toExchangePage} = useNavigationWithParams();
 
-    const {marketData, market, marketId} = useMarket(idParam ?? '')
+    const {marketData, market, marketId, isLoading: isLoadingMarket} = useMarket(idParam ?? '')
     const {asset: baseAsset} = useAsset(market?.base ?? '')
     const {asset: quoteAsset} = useAsset(market?.quote ?? '')
     // A governance-halted market keeps its order book, history and "Your Orders" (cancel works);
@@ -244,29 +248,48 @@ const TradingPageContent = () => {
             return;
         }
 
-        const [buy, sell] = await Promise.all([getMarketBuyOrders(marketId), getMarketSellOrders(marketId)]);
+        try {
+            const [buy, sell] = await Promise.all([getMarketBuyOrders(marketId), getMarketSellOrders(marketId)]);
 
-        setActiveOrders(
-            {
-                buyOrders: buy.list,
-                sellOrders: sell.list.reverse(),
-            }
-        );
+            setActiveOrders(
+                {
+                    buyOrders: buy.list,
+                    sellOrders: sell.list.reverse(),
+                }
+            );
+        } catch (e) {
+            console.error(e);
+            // A failed first load ends the shimmer; a failed refresh keeps the book on screen.
+            setActiveOrders(prev => prev ?? {buyOrders: [], sellOrders: []});
+        }
     }, [marketId])
     const fetchMyHistory = useCallback(async () => {
-        if (!address || !marketId || marketId === '') {
+        if (!marketId || marketId === '') {
             return;
         }
 
-        const data = await getAddressHistory(address, marketId);
-        setMyHistory(data);
+        if (!address) {
+            // No wallet, nothing to load.
+            setMyHistoryLoaded(true);
+            return;
+        }
+
+        try {
+            setMyHistory(await getAddressHistory(address, marketId));
+        } finally {
+            setMyHistoryLoaded(true);
+        }
     }, [address, marketId])
     const fetchMarketHistory = useCallback(async () => {
         if (!marketId || marketId === '') {
             return;
         }
-        const history = await getMarketHistory(marketId);
-        setHistoryOrders(history.list);
+        try {
+            const history = await getMarketHistory(marketId);
+            setHistoryOrders(history.list);
+        } finally {
+            setHistoryLoaded(true);
+        }
     }, [marketId])
     const fetchMyOrders = useCallback(async () => {
         if (!marketId || marketId === '') {
@@ -275,11 +298,15 @@ const TradingPageContent = () => {
 
         if (address === undefined) {
             setMyOrders([]);
+            setMyOrdersLoaded(true);
             return;
         }
 
-        const ord = await getAddressFullMarketOrders(marketId, address);
-        setMyOrders(ord);
+        try {
+            setMyOrders(await getAddressFullMarketOrders(marketId, address));
+        } finally {
+            setMyOrdersLoaded(true);
+        }
     }, [marketId, address])
     const fetchChartData = useCallback(async (timeframe: string) => {
         if (!marketId || marketId === '') return;
@@ -834,13 +861,13 @@ const TradingPageContent = () => {
                     </Flex>
 
                     <Flex position="relative" align="stretch" display={{ base: 'none', lg: 'flex' }}>
-                        <MarketStat label="24h Volume" usd={shouldShowUsdValues ? quoteUsdValue(marketData?.quote_volume) : undefined}>
+                        <MarketStat label="24h Volume" loading={isLoadingMarket} usd={shouldShowUsdValues ? quoteUsdValue(marketData?.quote_volume) : undefined}>
                             {dailyVolume} {quoteAsset?.ticker}
                         </MarketStat>
-                        <MarketStat label="24h High" color="hg.up" usd={shouldShowUsdValues ? quoteUsdValue(marketData?.high) : undefined}>
+                        <MarketStat label="24h High" color="hg.up" loading={isLoadingMarket} usd={shouldShowUsdValues ? quoteUsdValue(marketData?.high) : undefined}>
                             {marketData?.high || 0}
                         </MarketStat>
-                        <MarketStat label="24h Low" color="hg.down" usd={shouldShowUsdValues ? quoteUsdValue(marketData?.low) : undefined} last>
+                        <MarketStat label="24h Low" color="hg.down" loading={isLoadingMarket} usd={shouldShowUsdValues ? quoteUsdValue(marketData?.low) : undefined} last>
                             {marketData?.low || 0}
                         </MarketStat>
                     </Flex>
@@ -867,7 +894,8 @@ const TradingPageContent = () => {
                                 onClick={() => onOrderBookClick(ask.price, ORDER_TYPE_SELL, i)}
                             />
                         ))}
-                        {(!activeOrders || activeOrders.sellOrders.length === 0) && (
+                        {!activeOrders && <OrderBookLoading />}
+                        {activeOrders && activeOrders.sellOrders.length === 0 && (
                             <EmptyState>No sell orders</EmptyState>
                         )}
 
@@ -899,7 +927,8 @@ const TradingPageContent = () => {
                                 onClick={() => onOrderBookClick(bid.price, ORDER_TYPE_BUY, i)}
                             />
                         ))}
-                        {(!activeOrders || activeOrders.buyOrders.length === 0) && (
+                        {!activeOrders && <OrderBookLoading />}
+                        {activeOrders && activeOrders.buyOrders.length === 0 && (
                             <EmptyState>No buy orders</EmptyState>
                         )}
                     </Panel>
@@ -1070,7 +1099,8 @@ const TradingPageContent = () => {
                                             </Cell>
                                         </chakra.tr>
                                     ))}
-                                    {historyTab === 'market' && historyOrders.length === 0 && (
+                                    {historyTab === 'market' && !historyLoaded && <LoadingTableRow colSpan={3} />}
+                                    {historyTab === 'market' && historyLoaded && historyOrders.length === 0 && (
                                         <EmptyTableRow colSpan={3} message={'No market history'} />
                                     )}
                                     {historyTab === 'my' && myHistory.map((trade, i) => (
@@ -1080,7 +1110,8 @@ const TradingPageContent = () => {
                                             <Cell mono right color="hg.text.faint">{formattedDateFromTimestamp(trade.executed_at)}</Cell>
                                         </chakra.tr>
                                     ))}
-                                    {historyTab === 'my' && myHistory.length === 0 && (
+                                    {historyTab === 'my' && !myHistoryLoaded && <LoadingTableRow colSpan={3} />}
+                                    {historyTab === 'my' && myHistoryLoaded && myHistory.length === 0 && (
                                         <EmptyTableRow colSpan={3} message={'No history'}/>
                                     )}
                                 </DataTable>
@@ -1110,7 +1141,9 @@ const TradingPageContent = () => {
 
                             {cancelPaused && <PausedActionNotice />}
 
-                            {myOrders.length === 0 ? (
+                            {!myOrdersLoaded ? (
+                                <OrderBookLoading />
+                            ) : myOrders.length === 0 ? (
                                 <EmptyState>No active orders</EmptyState>
                             ) : (
                                 <Box maxH="300px" overflowY="auto">

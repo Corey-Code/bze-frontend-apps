@@ -6,7 +6,7 @@ import { ChakraProvider, defaultSystem } from "@chakra-ui/react";
 import BigNumber from "bignumber.js";
 import type { Asset } from "@bze/bze-ui-kit";
 import type { LiquidityPoolSDKType } from "@bze/bzejs/bze/tradebin/store";
-import { createAmmRouter, prettyAmount, setInLocalStorage } from "@bze/bze-ui-kit";
+import { createAmmRouter, prettyAmount, setInLocalStorage, shortNumberFormat } from "@bze/bze-ui-kit";
 import { exactOutputOvershoot, quoteExactInput, quoteExactOutput } from "@/lib/swap-quote";
 import { rulesFor } from "@/test-support/css-rules";
 
@@ -32,6 +32,10 @@ const mocks = vi.hoisted(() => ({
     takerFee: undefined as { denom: string; amount: string } | undefined,
     // What getAddressSwapHistory returns for the connected wallet.
     swapHistory: [] as unknown[],
+    // The pools' data (by pool id) and whether the pools / markets are still loading.
+    poolsData: new Map<string, unknown>(),
+    poolsLoading: false,
+    marketsLoading: false,
 }));
 
 vi.mock("@interchain-kit/react", () => ({
@@ -68,7 +72,7 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => {
             assetsBalances: [],
             isLoading: false,
         }),
-        useLiquidityPools: () => ({ pools: mocks.pools, liquidAssets: mocks.liquidAssets, isLoading: false }),
+        useLiquidityPools: () => ({ pools: mocks.pools, liquidAssets: mocks.liquidAssets, poolsData: mocks.poolsData, isLoading: mocks.poolsLoading }),
         useHaltedDenoms: () => ({
             haltedDenoms: mocks.halted,
             isDenomHalted,
@@ -107,7 +111,7 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => {
         },
         getAddressSwapHistory: async () => mocks.swapHistory,
         // The home page's market list and BZE price; empty here, the swap card is under test.
-        useMarkets: () => ({ markets: mocks.markets, getMarketData: () => undefined, isLoading: false }),
+        useMarkets: () => ({ markets: mocks.markets, getMarketData: () => undefined, isLoading: mocks.marketsLoading }),
         useAssetPrice: () => ({ price: new BigNumber(mocks.bzePrice), hasPrice: mocks.bzePrice > 0, isLoading: false }),
         FeeEstimateRow: () => null,
     };
@@ -207,6 +211,9 @@ beforeEach(() => {
     mocks.paused = [];
     mocks.bzePrice = 0;
     mocks.swapHistory = [];
+    mocks.poolsData = new Map();
+    mocks.poolsLoading = false;
+    mocks.marketsLoading = false;
     localStorage.clear();
 });
 
@@ -876,6 +883,57 @@ describe("Swap home order-book markets list", () => {
         expect(logo.children).toHaveLength(2);
         const token = logo.firstElementChild!.firstElementChild as HTMLElement;
         expect(rulesFor(token)).toMatch(/width:\s*var\(--chakra-sizes-6\)/);
+    });
+});
+
+describe("Swap home while it loads", () => {
+    const volumeCard = () => screen.getAllByTestId("stat-card")[1];
+    /** One pool's data; `isComplete` says whether both sides had a price when it was worked out. */
+    const poolData = (usdVolume: number, isComplete: boolean) => ({ usdVolume: new BigNumber(usdVolume), usdValue: new BigNumber(0), isComplete });
+
+    it("shows loading rows, not \"No…\" texts, and a shimmering 24h volume until the pools and markets load", () => {
+        mocks.poolsLoading = true;
+        mocks.marketsLoading = true;
+        renderSwap();
+
+        expect(screen.queryByText("No liquidity pools yet")).not.toBeInTheDocument();
+        expect(screen.queryByText("No markets yet")).not.toBeInTheDocument();
+        expect(screen.getAllByTestId("list-loading")).toHaveLength(2);
+        expect(volumeCard()).toHaveTextContent("24h volume");
+        expect(volumeCard()).toHaveAttribute("aria-busy", "true");
+    });
+
+    it("shows the \"No…\" texts once loaded with nothing to list", () => {
+        renderSwap();
+
+        expect(screen.getByText("No liquidity pools yet")).toBeInTheDocument();
+        expect(screen.getByText("No markets yet")).toBeInTheDocument();
+        expect(screen.queryByTestId("list-loading")).not.toBeInTheDocument();
+    });
+
+    it("keeps the 24h volume shimmering until the pools' data is priced, then shows the sum", () => {
+        setupBzeUsdc();
+        mocks.bzePrice = 0.0002;
+        mocks.poolsData = new Map([["1", poolData(0, false)]]);
+        const { rerender } = renderSwap();
+
+        expect(volumeCard()).toHaveAttribute("aria-busy", "true");
+        expect(volumeCard()).not.toHaveTextContent("$0");
+
+        mocks.poolsData = new Map([["1", poolData(1234, true)]]);
+        rerender(<SwapPage />);
+
+        expect(volumeCard()).not.toHaveAttribute("aria-busy");
+        expect(volumeCard()).toHaveTextContent(`$${shortNumberFormat(new BigNumber(1234))}`);
+    });
+
+    it("shows the 24h volume as it is when there is no BZE price to price the pools with", () => {
+        setupBzeUsdc();
+        mocks.poolsData = new Map([["1", poolData(0, false)]]);
+        renderSwap();
+
+        expect(volumeCard()).not.toHaveAttribute("aria-busy");
+        expect(volumeCard()).toHaveTextContent("$0");
     });
 });
 

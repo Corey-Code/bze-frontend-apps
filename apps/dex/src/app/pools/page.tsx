@@ -17,7 +17,7 @@ import {LuSearch, LuChevronUp, LuChevronDown, LuArrowUpDown, LuUser} from 'react
 import {
     useAsset, useAssets, toBigNumber, useBalances, calculateUserPoolData, shortNumberFormat, HighlightText,
     LiquidityPoolData, useLiquidityPools, HaltedBadge, hgVariant,
-    PageContainer, HgCard, FeaturedCard,
+    PageContainer, HgCard, FeaturedCard, Shimmer,
 } from "@bze/bze-ui-kit";
 import {useNavigation} from "@/hooks/useNavigation";
 import {LiquidityPoolSDKType} from "@bze/bzejs/bze/tradebin/store";
@@ -375,7 +375,9 @@ export default function LiquidityPoolsPage() {
                                     fontSize="15px"
                                 />
                             </InputGroup>
-                            <CountPill>{allPoolsCount} liquidity pools</CountPill>
+                            {isFirstLoad
+                                ? <Shimmer w="128px" h="32px" borderRadius="full"/>
+                                : <CountPill>{allPoolsCount} liquidity pools</CountPill>}
                         </Flex>
 
                         {/* Mobile Sort Select */}

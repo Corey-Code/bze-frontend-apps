@@ -32,6 +32,7 @@ import {useStoredSlippage} from "@/hooks/useStoredSlippage";
 import {marketPagePath} from "@/hooks/useNavigation";
 import {VenueTag, VenueTitle} from "@/components/ui/trading/venue";
 import {PriceImpactBadge} from "@/components/ui/trading/badges";
+import {LoadingRows} from "@/components/ui/listing/loading-rows";
 import {SwapLayoutSwitcher} from "@/components/swap-layout/swap-layout-switcher";
 import {createLocalSwapLayoutStore, inLayout, showOnlyIn} from "@/components/swap-layout/swap-layout";
 import {ConnectForSwaps, RecentSwapsCard, StatFigures, type RecentSwapGroup} from "@/components/swap-layout/swap-top-parts";
@@ -828,13 +829,18 @@ export default function SwapPage() {
 
 
   // Home page data: the stat strip and the two short lists under the swap card.
-  const {markets, getMarketData} = useMarkets();
+  const {markets, getMarketData, isLoading: marketsLoading} = useMarkets();
   const {price: bzePrice, hasPrice: hasBzePrice, isLoading: bzePriceLoading} = useAssetPrice(getChainNativeAssetDenom());
 
   const poolsVolume = useMemo(
     () => tradeablePools.reduce((sum, pool) => sum.plus(poolsData?.get(pool.id)?.usdVolume ?? 0), toBigNumber(0)),
     [tradeablePools, poolsData]
   );
+  // The pools' USD volumes are worked out once the prices are in, after the pools themselves
+  // load: until a pool's data is priced, the sum would read "$0".
+  // Without a BZE price no pool gets priced: the sum is then shown as it is.
+  const volumeLoading = isLoading || bzePriceLoading ||
+    (hasBzePrice && tradeablePools.length > 0 && !tradeablePools.some(pool => poolsData?.get(pool.id)?.isComplete));
   const topPools = useMemo(
     () => sortPools(tradeablePools, poolsData ?? new Map(), 'totalLiquidity', 'desc').slice(0, 3),
     [tradeablePools, poolsData]
@@ -976,13 +982,13 @@ export default function SwapPage() {
               >
                 <StatStrip columns={3} css={showOnlyIn(['aligned', 'split'], 'grid')}>
                   <StatCard label="BZE price" value={bzePriceValue} loading={bzePriceLoading} />
-                  <StatCard label="24h volume" value={volumeValue} loading={isLoading} />
+                  <StatCard label="24h volume" value={volumeValue} loading={volumeLoading} />
                   <StatCard label={poolsLabel} value={tradeablePools.length} loading={isLoading} />
                 </StatStrip>
                 <StatFigures
                   figures={[
                     { label: 'BZE price', value: bzePriceValue, loading: bzePriceLoading },
-                    { label: '24h volume', value: volumeValue, loading: isLoading },
+                    { label: '24h volume', value: volumeValue, loading: volumeLoading },
                     { label: poolsLabel, value: tradeablePools.length, loading: isLoading },
                   ]}
                 />
@@ -1475,9 +1481,9 @@ export default function SwapPage() {
             <Grid templateColumns={{ base: 'minmax(0, 1fr)', md: 'repeat(2, minmax(0, 1fr))' }} gap="16px">
               <HgCard p="20px" display="flex" flexDirection="column" gap="6px">
                 <ListHeader title="Top pools" venue="Swap" href="/pools" linkText="All pools →" />
-                {topPools.length === 0 && (
+                {topPools.length === 0 && (isLoading ? <LoadingRows /> : (
                   <chakra.span px="4px" fontSize="14px" color="hg.text.muted">No liquidity pools yet</chakra.span>
-                )}
+                ))}
                 {topPools.map(pool => {
                   const pair = `${denomTicker(pool.base)} / ${denomTicker(pool.quote)}`;
                   const liquidity = poolsData?.get(pool.id)?.usdValue;
@@ -1516,9 +1522,9 @@ export default function SwapPage() {
               </HgCard>
               <HgCard p="20px" display="flex" flexDirection="column" gap="6px">
                 <ListHeader title="Order-book markets" venue="Exchange" href="/exchange" linkText="All markets →" />
-                {topMarkets.length === 0 && (
+                {topMarkets.length === 0 && (marketsLoading ? <LoadingRows /> : (
                   <chakra.span px="4px" fontSize="14px" color="hg.text.muted">No markets yet</chakra.span>
-                )}
+                ))}
                 {topMarkets.map(market => {
                   const pair = `${denomTicker(market.base)} / ${denomTicker(market.quote)}`;
                   const lastPrice = getMarketData(createMarketId(market.base, market.quote))?.last_price;

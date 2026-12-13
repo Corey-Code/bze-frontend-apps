@@ -92,6 +92,8 @@ describe("Liquidity pools page", () => {
 
         expect(screen.getByTestId("list-loading")).toBeInTheDocument();
         expect(screen.queryByText("No pools created yet")).not.toBeInTheDocument();
+        // The count waits too: a shimmer, not "0 liquidity pools".
+        expect(screen.queryByText(/^\d+ liquidity pools$/)).not.toBeInTheDocument();
         expect(screen.queryByText("No pools found")).not.toBeInTheDocument();
     });
 
