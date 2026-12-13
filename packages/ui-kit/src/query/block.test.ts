@@ -172,6 +172,17 @@ describe('getBlockTimeByHeight', () => {
         expect(await getBlockTimeByHeight(BigNumber(100))).toEqual(NODE_TIME)
     })
 
+    it('asks again after any other node error, even if Scan answered 404', async () => {
+        getBlockByHeightMock.mockRejectedValueOnce(nodeError(500, 'internal error'))
+        fetchMock.mockResolvedValue(json({ error: { code: 'not_found' } }, 404))
+
+        expect(await getBlockTimeByHeight(BigNumber(100))).toBeUndefined()
+
+        getBlockByHeightMock.mockResolvedValue(nodeBlock)
+        expect(await getBlockTimeByHeight(BigNumber(100))).toEqual(NODE_TIME)
+        expect(getBlockByHeightMock).toHaveBeenCalledTimes(2)
+    })
+
     it('asks again for a height the chain has not reached yet', async () => {
         getBlockByHeightMock.mockRejectedValueOnce(nodeError(400, 'requested block height is bigger then the chain length'))
         fetchMock.mockResolvedValue(json({ error: { code: 'not_found' } }, 404))

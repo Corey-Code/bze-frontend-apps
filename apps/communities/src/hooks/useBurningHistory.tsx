@@ -78,12 +78,9 @@ function sharedLoad(history: BurnedCoins, filterDenom: string | undefined): Prom
 
     const load = loadBurns(history, filterDenom);
     byDenom.set(key, load);
-    // A burn without a time is read again by the next page that mounts (the ui-kit lookup knows
-    // which heights are really missing and which only failed this time).
-    load.then(
-        (burns) => { if (burns.some((burn) => !burn.date)) byDenom.delete(key); },
-        () => byDenom.delete(key),
-    );
+    // Only a failed load is dropped, so the next mount tries again. Burns without a time stay as
+    // they are: asking again for those is the ui-kit lookup's call (it caches missing heights).
+    load.catch(() => byDenom.delete(key));
 
     return load;
 }

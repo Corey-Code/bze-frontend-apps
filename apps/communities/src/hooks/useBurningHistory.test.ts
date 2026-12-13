@@ -77,4 +77,31 @@ describe("useBurningHistory", () => {
         await waitFor(() => expect(result.current.isLoading).toBe(false));
         expect(result.current.burnHistory.map((burn) => burn.timestamp)).toEqual(["unknown", "unknown"]);
     });
+
+    it("loads again when the context brings a new burn list", async () => {
+        const {result, rerender} = renderHook(() => useBurningHistory(T));
+        await waitFor(() => expect(result.current.isLoading).toBe(false));
+        expect(getBlockTimeByHeight).toHaveBeenCalledTimes(2);
+
+        // A burn happened: the burner history is read again.
+        context = {isLoading: false, burnHistory: [{burned: `4000000${T}`, height: "40"}, ...context.burnHistory]};
+        rerender();
+
+        await waitFor(() => expect(result.current.burnHistory.map((burn) => burn.blockHeight)).toEqual(["40", "30", "10"]));
+        expect(lookedUp()).toContain("40");
+    });
+
+    it("drops a failed load, so the next page mount tries again", async () => {
+        const error = vi.spyOn(console, "error").mockImplementation(() => {});
+        getBlockTimeByHeight.mockRejectedValueOnce(new Error("boom"));
+        const first = renderHook(() => useBurningHistory(T));
+        await waitFor(() => expect(error).toHaveBeenCalled());
+        expect(first.result.current.isLoading).toBe(true);
+        first.unmount();
+
+        const second = renderHook(() => useBurningHistory(T));
+        await waitFor(() => expect(second.result.current.isLoading).toBe(false));
+        expect(second.result.current.burnHistory.map((burn) => burn.blockHeight)).toEqual(["30", "10"]);
+        error.mockRestore();
+    });
 });
