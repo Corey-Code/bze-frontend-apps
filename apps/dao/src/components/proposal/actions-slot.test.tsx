@@ -20,7 +20,7 @@ import {ProposalDialogs} from "./dialogs";
 import {StateArea} from "./state-card";
 import {YourVoteCard} from "./your-vote";
 import {modelFromChain} from "@/lib/proposal-model";
-import type {ProposalDeps, ProposalPageData} from "@/lib/proposal-loader";
+import type {MyVote, ProposalDeps, ProposalPageData} from "@/lib/proposal-loader";
 import type {TreasuryWarnings} from "@/lib/treasury-check";
 import {PROPOSAL, RESPONSE, SCAN} from "@/test/proposal-fixtures";
 
@@ -52,7 +52,7 @@ function Harness({input, onConnect, effects, warnings}: {input: ProposalActionsI
     );
 }
 
-function renderActions(data: ProposalPageData, over: {wallet?: string | null; ballot?: DaoBallot | null; weight?: string | null; current?: string | null; refresh?: () => Promise<"ok" | "gone" | "failed">; getProposal?: () => Promise<unknown>; effects?: string[]; warnings?: TreasuryWarnings} = {}) {
+function renderActions(data: ProposalPageData, over: {wallet?: string | null; ballot?: DaoBallot | null; weight?: string | null; current?: string | null; refresh?: () => Promise<"ok" | "gone" | "failed">; getProposal?: () => Promise<unknown>; effects?: string[]; warnings?: TreasuryWarnings; notCounted?: MyVote["notCounted"]} = {}) {
     const refresh = over.refresh ?? vi.fn(async () => "ok" as const);
     const onConnect = vi.fn();
     const deps = {chain: {getProposal: over.getProposal ?? (async () => RESPONSE)}} as unknown as ProposalDeps;
@@ -61,7 +61,7 @@ function renderActions(data: ProposalPageData, over: {wallet?: string | null; ba
         data,
         wallet: over.wallet === undefined ? ME : over.wallet,
         nowMs: Date.parse("2026-11-26T12:00:00Z"),
-        mine: {data: {ballot: over.ballot ?? null, eligibleWeight: over.weight === undefined ? "1" : over.weight, currentWeight: over.current === undefined ? "1" : over.current, notCounted: []}, error: undefined, loading: false},
+        mine: {data: {ballot: over.ballot ?? null, eligibleWeight: over.weight === undefined ? "1" : over.weight, currentWeight: over.current === undefined ? "1" : over.current, notCounted: over.notCounted ?? []}, error: undefined, loading: false},
         refresh,
         fingerprint: () => "VOTING",
         lookupTx: async () => "notfound",
@@ -115,6 +115,21 @@ describe("the proposal's actions", () => {
         // no option was picked on the card: the first one the wallet can choose is
         expect(screen.getByTestId("dialog-option-yes")).toBeChecked();
         expect(screen.getByTestId("vote-confirm")).toHaveTextContent("Vote yes");
+    });
+
+    it("a ballot with a share in a source: the stake added there after the start is only a line; a source without a share gets the 0 row", () => {
+        renderActions(voting, {
+            ballot: {...ballot("YES"), weight: "5", shares: [{source: "sr/000000000017", amount: "5"}]},
+            notCounted: [{source: "sr/000000000017", amount: "2"}, {source: "sr/000000000018", amount: "3"}],
+        });
+        const rows = screen.getByTestId("my-ballot");
+        expect(rows.textContent?.match(/0 \(joined after it started\)/g)).toHaveLength(1);
+        expect(rows).toHaveTextContent("Staking reward 180 (joined after it started)");
+        expect(rows).not.toHaveTextContent("Staking reward 170 (joined after it started)");
+        expect(screen.getAllByTestId("not-counted").map((n) => n.textContent)).toEqual([
+            "Your 2 votes in Staking reward 17 doesn't count here: it was added after this proposal started.",
+            "Your 3 votes in Staking reward 18 doesn't count here: it was added after this proposal started.",
+        ]);
     });
 
     it("a revote: the ballot on the card, Change vote, the current option disabled in the dialog and the replacement said", async () => {
@@ -346,7 +361,10 @@ describe("the proposal's actions", () => {
         renderActions(finished);
         expect(screen.queryByTestId("vote-option-yes")).not.toBeInTheDocument();
         expect(screen.queryByTestId("settle-button")).not.toBeInTheDocument();
-        expect(screen.getByTestId("not-voted")).toHaveTextContent("You did not vote on this proposal.");
+        // R22: true for a wallet that could have voted and for one that never could
+        expect(screen.getByTestId("not-voted")).toHaveTextContent("This wallet has no vote on this proposal.");
+        expect(within(screen.getByTestId("your-vote")).getByText("No vote")).toBeInTheDocument();
+        expect(screen.getByTestId("your-vote")).not.toHaveTextContent("Didn't vote");
         renderActions(voting);
         expect(screen.getByTestId("ledger-note").textContent).toBe("DAO transactions are signed in direct mode, which a Ledger can't approve yet. Use a software wallet.");
     });
