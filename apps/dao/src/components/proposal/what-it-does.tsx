@@ -3,7 +3,7 @@
 import type {ReactNode} from 'react';
 import NextLink from 'next/link';
 import {chakra, Flex} from '@chakra-ui/react';
-import {LuCode, LuCrown, LuGitBranchPlus, LuNetwork, LuPencil, LuSlidersHorizontal, LuUndo2, LuUserCheck, LuUsers, LuVote, LuWallet} from 'react-icons/lu';
+import {LuCode, LuCoins, LuCrown, LuFlame, LuGitBranchPlus, LuKeyRound, LuNetwork, LuPencil, LuSlidersHorizontal, LuTag, LuUndo2, LuUserCheck, LuUsers, LuVote, LuWallet} from 'react-icons/lu';
 import type {DaoCoin, DaoProposalStatus} from '@bze/bze-ui-kit';
 import {AddressLine} from '@/components/dao/page/panel';
 import {PlainText} from '@/components/ui/plain-text';
@@ -11,7 +11,7 @@ import {daoTabHref} from '@/lib/dao-tabs';
 import {shortAddress} from '@/lib/format';
 import type {StaleAccept} from '@/lib/proposal-accept';
 import {subDaoSummary, type MsgAction} from '@/lib/proposal-describe';
-import {acceptLine} from '@/lib/propose/composer-text';
+import {acceptLine, TOKEN_RENOUNCE_NOTE, tokenTitle, type TokenAction} from '@/lib/propose/composer-text';
 import {Caption, Card, Pill} from './ui';
 
 /** What is known of a DAO a message names by its number. */
@@ -49,6 +49,14 @@ const daoLabel = (daoId: string, {daoOf, nameOf}: Ctx): string => {
     return `DAO ${daoId}`;
 };
 
+/** The token actions' icons, also on the composer's cards of a custom message the describers read as one. */
+export const TOKEN_ICONS: Record<TokenAction['type'], ReactNode> = {
+    token_change_admin: <LuKeyRound size={18} />,
+    token_mint: <LuCoins size={18} />,
+    token_burn: <LuFlame size={18} />,
+    token_set_metadata: <LuTag size={18} />,
+};
+
 const ICONS: Record<MsgAction['type'], ReactNode> = {
     send: <LuWallet size={18} />,
     update_config: <LuSlidersHorizontal size={18} />,
@@ -60,6 +68,7 @@ const ICONS: Record<MsgAction['type'], ReactNode> = {
     accept_admin: <LuUserCheck size={18} />,
     admin_execute: <LuNetwork size={18} />,
     create_sub_dao: <LuGitBranchPlus size={18} />,
+    ...TOKEN_ICONS,
     other: <LuCode size={18} />,
 };
 
@@ -79,6 +88,8 @@ function titleOf(action: MsgAction, ctx: Ctx): string {
         case 'accept_admin': return `Become the admin of ${daoLabel(action.daoId, ctx)}`;
         case 'admin_execute': return `Run ${action.actions.length === 1 ? 'an action' : `${action.actions.length} actions`} as the SubDAO ${daoLabel(action.daoId, ctx)}`;
         case 'create_sub_dao': return `Creates SubDAO ${action.name}`;
+        case 'token_change_admin': case 'token_mint': case 'token_burn': case 'token_set_metadata':
+            return tokenTitle(action, ctx.formatCoin, (a) => ctx.nameOf(a) ?? shortAddress(a));
         case 'other': return action.title;
     }
 }
@@ -219,6 +230,24 @@ function Body({action, ctx, after = null, outcome, created}: {
                 </Flex>
             );
         }
+        case 'token_change_admin':
+            return action.newAdmin
+                ? <Flex as="span" direction="column" gap="2px"><span>{`The admin rights of ${action.token} go to:`}</span><AddressLine address={action.newAdmin} name={ctx.nameOf(action.newAdmin)} /></Flex>
+                : <span>{TOKEN_RENOUNCE_NOTE}</span>;
+        case 'token_mint':
+            return <Flex as="span" gap="6px" align="center" wrap="wrap"><span>The new tokens go to</span><AddressLine address={action.to} name={ctx.nameOf(action.to)} /></Flex>;
+        case 'token_burn':
+            return <Flex as="span" gap="6px" align="center" wrap="wrap"><span>Burned from the balance of</span><AddressLine address={action.from} name={ctx.nameOf(action.from)} /></Flex>;
+        case 'token_set_metadata':
+            return (
+                <Flex direction="column" gap="2px" minW="0">
+                    <span>{"It replaces the token's whole metadata with:"}</span>
+                    {action.name && <span>Name: <strong>{action.name}</strong></span>}
+                    {action.symbol && <span>Symbol: <strong>{action.symbol}</strong></span>}
+                    {action.uri && <chakra.span overflowWrap="anywhere">URI: {action.uri}</chakra.span>}
+                    {action.description && <PlainText text={action.description} color="hg.text.secondary" />}
+                </Flex>
+            );
         case 'other':
             return (
                 <Flex direction="column" gap="6px" minW="0">

@@ -126,6 +126,7 @@ export {
 } from './utils/staking';
 export { stringTruncateFromCenter, removeLeadingZeros } from './utils/strings';
 export { prettyError } from './utils/user_errors';
+export { RAFFLE_MAX_TICKETS_PER_TX, RAFFLE_MAX_TICKETS_ERROR, RAFFLE_POT_STORY, RAFFLE_ODDS_NOTE, RAFFLE_ENTRY_PRICE_LABEL, raffleEntriesLimitError } from './utils/raffle';
 export {
     validateRestEndpoint, validateRpcEndpoint, validateEndpoints, convertToWebSocketUrl
 } from './utils/validation';
@@ -321,7 +322,7 @@ export {
 } from './utils/dao/create';
 export type {
     CreateDaoStep, CreateDaoDraft, CreateDaoPreset, CreateDaoLocked, CreateDaoContext, DaoRulesDraft, DaoRulePresetId, DaoAdminChoice, MemberRow, CreateDaoArgs,
-    DaoRulesPreset, DaoSupplyOf, DaoPresetMatchContext
+    DaoRulesPreset, DaoSupplyOf, DaoPresetMatchContext, DaoDurationUnit
 } from './utils/dao/create';
 export {
     daoSourceKey, daoSourceRows, toggleDaoSource, validateDaoSources, summarizeDaoElectorate, electorateStakingDenom
@@ -335,7 +336,7 @@ export {useCreateDao} from './hooks/useCreateDao';
 export type {CreateDaoTx, CreateDaoStatus, UseCreateDaoDeps} from './hooks/useCreateDao';
 export {CreateDaoFlow, defaultCreateDaoServices} from './components/dao/create-dao-flow';
 export type {CreateDaoFlowProps, CreateDaoServices, CreateDaoPanel, SubDaoMode, SubDaoAdded} from './components/dao/create-dao-flow';
-export {governedByText} from './components/dao/dao-name-field';
+export {DaoNameField, governedByText} from './components/dao/dao-name-field';
 export type {DaoNameSearch, DaoNameSearchAnswer, FoundDao} from './components/dao/dao-name-field';
 export {DaoRulesForm} from './components/dao/dao-rules-form';
 export type {DaoRulesFormProps} from './components/dao/dao-rules-form';

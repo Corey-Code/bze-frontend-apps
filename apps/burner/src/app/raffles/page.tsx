@@ -142,7 +142,7 @@ export default function RafflesPage() {
 
     return (
         <Box minH="100vh" pb="80px">
-            <InnerHero title="Burning raffles" subtitle="Join active raffles and win rewards by burning tokens!"/>
+            <InnerHero title="Burning raffles" subtitle="Join active raffles and win rewards by contributing to the pot."/>
 
             <PageContainer as="main" pt={{base: '28px', md: '36px'}}>
                 <Flex direction="column" gap="32px">

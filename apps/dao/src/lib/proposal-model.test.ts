@@ -111,7 +111,8 @@ describe("configFromScan", () => {
 describe("rows", () => {
     it("a Scan list item and a chain proposal become the same row; a placeholder is dropped", () => {
         expect(rowFromScan({id: 7, dao_id: 4, title: "T", status: "voting", proposer: "bze1p", proposer_label: null, expedited: true, submit_time: null, voting_end: "2026-11-01T00:00:00Z", yes: "1", no: "0", abstain: "0", denominator: "2", settled_height: null, message_types: []}))
-            .toEqual({id: "7", title: "T", status: "VOTING", proposer: "bze1p", votingEnd: "2026-11-01T00:00:00Z", expedited: true, tally: {denominator: "2", yes: "1", no: "0", abstain: "0"}});
+            .toEqual({id: "7", title: "T", status: "VOTING", proposer: "bze1p", votingEnd: "2026-11-01T00:00:00Z", expedited: true, tally: {denominator: "2", yes: "1", no: "0", abstain: "0"}, settledHeight: null});
+        expect(rowFromScan({...SCAN, status: "executed", settled_height: 120})).toMatchObject({status: "EXECUTED", settledHeight: 120});
         expect(rowFromScan({...SCAN, status: null})).toBeNull();
         expect(rowFromChain(PROPOSAL)).toMatchObject({id: "7", status: "VOTING", votingEnd: "2026-10-30T11:20:00.000Z", tally: {denominator: "1000"}});
     });

@@ -68,7 +68,7 @@ describe("validateRaffleDays", () => {
 
 describe("validateTicketPrice", () => {
     it("needs at least one base unit", () => {
-        expect(validateTicketPrice("0.0000001", 6, "TOK")).toBe("The smallest ticket price is 0.000001 TOK.");
+        expect(validateTicketPrice("0.0000001", 6, "TOK")).toBe("The smallest contribution per entry is 0.000001 TOK.");
         expect(validateTicketPrice("0.000001", 6, "TOK")).toBe("");
         expect(toBaseUnits("0.000001", 6)?.toFixed()).toBe("1");
     });
@@ -215,7 +215,7 @@ describe('the raffle wizard summaries (BFE-270)', () => {
 
     it('the step summaries', () => {
         expect(potSummary('500,000 HONEY')).toBe('500,000 HONEY in the pot')
-        expect(rafflePlaySummary(play)).toBe('7 days · 10 HONEY a ticket · 1 in 100 · winner gets 50%')
+        expect(rafflePlaySummary(play)).toBe('7 days · 10 HONEY per entry · 1 in 100 · winner gets 50%')
     })
 
     it('the Done text, with or without the end', () => {

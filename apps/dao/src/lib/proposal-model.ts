@@ -251,6 +251,8 @@ export interface ProposalRow {
     votingEnd: string | null;
     expedited: boolean;
     tally: ProposalTally | null;
+    /** Scan's latest settle block (after a retried execution, the retry's); absent from the chain. */
+    settledHeight?: number | null;
 }
 
 /** A Scan list item as a row; null for a placeholder (no status or title). */
@@ -265,6 +267,7 @@ export function rowFromScan(s: ScanProposalSummary): ProposalRow | null {
         votingEnd: s.voting_end,
         expedited: s.expedited === true,
         tally: tallyOf(s.denominator, s.yes, s.no, s.abstain),
+        settledHeight: typeof s.settled_height === 'number' && s.settled_height > 0 ? s.settled_height : null,
     };
 }
 

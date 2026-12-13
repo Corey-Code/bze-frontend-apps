@@ -20,6 +20,7 @@ describe("createScanProxyHandler", () => {
         [`accounts/${ADDRESS}`, "?denom=ubze", `/api/v1/accounts/${ADDRESS}`],
         [`accounts/${ADDRESS}/activity`, "?denom=ubze&page=2&limit=25", `/api/v1/accounts/${ADDRESS}/activity?denom=ubze&page=2&limit=25`],
         [`txs/${HASH}`, "", `/api/v1/txs/${HASH}`],
+        ["txs", "?type=%2Fbze.rewards.MsgExitStaking&status=success&limit=100&evil=1", "/api/v1/txs?type=%2Fbze.rewards.MsgExitStaking&status=success&limit=100"],
         ["modules", "", "/api/v1/modules"],
         ["daos", "?source=sr%2F1&source=dr%2Fubze&member=x&evil=1&limit=50", "/api/v1/daos?source=sr%2F1&source=dr%2Fubze&member=x&limit=50"],
         ["dao-proposals", "?status=voting&cursor=abc&evil=1", "/api/v1/dao-proposals?status=voting&cursor=abc"],

@@ -1,8 +1,10 @@
+import {RAFFLE_MAX_TICKETS_ERROR} from "./raffle";
+
 const errorsMap: { [key: string]: string } = {
     "failed to execute message; message index: 0: amount is smaller than staking reward min stake": "Amount is smaller than minimum required stake",
     "the resulted amount is too low": "The minimum amount could not be met (the price moved). Increase the slippage and try again.",
     "amount is too low to be traded": "Amount is too low to be traded",
-    "can not buy more than 50 tickets": "You can only contribute up to 50 times per transaction.",
+    "can not buy more than 50 tickets": RAFFLE_MAX_TICKETS_ERROR,
     "can be used to pay for fees only if enough liquidity is available": "Your selected fee token does not have enough liquidity. Please switch to the native token in Settings.",
     // Denom Rewards (x/rewards, chain v8.2.0). Keys are the chain's registered error messages.
     // holder side; listed before "denom reward not found" because the chain wraps that error

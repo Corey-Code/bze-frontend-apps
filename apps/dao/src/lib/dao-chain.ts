@@ -10,6 +10,7 @@ import {PageRequest} from '@bze/bzejs/cosmos/base/query/v1beta1/pagination';
 import {createDaoScanClient, browserScanGetter} from './dao-scan';
 import {createDaoPageScan} from './dao-page-scan';
 import {createDaoProposalScan} from './dao-proposal-scan';
+import {createCloseTimes} from './close-times';
 import type {ProposalChain, ProposalDeps} from './proposal-loader';
 import type {DaoChain, DaoDeps} from './dao-loader';
 import {DaoModuleUnsupported, type DaoViewChain, type DaoViewDeps} from './dao-view-loader';
@@ -141,10 +142,13 @@ export const liveSubDaoLookup: SubDaoLookup = {
     getDao,
 };
 
+const liveProposalScan = createDaoProposalScan(browserScanGetter);
+
 /** The app's real collaborators for the proposal pages. */
 export const liveProposalDeps: ProposalDeps = {
     chain: liveProposalChain,
-    scan: createDaoProposalScan(browserScanGetter),
+    scan: liveProposalScan,
+    closeTimes: createCloseTimes(browserScanGetter, liveProposalScan),
     nominations: {getController: getDaoController, getDaoByAddress},
     subDaos: liveSubDaoLookup,
     async treasury(address) {

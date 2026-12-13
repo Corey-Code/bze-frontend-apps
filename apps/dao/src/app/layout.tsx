@@ -2,7 +2,7 @@ import type {Metadata, Viewport} from "next";
 import {Inter, JetBrains_Mono} from "next/font/google"
 
 import {Providers} from "./providers";
-import {SHARE_IMAGE} from "@/lib/share-image";
+import {pageMetadata, SITE_DESCRIPTION, SITE_NAME} from "@/lib/page-metadata";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -18,12 +18,11 @@ const jetbrainsMono = JetBrains_Mono({
 })
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "https://dao.getbze.com";
-const DESCRIPTION = "Browse, join and run DAOs on the BeeZee blockchain: follow proposals, vote and manage a DAO's treasury and members.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
-  title: "DAOs | BeeZee DAO",
-  description: DESCRIPTION,
+  ...pageMetadata(`DAOs | ${SITE_NAME}`, "/"),
+  description: SITE_DESCRIPTION,
   icons: {
     icon: [
       { url: "/favicon.ico", sizes: "48x48" },
@@ -31,20 +30,6 @@ export const metadata: Metadata = {
       { url: "/images/favicon-16.png", type: "image/png", sizes: "16x16" },
     ],
     apple: "/images/apple-touch-icon.png",
-  },
-  openGraph: {
-    type: "website",
-    siteName: "BeeZee DAO",
-    url: "/",
-    title: "DAOs | BeeZee DAO",
-    description: DESCRIPTION,
-    images: [SHARE_IMAGE],
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: "DAOs | BeeZee DAO",
-    description: DESCRIPTION,
-    images: [SHARE_IMAGE.url],
   },
 };
 

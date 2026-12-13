@@ -403,6 +403,8 @@ test.describe("on a phone (board I5)", () => {
 test.describe("failures", () => {
     test("a DAO that does not exist", async ({page}) => {
         await page.goto("/dao/9/propose");
-        await expect(page.getByText("DAO not found")).toBeVisible();
+        await expect(page.getByTestId("not-found-card")).toContainText("DAO not found");
+        await expect(page.getByTestId("not-found-card")).toContainText("We couldn't find one for this link. It may be on mainnet or testnet only.");
+        await expect(page.getByTestId("not-found-card").getByRole("link", {name: "All DAOs"})).toHaveAttribute("href", "/");
     });
 });

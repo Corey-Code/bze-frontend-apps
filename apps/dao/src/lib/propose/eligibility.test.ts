@@ -63,6 +63,10 @@ describe("proposerStatus", () => {
             expect(status).toMatchObject({kind: "blocked", cause: "full", message: "10 of 10 proposal slots are in use. Wait for one to be settled (1120)."});
             expect(proposerStatus(base({openCount: 10, dao: open(DAO, true)}))).toMatchObject({kind: "blocked"});
         });
+        it("one slot in use reads 'is'", () => {
+            expect(proposerStatus(base({openCount: 1, params: {...PARAMS, max_open_proposals: "1"}})))
+                .toMatchObject({kind: "blocked", cause: "full", message: "1 of 1 proposal slots is in use. Wait for one to be settled (1120)."});
+        });
         it("one below the limit is fine; an unknown count does not block", () => {
             expect(proposerStatus(base({openCount: 9}))).toMatchObject({kind: "allowed"});
             expect(proposerStatus(base({openCount: null}))).toMatchObject({kind: "allowed"});
