@@ -9,6 +9,7 @@ import {notCountedLine, noWeightView, optionLabel, type MyVote} from '@/lib/prop
 import type {ProposalModel} from '@/lib/proposal-model';
 import type {VoteChoice} from '@/lib/proposal-actions';
 import {sourceLabel} from '@/lib/proposal-votes';
+import {LEDGER_NOTE} from '@/lib/ledger-note';
 import type {ProposalActions} from './actions-slot';
 import {Pill, Rows, Small} from './ui';
 import {tallyWithYes, type PageTone} from '@/lib/proposal-view';
@@ -79,7 +80,7 @@ export const YourVoteCard = ({actions, model, mine, formatWeight, onConnect}: Pr
     const memberList = model.daoType === 'DAO_TYPE_STATIC_LIST';
 
     const notCountedLines = notCounted.map((n) => <Small key={n.source} testId="not-counted">{notCountedLine(formatWeight(n.amount), sourceLabel(n.source))}</Small>);
-    const ledger = wallet && <Small testId="ledger-note">DAO transactions are signed in direct mode, which a Ledger cannot approve yet. Use a software wallet for these.</Small>;
+    const ledger = wallet && <Small testId="ledger-note">{LEDGER_NOTE}</Small>;
     const cancel = view.cancel && (
         <chakra.button type="button" alignSelf="flex-start" fontSize="13px" fontWeight="600" color="hg.danger.text" cursor="pointer" disabled={!view.cancel.enabled || locked} _disabled={{opacity: 0.5, cursor: 'not-allowed'}} onClick={() => actions.open({kind: 'cancel'})} data-testid="cancel-button">
             Cancel this proposal
@@ -93,7 +94,8 @@ export const YourVoteCard = ({actions, model, mine, formatWeight, onConnect}: Pr
             rows={[
                 {label: 'Weight', value: formatWeight(ballot.weight)},
                 ...ballot.shares.map((s) => ({label: sourceLabel(s.source), value: formatWeight(s.amount), testId: 'my-ballot-share'})),
-                ...notCounted.map((n) => ({label: sourceLabel(n.source), value: '0 (joined after it started)'})),
+                // a source with a share on the ballot already has its row; the part added after the start is the line under it
+                ...notCounted.filter((n) => !ballot.shares.some((s) => s.source === n.source)).map((n) => ({label: sourceLabel(n.source), value: '0 (joined after it started)'})),
             ]}
         />
     );
@@ -105,8 +107,8 @@ export const YourVoteCard = ({actions, model, mine, formatWeight, onConnect}: Pr
         if (mine.loading) return <Shell featured={false} pill={null}><Shimmer h="40px" borderRadius="12px" aria-hidden /></Shell>;
         if (ballot) return <Shell featured={false} pill={votedPill}>{ballotRows && <div data-testid="my-ballot">{ballotRows}</div>}</Shell>;
         return (
-            <Shell featured={false} pill={<Pill tone="neutral">Didn&apos;t vote</Pill>}>
-                <Text testId="not-voted">{mine.error ? 'Your vote could not be read from the chain right now.' : 'You did not vote on this proposal.'}</Text>
+            <Shell featured={false} pill={<Pill tone="neutral">No vote</Pill>}>
+                <Text testId="not-voted">{mine.error ? 'Your vote could not be read from the chain right now.' : 'This wallet has no vote on this proposal.'}</Text>
             </Shell>
         );
     }

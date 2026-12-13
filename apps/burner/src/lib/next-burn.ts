@@ -1,3 +1,5 @@
+import {isBurnedDenom} from "./burn-action";
+
 export interface PotCoin {
     denom: string;
     amount: string;
@@ -15,7 +17,7 @@ export const splitPotCoins = (coins: PotCoin[], nativeDenom: string): SplitPot =
     const toBurn: PotCoin[] = [];
     const toLock: PotCoin[] = [];
     for (const coin of coins) {
-        if (coin.denom === nativeDenom || coin.denom.startsWith('factory/')) toBurn.push(coin);
+        if (isBurnedDenom(coin.denom, nativeDenom)) toBurn.push(coin);
         else toLock.push(coin);
     }
 

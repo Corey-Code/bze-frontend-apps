@@ -30,6 +30,8 @@ export interface HeaderStats {
     /** Undefined without a wallet: the stat is left out. */
     held?: React.ReactNode;
     staked: React.ReactNode;
+    /** A line under the staked total (whether the token has a compounded reward). */
+    stakedHint?: React.ReactNode;
 }
 
 /**
@@ -80,23 +82,24 @@ export function TokenHeader({ asset, admin, mintable, isAdminLoading, badge, sta
                                 </Text>
                                 <Text fontSize="16px" color="fg.muted">{asset.ticker}</Text>
                                 {!isAdminLoading && <TrustBadge admin={admin} mintable={mintable} />}
+                                {badge && (
+                                    <chakra.span
+                                        fontSize="12px"
+                                        fontWeight="600"
+                                        px="10px"
+                                        py="3px"
+                                        borderRadius="hg.pill"
+                                        color="hg.link"
+                                        bg="app.subtle"
+                                        borderWidth="1px"
+                                        borderColor="app.border"
+                                        whiteSpace="nowrap"
+                                        data-testid="owner-badge"
+                                    >
+                                        {badge}
+                                    </chakra.span>
+                                )}
                             </HStack>
-                            {badge && (
-                                <chakra.span
-                                    fontSize="12px"
-                                    fontWeight="600"
-                                    px="10px"
-                                    py="3px"
-                                    borderRadius="hg.pill"
-                                    color="hg.link"
-                                    bg="app.subtle"
-                                    borderWidth="1px"
-                                    borderColor="app.border"
-                                    data-testid="owner-badge"
-                                >
-                                    {badge}
-                                </chakra.span>
-                            )}
                             <HStack gap="6px" minW={0} maxW="full">
                                 <Text fontSize="12px" color="hg.text.faint" fontFamily="mono" wordBreak="break-all">
                                     {asset.denom}
@@ -120,7 +123,8 @@ export function TokenHeader({ asset, admin, mintable, isAdminLoading, badge, sta
                     >
                         <StatBox minW="0" label="Supply" value={stats.supply} />
                         {stats.held !== undefined && <StatBox minW="0" label="You hold" value={stats.held} />}
-                        <StatBox minW="0" label="Staked" value={stats.staked} />
+                        {/* With three cards, phones put the last one on a full row of its own. */}
+                        <StatBox minW="0" label="Staked" value={stats.staked} hint={stats.stakedHint} gridColumn={stats.held === undefined ? undefined : { base: '1 / -1', md: 'auto' }} />
                     </Grid>
                 </VStack>
             </PageContainer>

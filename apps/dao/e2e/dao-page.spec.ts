@@ -218,9 +218,9 @@ test.describe("a stake DAO", () => {
 
         await expect(page.getByTestId("power-role")).toHaveText("Staker");
         await expect(page.getByTestId("power-headline")).toContainText("BZE");
-        // D3's blue note: eligible weight 0 on a proposal that started before the wallet joined or added stake
+        // D3's blue note: eligible weight 0 on a proposal that started before the wallet joined
         await expect(page.getByTestId("power-zero-weight").first()).toContainText("Eligible weight 0");
-        await expect(page.getByTestId("power-zero-weight").first()).toContainText("You joined or added to your stake after this proposal started, so it doesn't count on it.");
+        await expect(page.getByTestId("power-zero-weight").first()).toContainText("You joined after this proposal started, so your stake doesn't count on it.");
     });
 });
 
@@ -273,11 +273,12 @@ test("with Scan down the SubDAOs still list, without counts", async ({page, netw
 
 test("an unknown DAO is not found, and so is an id that is no number", async ({page}) => {
     await page.goto("/dao/9");
-    await expect(page.getByTestId("dao-not-found")).toContainText("No DAO #9 on this network. It may be on mainnet or testnet only.");
-    await expect(page.getByTestId("dao-not-found").getByRole("link", {name: "All DAOs"})).toHaveAttribute("href", "/");
+    await expect(page.getByTestId("not-found-card")).toContainText("DAO not found");
+    await expect(page.getByTestId("not-found-card")).toContainText("We couldn't find one for this link. It may be on mainnet or testnet only.");
+    await expect(page.getByTestId("not-found-card").getByRole("link", {name: "All DAOs"})).toHaveAttribute("href", "/");
 
     await page.goto("/dao/abc");
-    await expect(page.getByTestId("dao-not-found")).toContainText("Not found");
+    await expect(page.getByTestId("not-found-card")).toContainText("DAO not found");
 });
 
 test("with Scan down the live parts render and the Scan parts offer a retry", async ({page, network}) => {

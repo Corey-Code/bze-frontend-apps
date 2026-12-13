@@ -144,13 +144,14 @@ function renderRaffle() {
 }
 
 async function buyAndClose(user: ReturnType<typeof userEvent.setup>, tickets: string) {
-    await user.click(await screen.findByRole("button", {name: "Buy tickets"}));
+    await user.click(await screen.findByRole("button", {name: "Contribute"}));
     const dialog = screen.getByRole("dialog");
-    const field = within(dialog).getByLabelText("Tickets");
+    const field = within(dialog).getByLabelText("Entries");
     await user.clear(field);
     await user.type(field, tickets);
-    await user.click(within(dialog).getByRole("button", {name: /^Buy /}));
-    await user.click(within(dialog).getByRole("button", {name: "Done"}));
+    await user.click(within(dialog).getByRole("button", {name: /^Contribute /}));
+    // The results replace the form once the join settles, after the click has returned.
+    await user.click(await within(dialog).findByRole("button", {name: "Done"}));
 }
 
 const progress = () => screen.getByTestId("raffle-tickets-progress");
@@ -195,7 +196,7 @@ describe("BurnRaffle against recorded chain data", () => {
         for (let height = JOIN_HEIGHT + 3; height <= JOIN_HEIGHT + 11; height++) await newBlock(height);
         expect(progress()).toHaveTextContent("10 of 10 drawn");
         expect(screen.queryByTestId("raffle-strip")).not.toBeInTheDocument();
-        expect(screen.getByTestId("raffle-tickets-summary")).toHaveTextContent("No winning ticket this time");
+        expect(screen.getByTestId("raffle-tickets-summary")).toHaveTextContent("No winning entry this time");
     });
 
     it("reads a real win from block_results", async () => {
@@ -244,9 +245,9 @@ describe("BurnRaffle against recorded chain data", () => {
             return true;
         });
         const user = renderRaffle();
-        await user.click(await screen.findByRole("button", {name: "Buy tickets"}));
+        await user.click(await screen.findByRole("button", {name: "Contribute"}));
         const dialog = screen.getByRole("dialog");
-        await user.click(within(dialog).getByRole("button", {name: /^Buy /}));
+        await user.click(within(dialog).getByRole("button", {name: /^Contribute /}));
 
         await act(() => vi.advanceTimersByTimeAsync(RAFFLE_POLL_MS * 2));
         expect(screen.queryByTestId("raffle-tickets")).not.toBeInTheDocument();

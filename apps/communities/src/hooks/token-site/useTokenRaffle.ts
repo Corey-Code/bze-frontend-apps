@@ -13,6 +13,7 @@ import {
     getRafflesOrThrow,
     getRaffleWinners,
     getSettings,
+    plural,
     setInLocalStorage,
     TTL_NO_EXPIRY,
     uAmountToBigNumberAmount,
@@ -216,13 +217,13 @@ async function checkOnce(context: { current: CheckContext }, mounted: { current:
         if (currentEntries.find((entry) => entry.id === after.id)?.watched ?? before.watched) return;
 
         after.results.slice(before.results.length).forEach((result, offset) => {
-            if (result.won) toast.success(`${ticker} raffle: ticket ${before.results.length + offset + 1} won`, `You won ${amount(result.amount)}.`);
+            if (result.won) toast.success(`${ticker} raffle: entry ${before.results.length + offset + 1} won`, `You won ${amount(result.amount)}.`);
         });
         if (isEntryResolved(after)) {
             const summary = entrySummary(after);
             toast.info(
-                `${ticker} raffle: all ${after.tickets} ${after.tickets === 1 ? "ticket" : "tickets"} drawn`,
-                summary.won > 0 ? `${summary.won} won, ${amount(summary.amount)} in total.` : "No winning ticket this time.",
+                `${ticker} raffle: all ${after.tickets} ${plural(after.tickets, "entry", "entries")} drawn`,
+                summary.won > 0 ? `${summary.won} won, ${amount(summary.amount)} in total.` : "No winning entry this time.",
             );
         }
     });

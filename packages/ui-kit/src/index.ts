@@ -67,6 +67,7 @@ export {
     getNoOfIntervalsNeeded, getChartIntervalsLimit, getChartMinutes
 } from './utils/charts';
 export { addDebounce, addMultipleDebounce, cancelDebounce } from './utils/debounce';
+export type { DebounceOptions } from './utils/debounce';
 export {
     isFactoryDenom, isIbcDenom, isLpDenom, isNativeDenom,
     getDenomType, truncateDenom, isIbcAsset
@@ -121,11 +122,12 @@ export {
 } from './utils/market';
 export { sanitizeNumberInput, sanitizeIntegerInput, toPercentage } from './utils/number';
 export {
-    calcNativeStakingApr,
+    calcNativeStakingApr, calcNativeStakingDailyDistribution,
     calculateRewardsStakingApr, calculateRewardsStakingPendingRewards
 } from './utils/staking';
 export { stringTruncateFromCenter, removeLeadingZeros } from './utils/strings';
 export { prettyError } from './utils/user_errors';
+export { RAFFLE_MAX_TICKETS_PER_TX, RAFFLE_MAX_TICKETS_ERROR, RAFFLE_POT_STORY, RAFFLE_ODDS_NOTE, RAFFLE_ENTRY_PRICE_LABEL, raffleEntriesLimitError } from './utils/raffle';
 export {
     validateRestEndpoint, validateRpcEndpoint, validateEndpoints, convertToWebSocketUrl
 } from './utils/validation';
@@ -278,6 +280,8 @@ export {
     getStakingRewards, getAddressPendingUnlock, getPendingUnlockParticipants,
     getStakingRewardParticipantByAddress, getAddressStakingRewards
 } from './query/rewards';
+export { getStakedAmount, sumStakedAmount } from './query/staked_amount';
+export type { StakedAmount, StakedAmountQueries, StakingRewardStake } from './query/staked_amount';
 export {
     getAddressDelegations, getAddressNativeDelegatedBalance,
     getAddressUnbondingDelegations, getAddressUnbondingDelegationsSummary,
@@ -315,11 +319,11 @@ export {
     initialDraft, restoreDraft, withPresetDeposit, describeProposalMoney, validateCreateDaoStep, firstInvalidStep, liveElectorateError, buildCreateDaoFromDraft,
     memberRows, parseMemberTokens, validMembers, validateDaoAdminAddress, daoCreationFeeText, daoFeeDestinationText, daoFeeDestinationTail, rulesSentence,
     CREATE_SUBDAO_STEPS, initialSubDaoDraft, subDaoHasNoVoters, withoutVotersDeposit, validateSubDaoStep, subDaoArgsFromDraft, rulesPresetName,
-    alignHiddenRules, daoRulesPresets, rulesPresetLabel
+    alignHiddenRules, daoRulesPresets, rulesPresetLabel, DAO_RULE_NAMES, daoSupplyOf, isRulesEdited
 } from './utils/dao/create';
 export type {
     CreateDaoStep, CreateDaoDraft, CreateDaoPreset, CreateDaoLocked, CreateDaoContext, DaoRulesDraft, DaoRulePresetId, DaoAdminChoice, MemberRow, CreateDaoArgs,
-    DaoRulesPreset
+    DaoRulesPreset, DaoSupplyOf, DaoPresetMatchContext, DaoDurationUnit
 } from './utils/dao/create';
 export {
     daoSourceKey, daoSourceRows, toggleDaoSource, validateDaoSources, summarizeDaoElectorate, electorateStakingDenom
@@ -333,7 +337,7 @@ export {useCreateDao} from './hooks/useCreateDao';
 export type {CreateDaoTx, CreateDaoStatus, UseCreateDaoDeps} from './hooks/useCreateDao';
 export {CreateDaoFlow, defaultCreateDaoServices} from './components/dao/create-dao-flow';
 export type {CreateDaoFlowProps, CreateDaoServices, CreateDaoPanel, SubDaoMode, SubDaoAdded} from './components/dao/create-dao-flow';
-export {governedByText} from './components/dao/dao-name-field';
+export {DaoNameField, governedByText} from './components/dao/dao-name-field';
 export type {DaoNameSearch, DaoNameSearchAnswer, FoundDao} from './components/dao/dao-name-field';
 export {DaoRulesForm} from './components/dao/dao-rules-form';
 export type {DaoRulesFormProps} from './components/dao/dao-rules-form';
@@ -394,6 +398,8 @@ export { useDenomRewardsData, loadDenomRewardsData } from './hooks/useDenomRewar
 export type { UseDenomRewardsDataResult, DenomRewardsQueries } from './hooks/useDenomRewardsData';
 export { useTokenDenomReward, loadTokenDenomReward } from './hooks/useTokenDenomReward';
 export type { UseTokenDenomRewardResult, TokenDenomRewardQueries, TokenDenomReward } from './hooks/useTokenDenomReward';
+export { useStakedAmount } from './hooks/useStakedAmount';
+export type { UseStakedAmountResult } from './hooks/useStakedAmount';
 export type { CreationFees, DenomRewardLimits } from './hooks/useCreationFees';
 export { useTradingFees } from './hooks/useTradingFees';
 export type { TradingFees } from './hooks/useTradingFees';

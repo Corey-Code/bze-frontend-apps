@@ -7,6 +7,9 @@ import {ScanError, type ScanPage} from "@/lib/token-activity";
 
 import {useScanClient} from "./scan-client";
 
+/** Every reward program (chain read), to tell which token a program unstake is about. */
+export const stakingProgramsKey = ["rewards", "staking-programs"] as const;
+
 // React Query reads of BZE Scan for the token site. The QueryClient is ui-kit's (EvmProvider):
 // 60 s stale time, no refetch on focus. Lists page by Scan's cursor (`useInfiniteQuery`).
 
@@ -16,6 +19,11 @@ export const scanKeys = {
     tokenTransfers: (denom: string, limit: number) => ["scan", "token", denom, "transfers", limit] as const,
     /** `useTokenActivity`'s pages: Scan transfer pages read until `rows` complete transactions. */
     tokenActivity: (denom: string, limit: number, rows: number) => ["scan", "token", denom, "activity", limit, rows] as const,
+    /**
+     * The executed stake-exit transactions of every token (Scan's `/txs?type=`), one cache for
+     * all token sites; `useTokenActivity` keeps each token's. Refetch it after a stake exit lands.
+     */
+    stakeExits: () => ["scan", "txs", "stake-exits"] as const,
     tokenEvents: (denom: string, limit: number) => ["scan", "token", denom, "events", limit] as const,
     tokenHolders: (denom: string, limit: number) => ["scan", "token", denom, "holders", limit] as const,
     account: (address: string) => ["scan", "account", address] as const,

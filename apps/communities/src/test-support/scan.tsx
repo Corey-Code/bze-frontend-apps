@@ -21,6 +21,7 @@ export function scanClient(reads: Partial<ScanClient> = {}): ScanClient {
         account: down(),
         accountActivity: down(),
         tx: down(),
+        txs: down(),
         modules: down(),
         ...reads,
     } as ScanClient;

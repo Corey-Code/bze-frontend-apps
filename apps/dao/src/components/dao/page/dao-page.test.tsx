@@ -254,18 +254,40 @@ describe("the nomination notice (D2): another DAO nominated this one to run it",
 });
 
 describe("an unknown DAO", () => {
-    it("says not found in the board's note and links back to the DAOs", async () => {
+    const view = (d: DaoViewDeps, id = "9") => render(
+        <ChakraProvider value={defaultSystem}>
+            <DaoPage id={id} deps={d} proposalDeps={proposalDeps} subDaoDeps={subDaoDeps} />
+        </ChakraProvider>,
+    );
+
+    it("shows the shared not found card with one All DAOs button, and nothing else", async () => {
         nav.search = "";
-        render(
-            <ChakraProvider value={defaultSystem}>
-                <DaoPage id="9" deps={deps(pageDao())} proposalDeps={proposalDeps} subDaoDeps={subDaoDeps} />
-            </ChakraProvider>,
-        );
-        const note = await screen.findByTestId("dao-not-found");
-        expect(note).toHaveTextContent("Not found");
-        expect(note).toHaveTextContent("No DAO #9 on this network. It may be on mainnet or testnet only.");
-        expect(screen.getByRole("link", {name: "All DAOs"})).toHaveAttribute("href", "/");
+        view(deps(pageDao()));
+        const card = await screen.findByTestId("not-found-card");
+        expect(card).toHaveTextContent("DAO not found");
+        expect(card).toHaveTextContent("We couldn't find one for this link. It may be on mainnet or testnet only.");
+        expect(screen.getByTestId("not-found-card-action")).toHaveTextContent("All DAOs");
+        expect(screen.getByTestId("not-found-card-action")).toHaveAttribute("href", "/");
         expect(screen.queryByTestId("dao-shell")).toBeNull();
+    });
+
+    it("an id that is no number gets the same card", async () => {
+        nav.search = "";
+        view(deps(pageDao()), "abc");
+        expect(await screen.findByTestId("not-found-card")).toHaveTextContent("DAO not found");
+    });
+
+    it("never shows the card while the DAO is still loading", async () => {
+        nav.search = "";
+        let release: (dao: null) => void = () => {};
+        const d = deps(pageDao());
+        d.chain.getDao = vi.fn(() => new Promise<null>((resolve) => { release = resolve; }));
+        view(d);
+        expect(screen.getByTestId("dao-loading")).toBeInTheDocument();
+        expect(screen.queryByTestId("not-found-card")).toBeNull();
+        release(null);
+        expect(await screen.findByTestId("not-found-card")).toBeInTheDocument();
+        expect(screen.queryByTestId("dao-loading")).toBeNull();
     });
 });
 

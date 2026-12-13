@@ -343,7 +343,15 @@ describe("/dao/new?denom=", () => {
         expect(screen.queryByTestId("create-dao-flow")).not.toBeInTheDocument();
         const note = screen.getByTestId("dao-new-no-source");
         expect(within(note).getByRole("link", { name: "Make DUST stakable" })).toBeInTheDocument();
-        expect(within(note).getByRole("link", { name: /Create a simple reward with at least 5 days/ })).toBeInTheDocument();
+        expect(within(note).getByRole("link", { name: /Create a simple reward with at least 5 days/ }).getAttribute("href")).toMatch(/\/reward\/new\?staking=[^&]+&lock=5/);
+    });
+
+    it("the simple reward link prefills the chain's minimum lock, not a fixed 5", () => {
+        h.daoParams.current = { status: "ready", params: { max_sr_per_dao: "5", min_electorate_lock_days: 9 } };
+        h.query.current = new URLSearchParams({ denom: DUST });
+        renderPage();
+        const note = screen.getByTestId("dao-new-no-source");
+        expect(within(note).getByRole("link", { name: /Create a simple reward with at least 9 days/ }).getAttribute("href")).toMatch(/&lock=9/);
     });
 });
 

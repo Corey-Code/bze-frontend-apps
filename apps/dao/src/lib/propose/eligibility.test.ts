@@ -32,7 +32,7 @@ describe("proposerStatus", () => {
         const stake = (over: Partial<EligibilityInput> = {}) => base({dao: STAKE_DAO, sources: {ok: true, value: [source("1000")]}, ...over});
 
         it("stake now is only a maybe: the join rule is the chain's to check", () => {
-            expect(proposerStatus(stake({power: power("500")}))).toMatchObject({kind: "maybe", reason: expect.stringContaining("joined or added to it before")});
+            expect(proposerStatus(stake({power: power("500")}))).toMatchObject({kind: "maybe", reason: expect.stringContaining("It counts only if you joined before the block your proposal lands in")});
         });
         it("no stake at all is clearly not a voter", () => {
             expect(proposerStatus(stake({power: power("0")}))).toMatchObject({kind: "not-a-voter", cause: "no-stake", message: expect.stringContaining("Proposals here are for stakers.")});
@@ -62,6 +62,10 @@ describe("proposerStatus", () => {
             const status = proposerStatus(base({openCount: 10}));
             expect(status).toMatchObject({kind: "blocked", cause: "full", message: "10 of 10 proposal slots are in use. Wait for one to be settled (1120)."});
             expect(proposerStatus(base({openCount: 10, dao: open(DAO, true)}))).toMatchObject({kind: "blocked"});
+        });
+        it("one slot in use reads 'is'", () => {
+            expect(proposerStatus(base({openCount: 1, params: {...PARAMS, max_open_proposals: "1"}})))
+                .toMatchObject({kind: "blocked", cause: "full", message: "1 of 1 proposal slots is in use. Wait for one to be settled (1120)."});
         });
         it("one below the limit is fine; an unknown count does not block", () => {
             expect(proposerStatus(base({openCount: 9}))).toMatchObject({kind: "allowed"});

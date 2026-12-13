@@ -8,6 +8,7 @@ import type {
     ScanTokenEvent,
     ScanTransfer,
     ScanTx,
+    ScanTxSummary,
 } from "./types";
 
 // Browser client of BZE Scan's `/api/v1` for Token Activity. Scan sends no CORS headers for
@@ -48,6 +49,12 @@ export interface ActivityParams extends PageParams {
     page?: number;
 }
 
+export interface TxsParams extends PageParams {
+    /** A message type URL: only transactions with a top-level message of it. A Scan without the filter ignores it. */
+    type?: string;
+    status?: "success" | "failed";
+}
+
 export interface ScanClient {
     token(denom: string, signal?: AbortSignal): Promise<ScanToken>;
     tokenTransfers(denom: string, params?: PageParams, signal?: AbortSignal): Promise<ScanPage<ScanTransfer>>;
@@ -56,6 +63,7 @@ export interface ScanClient {
     account(address: string, signal?: AbortSignal): Promise<ScanAccount>;
     accountActivity(address: string, params?: ActivityParams, signal?: AbortSignal): Promise<ScanActivityPage>;
     tx(hash: string, signal?: AbortSignal): Promise<ScanTx>;
+    txs(params?: TxsParams, signal?: AbortSignal): Promise<ScanPage<ScanTxSummary>>;
     modules(signal?: AbortSignal): Promise<{items: ScanModule[]}>;
 }
 
@@ -119,6 +127,7 @@ export function createScanClient(options: ScanClientOptions = {}): ScanClient {
             signal,
         ),
         tx: (hash, signal) => get(`txs/${encodeURIComponent(hash)}`, {}, signal),
+        txs: (params = {}, signal) => get("txs", {type: params.type, status: params.status, ...page(params)}, signal),
         modules: (signal) => get("modules", {}, signal),
     };
 }

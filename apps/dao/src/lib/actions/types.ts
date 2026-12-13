@@ -46,6 +46,8 @@ export interface ActionContext {
     /** The exponent of a token; null when the app does not know the token. */
     decimalsOf: (denom: string) => number | null;
     ticker: (denom: string) => string;
+    /** A token's total supply in display units; undefined when the app does not know it. Absent: unknown for every token. */
+    supplyOf?: (denom: string) => string | undefined;
     /**
      * The coins the app knows, as coin-field options (LP shares left out): what a proposal cost or deposit can be
      * paid in. Absent: the forms offer only the coins the DAO already uses.

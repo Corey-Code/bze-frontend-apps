@@ -33,13 +33,22 @@ export function daoTypeLine(dao: Pick<Dao, 'type' | 'electorate'>, tickerOf: (de
     return ticker ? `Voted by the stakers of ${ticker}` : 'Voted by the stakers of its staking rewards'
 }
 
-/** Who ultimately controls the DAO, from its admin chain. */
-export function daoControllerLine(controller: DaoControllerResponse): string {
+/** The words for "who can act without this DAO's vote". */
+const ACTS_ALONE = "which can act without this DAO's vote."
+
+/**
+ * Who ultimately controls the DAO at `daoAddress`, from its admin chain. `controller` names the party
+ * at the end of that chain by address only; `controllerDao` is that party when it is a DAO and the
+ * lookup answered (a short address stands in otherwise). "Controlled by its voters" only when the
+ * chain ends at the DAO itself, i.e. it has no admin above it.
+ */
+export function daoControllerLine(daoAddress: string, controller: DaoControllerResponse, controllerDao?: Pick<Dao, 'id' | 'name'>): string {
     switch (controller.end_reason) {
         case 'SELF_OWNED':
-            return 'Controlled by its voters'
+            if (controller.controller === daoAddress) return 'Controlled by its voters'
+            return `Controlled by ${controllerDao ? daoLabel(controllerDao) : `DAO ${truncateAddress(controller.controller)}`}, ${ACTS_ALONE}`
         case 'ACCOUNT':
-            return `Controlled by ${truncateAddress(controller.controller)}`
+            return `Controlled by ${truncateAddress(controller.controller)}, ${ACTS_ALONE}`
         case 'CYCLE':
             return `Controlled by DAO ${truncateAddress(controller.controller)} (its admins form a loop)`
         case 'DEPTH_CAP':
@@ -49,9 +58,16 @@ export function daoControllerLine(controller: DaoControllerResponse): string {
     }
 }
 
-/** The review step's extra line when the new admin is a DAO. */
-export const daoHandoverNote = (ticker: string) =>
-    `From now on, changes to ${ticker} need this DAO: a proposal its voters pass, or its admin.`
+/**
+ * The review step's extra line when the new admin is a DAO. A DAO with no admin above it
+ * (`admin === address`) is changed only by its voters; otherwise its admin can act too, named by
+ * `adminDao` when that admin is a DAO the lookup found (a short address otherwise).
+ */
+export function daoHandoverNote(ticker: string, dao: Pick<Dao, 'address' | 'admin'>, adminDao?: Pick<Dao, 'id' | 'name'>): string {
+    const base = `From now on, changes to ${ticker} need this DAO: a proposal its voters pass`
+    if (dao.admin === dao.address) return `${base}.`
+    return `${base}, or its admin, ${adminDao ? daoLabel(adminDao) : truncateAddress(dao.admin)}.`
+}
 
-/** The hint under the address field. */
-export const daoAddressHint = (ticker: string) => `Hand ${ticker} to a DAO: paste the DAO's address.`
+/** The hint under the admin field. */
+export const daoAddressHint = (ticker: string) => `Hand ${ticker} to a DAO: search it by name or paste its address.`

@@ -1,6 +1,6 @@
 import {describe, it, expect} from "vitest";
 import BigNumber from "bignumber.js";
-import type {Asset, DenomReward, LiquidityPoolData, MarketData} from "@bze/bze-ui-kit";
+import type {Asset, DenomReward, DenomRewardSchedule, LiquidityPoolData, MarketData} from "@bze/bze-ui-kit";
 
 import {buildDirectoryFacts, isActiveStakingReward, tokenMarket} from "./directory-facts";
 
@@ -84,5 +84,38 @@ describe("buildDirectoryFacts", () => {
     it("computes market cap from display supply and price, leaving unpriced tokens out", () => {
         expect(facts.marketCap.get(AAA)).toBe(2);
         expect(facts.marketCap.has(BBB)).toBe(false);
+    });
+});
+
+describe("buildDirectoryFacts: holders pools that pay", () => {
+    const CCC = "factory/bze1owner/uccc";
+    const DDD = "factory/bze1owner/uddd";
+    const schedule = (staking_denom: string, payouts: number, duration: number): DenomRewardSchedule =>
+        ({schedule_id: "1", staking_denom, prize_denom: "ubze", daily_amount: "100", duration, payouts});
+
+    const facts = buildDirectoryFacts({
+        tokens: [],
+        denomRewards: [AAA, BBB, CCC, DDD].map((denom) => ({staking_denom: denom} as DenomReward)),
+        poolSchedules: new Map([
+            [AAA, [schedule(AAA, 10, 10), schedule(AAA, 2, 30)]], // one schedule still running
+            [BBB, [schedule(BBB, 10, 10)]], // every schedule finished
+            [CCC, []], // no schedules at all
+            [DDD, undefined], // the schedules could not be read
+        ]),
+        stakingRewards: [],
+        pools: [],
+        poolsData: [],
+        prices: new Map(),
+        quotes: QUOTES,
+    });
+
+    it("counts a pool only while one of its schedules pays", () => {
+        expect(facts.holdersPool.has(AAA)).toBe(true);
+        expect(facts.holdersPool.has(BBB)).toBe(false);
+        expect(facts.holdersPool.has(CCC)).toBe(false);
+    });
+
+    it("counts a pool whose schedules can't be read as paying", () => {
+        expect(facts.holdersPool.has(DDD)).toBe(true);
     });
 });

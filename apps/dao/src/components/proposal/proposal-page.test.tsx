@@ -1,5 +1,6 @@
-import {beforeEach, describe, expect, it, vi} from "vitest";
-import {render, screen, waitFor, within} from "@testing-library/react";
+import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
+import {act, render, screen, waitFor, within} from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
 import BigNumber from "bignumber.js";
 import type {Dao, DaoProposalMessage} from "@bze/bze-ui-kit";
@@ -105,20 +106,31 @@ describe("ProposalPage", () => {
         renderPage(deps());
         await screen.findAllByTestId("action");
         expect(JSON.parse(screen.getByTestId("raw-messages-json").textContent ?? "null")).toEqual(MSGS);
-        await waitFor(() => expect(screen.getByTestId("actions-panel")).toHaveTextContent("Hand Garden club to its own voters"));
+        await waitFor(() => expect(screen.getByTestId("actions-panel")).toHaveTextContent("Change admin of Garden club to its own voters"));
         expect(screen.getByTestId("actions-panel")).not.toHaveTextContent("DAO 12");
     });
 
     it("while voting, says until when a failed execution could be retried (voting end + the execution window)", async () => {
         renderPage(deps());
-        const item = await screen.findByText("If the actions fail, anyone can retry until then");
+        const item = await screen.findByText("If the actions fail, anyone can retry");
         expect(item.closest("[data-kind]")).toHaveAttribute("data-kind", "retry-until");
     });
 
-    it("tells a staker which stake does not count, because they joined or added to it after the proposal started", async () => {
+    it("tells a staker which stake does not count, because it was added after the proposal started", async () => {
         wallet.address = ME;
         renderPage(deps());
-        expect(await screen.findByTestId("not-counted")).toHaveTextContent(/^Your 12(\.0+)? BZE in Staking reward 17 doesn't count here: you joined or added to it after this proposal started\.$/);
+        expect(await screen.findByTestId("not-counted")).toHaveTextContent(/^Your 12(\.0+)? BZE in Staking reward 17 doesn't count here: it was added after this proposal started\.$/);
+    });
+
+    it("after a top-up the stake held before still counts and only the added part is explained, whatever the join record says", async () => {
+        wallet.address = ME;
+        renderPage(deps({
+            getJoinHeight: vi.fn(async () => "99"),
+            getStakes: vi.fn(async () => [{source: "sr/000000000017", amount: "12500000"}]),
+            getVotingPower: vi.fn(async () => ({current: "12500000", proposals: [{proposal_id: "7", eligible_weight: "12000000", shares: [{source: "sr/000000000017", amount: "12000000"}]}]})),
+        }));
+        expect(await screen.findByTestId("vote-weight-note")).toHaveTextContent(/Your vote counts for\s*12/);
+        expect(screen.getByTestId("not-counted")).toHaveTextContent(/^Your 0\.50* BZE in Staking reward 17 doesn't count here: it was added after this proposal started\.$/);
     });
 
     it("says nothing about it when the stake joined before the proposal", async () => {
@@ -126,6 +138,47 @@ describe("ProposalPage", () => {
         renderPage(deps({getJoinHeight: vi.fn(async () => "99"), getVotingPower: vi.fn(async () => ({current: "12000000", proposals: [{proposal_id: "7", eligible_weight: "12000000", shares: [{source: "sr/000000000017", amount: "12000000"}]}]}))}));
         expect(await screen.findByTestId("vote-weight-note")).toHaveTextContent(/Your vote counts for\s*12/);
         expect(screen.queryByTestId("not-counted")).toBeNull();
+    });
+
+    describe("the wallet's own voting power is re-read (an exit during the vote cuts the ballot)", () => {
+        const counted = {current: "12000000", proposals: [{proposal_id: "7", eligible_weight: "12000000", shares: [{source: "sr/000000000017", amount: "12000000"}]}]};
+        const exited = {current: "0", proposals: [{proposal_id: "7", eligible_weight: "0", shares: []}]};
+        const ballot = (weight: string) => ({proposal_id: "7", voter: ME, option: "YES" as const, weight, shares: weight === "0" ? [] : [{source: "sr/000000000017", amount: weight}]});
+
+        afterEach(() => vi.useRealTimers());
+
+        it("with every 60 s poll, in the background: after an exit Change vote is no longer offered", async () => {
+            vi.useFakeTimers({shouldAdvanceTime: true});
+            wallet.address = ME;
+            let out = false;
+            const getVotingPower = vi.fn(async () => (out ? exited : counted));
+            const getBallot = vi.fn(async () => ballot(out ? "0" : "12000000"));
+            renderPage(deps({getVotingPower, getBallot, getStakes: vi.fn(async () => (out ? [] : [{source: "sr/000000000017", amount: "12000000"}]))}));
+            expect(await screen.findByTestId("change-vote")).toBeEnabled();
+            const reads = getVotingPower.mock.calls.length;
+
+            out = true;
+            await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+            await waitFor(() => expect(getVotingPower.mock.calls.length).toBeGreaterThan(reads));
+            await waitFor(() => expect(screen.getByTestId("change-vote")).toBeDisabled());
+        });
+
+        it("when a vote dialog opens", async () => {
+            wallet.address = ME;
+            let out = false;
+            const getVotingPower = vi.fn(async () => (out ? exited : counted));
+            renderPage(deps({getVotingPower, getStakes: vi.fn(async () => [{source: "sr/000000000017", amount: "12000000"}])}));
+            // the phone's Vote button (jsdom is narrower than md) opens the vote dialog
+            const vote = await screen.findByTestId("vote-open-phone");
+            await waitFor(() => expect(vote).toBeEnabled());
+            const reads = getVotingPower.mock.calls.length;
+
+            out = true;
+            await userEvent.click(vote);
+            await waitFor(() => expect(getVotingPower.mock.calls.length).toBeGreaterThan(reads));
+            // the fresh read has weight 0: Your vote says so instead of offering a vote at the old weight
+            expect(await screen.findByTestId("no-weight-pill")).toHaveTextContent("Can't vote");
+        });
     });
 
     describe("the treasury before a settle", () => {
@@ -164,5 +217,33 @@ describe("ProposalPage", () => {
             await screen.findByTestId("proposal-main");
             expect(treasury).not.toHaveBeenCalled();
         });
+    });
+});
+
+describe("an unknown proposal", () => {
+    const unknown = (getProposal: ProposalChain["getProposal"]) => {
+        const d = deps({getProposal});
+        d.scan.detail = vi.fn(async () => null);
+        return d;
+    };
+
+    it("shows the shared not found card with one All DAOs button, and nothing else", async () => {
+        renderPage(unknown(vi.fn(async () => null)));
+        const card = await screen.findByTestId("not-found-card");
+        expect(card).toHaveTextContent("Proposal not found");
+        expect(card).toHaveTextContent("We couldn't find one for this link. It may be on mainnet or testnet only.");
+        expect(screen.getByTestId("not-found-card-action")).toHaveTextContent("All DAOs");
+        expect(screen.getByTestId("not-found-card-action")).toHaveAttribute("href", "/");
+        expect(screen.queryByTestId("proposal-status")).toBeNull();
+    });
+
+    it("never shows the card while the proposal is still loading", async () => {
+        let release: (proposal: null) => void = () => {};
+        renderPage(unknown(vi.fn(() => new Promise<null>((resolve) => { release = resolve; }))));
+        expect(screen.getByTestId("proposal-loading")).toBeInTheDocument();
+        expect(screen.queryByTestId("not-found-card")).toBeNull();
+        release(null);
+        expect(await screen.findByTestId("not-found-card")).toBeInTheDocument();
+        expect(screen.queryByTestId("proposal-loading")).toBeNull();
     });
 });

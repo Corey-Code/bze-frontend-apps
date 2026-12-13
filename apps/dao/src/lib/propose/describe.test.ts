@@ -3,6 +3,7 @@ import {packDaoMsgs} from "@bze/bze-ui-kit";
 import {buildUpdateDaoConfigMsg, buildUpdateDaoMembersMsg} from "@bze/bze-ui-kit";
 import {CONFIG, DAO, DAO_ADDRESS, OTHER} from "@/test/composer-fixtures";
 import {payEntry} from "@/lib/actions/pay";
+import {customEntry} from "@/lib/actions/custom";
 import {ctxWith} from "@/test/composer-fixtures";
 import {describeAll, describeBuilt, tryDescribe} from "./describe";
 
@@ -68,5 +69,25 @@ describe("a SubDAO built by the composer", () => {
             members: [], electorate: {sr_ids: [], dr_denom: ""},
         });
         expect(describeBuilt(msg, DAO, fmt)).toEqual({type: "create_sub_dao", parent: DAO_ADDRESS, name: "Bounty Board", daoType: "DAO_TYPE_STAKE", members: 0, sources: 0, rules: "Simple majority"});
+    });
+});
+
+describe("a token message typed as a custom message", () => {
+    const HONEY = `factory/${DAO_ADDRESS}/honey`;
+    const ticker = (d: string) => (d === HONEY ? "HONEY" : d);
+    const built = (json: Record<string, unknown>) => customEntry.build({json: JSON.stringify(json)}, ctxWith());
+
+    it("reads back from the signed bytes as the proposal page will, not as raw JSON", () => {
+        expect(describeBuilt(built({"@type": "/bze.tokenfactory.MsgMint", creator: DAO_ADDRESS, coins: `7${HONEY}`}), DAO, fmt, null, ticker))
+            .toEqual({type: "token_mint", coin: {denom: HONEY, amount: "7"}, to: DAO_ADDRESS});
+        expect(describeBuilt(built({"@type": "/bze.tokenfactory.MsgBurn", creator: DAO_ADDRESS, coins: `3${HONEY}`}), DAO, fmt, null, ticker))
+            .toEqual({type: "token_burn", coin: {denom: HONEY, amount: "3"}, from: DAO_ADDRESS});
+        expect(describeBuilt(built({"@type": "/bze.tokenfactory.MsgChangeAdmin", creator: DAO_ADDRESS, denom: HONEY, newAdmin: OTHER}), DAO, fmt, null, ticker))
+            .toEqual({type: "token_change_admin", denom: HONEY, token: "HONEY", newAdmin: OTHER});
+    });
+
+    it("tryDescribe passes the ticker lookup on", () => {
+        const read = tryDescribe(built({"@type": "/bze.tokenfactory.MsgChangeAdmin", creator: DAO_ADDRESS, denom: HONEY, newAdmin: ""}), DAO, fmt, null, ticker);
+        expect(read).toEqual({ok: true, action: {type: "token_change_admin", denom: HONEY, token: "HONEY", newAdmin: ""}});
     });
 });
