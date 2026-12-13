@@ -42,8 +42,8 @@ export interface ActivityRow {
     /** Who did it: the signer once the transaction is read, else the party the rows show. */
     actor: string | null;
     actorLabel: ScanLabel | null;
-    /** The token moved, in base units (never negative). */
-    amount: string;
+    /** The token moved, in base units (never negative); null when unknown (a reward program unstake). */
+    amount: string | null;
     /** Whether the actor received the token, sent it, or neither (only moved others'). */
     direction: "in" | "out" | "none";
     /** The fee it paid; null until the transaction is read (unless it paid it in the token). */
