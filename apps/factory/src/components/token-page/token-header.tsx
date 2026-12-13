@@ -29,6 +29,8 @@ export interface HeaderStats {
     /** Undefined without a wallet: the stat is left out. */
     held?: React.ReactNode;
     staked: React.ReactNode;
+    /** A line under the staked total (whether the token has a compounded reward). */
+    stakedHint?: React.ReactNode;
 }
 
 /**
@@ -119,7 +121,7 @@ export function TokenHeader({ asset, admin, mintable, isAdminLoading, badge, sta
                     >
                         <StatBox minW="0" label="Supply" value={stats.supply} />
                         {stats.held !== undefined && <StatBox minW="0" label="You hold" value={stats.held} />}
-                        <StatBox minW="0" label="Staked" value={stats.staked} />
+                        <StatBox minW="0" label="Staked" value={stats.staked} hint={stats.stakedHint} />
                     </Grid>
                 </VStack>
             </PageContainer>

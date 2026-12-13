@@ -278,6 +278,8 @@ export {
     getStakingRewards, getAddressPendingUnlock, getPendingUnlockParticipants,
     getStakingRewardParticipantByAddress, getAddressStakingRewards
 } from './query/rewards';
+export { getStakedAmount, sumStakedAmount } from './query/staked_amount';
+export type { StakedAmount, StakedAmountQueries, StakingRewardStake } from './query/staked_amount';
 export {
     getAddressDelegations, getAddressNativeDelegatedBalance,
     getAddressUnbondingDelegations, getAddressUnbondingDelegationsSummary,
@@ -390,6 +392,8 @@ export { useDenomRewardsData, loadDenomRewardsData } from './hooks/useDenomRewar
 export type { UseDenomRewardsDataResult, DenomRewardsQueries } from './hooks/useDenomRewardsData';
 export { useTokenDenomReward, loadTokenDenomReward } from './hooks/useTokenDenomReward';
 export type { UseTokenDenomRewardResult, TokenDenomRewardQueries, TokenDenomReward } from './hooks/useTokenDenomReward';
+export { useStakedAmount } from './hooks/useStakedAmount';
+export type { UseStakedAmountResult } from './hooks/useStakedAmount';
 export type { CreationFees, DenomRewardLimits } from './hooks/useCreationFees';
 export { useTradingFees } from './hooks/useTradingFees';
 export type { TradingFees } from './hooks/useTradingFees';

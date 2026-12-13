@@ -14,14 +14,20 @@ const useAssetPrice = vi.fn();
 const useAssetLiquidityPools = vi.fn();
 const getDenomReward = vi.fn();
 const getStakingRewards = vi.fn();
-vi.mock("@bze/bze-ui-kit", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@bze/bze-ui-kit")>()),
-    useAsset: (denom: string) => useAsset(denom),
-    useAssetPrice: (denom: string) => useAssetPrice(denom),
-    useAssetLiquidityPools: (denom: string) => useAssetLiquidityPools(denom),
-    getDenomReward: (denom: string) => getDenomReward(denom),
-    getStakingRewards: () => getStakingRewards(),
-}));
+// The staked amount is ui-kit's real `getStakedAmount`, fed by the mocked chain reads.
+vi.mock("@bze/bze-ui-kit", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("@bze/bze-ui-kit")>();
+    return {
+        ...actual,
+        useAsset: (denom: string) => useAsset(denom),
+        useAssetPrice: (denom: string) => useAssetPrice(denom),
+        useAssetLiquidityPools: (denom: string) => useAssetLiquidityPools(denom),
+        getStakedAmount: (denom: string) => actual.getStakedAmount(denom, {
+            getDenomReward: (d: string) => getDenomReward(d),
+            getStakingRewards: () => getStakingRewards(),
+        }),
+    };
+});
 
 const useBurningHistory = vi.fn();
 vi.mock("@/hooks/useBurningHistory", () => ({
@@ -78,8 +84,8 @@ describe("KeyNumbers", () => {
         expect(stat("supply")).toHaveTextContent("Supply2M");
         expect(stat("burned")).toHaveTextContent("Burned1.25K");
         expect(stat("volume")).toHaveTextContent("24h volume$1.5K");
-        // Holders pool + the active program staking PAGE only.
-        await waitFor(() => expect(stat("staked")).toHaveTextContent("Staked400"));
+        // Holders pool + both programs staking PAGE (the finished one still holds 900 PAGE).
+        await waitFor(() => expect(stat("staked")).toHaveTextContent("Staked1.3K"));
         expect(getDenomReward).toHaveBeenCalledWith(TOKEN);
     });
 
