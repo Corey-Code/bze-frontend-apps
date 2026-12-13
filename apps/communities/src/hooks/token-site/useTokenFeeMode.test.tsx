@@ -1,18 +1,14 @@
 import {beforeEach, describe, expect, it, vi} from "vitest";
 import {act, renderHook} from "@testing-library/react";
-import {getFromLocalStorage} from "@bze/bze-ui-kit";
 import {forbidNetwork} from "@bze/vitest-preset/no-network";
 
 const T = "factory/bze1owner/upage";
 const OTHER = "factory/bze1owner/uother";
-const marker = () => getFromLocalStorage("communities:feeDenomSetByTokenPage");
 
 let feeTokens = {isLoading: false, eligible: new Set<string>([T])};
-let preferred = "ubze";
-const updatePreferredFeeDenom = vi.fn((denom?: string) => {
-    preferred = denom ?? "ubze";
-    return true;
-});
+// What the page asks the ui-kit to pay fees in (usePageFeeDenom); the saved setting is never offered to the hook.
+const usePageFeeDenom = vi.fn();
+const updatePreferredFeeDenom = vi.fn();
 vi.mock("@bze/bze-ui-kit", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@bze/bze-ui-kit")>()),
     useFeeTokens: () => ({
@@ -20,7 +16,8 @@ vi.mock("@bze/bze-ui-kit", async (importOriginal) => ({
         nativeDenom: "ubze",
         isValidFeeDenom: (denom: string) => denom === "ubze" || feeTokens.eligible.has(denom),
     }),
-    useSettings: () => ({feeDenom: preferred, updatePreferredFeeDenom}),
+    useSettings: () => ({feeDenom: "uusdc", updatePreferredFeeDenom}),
+    usePageFeeDenom: (denom?: string) => usePageFeeDenom(denom),
 }));
 
 import {useTokenFeeMode} from "./useTokenFeeMode";
@@ -28,28 +25,29 @@ import {useTokenFeeMode} from "./useTokenFeeMode";
 forbidNetwork();
 
 const renderMode = (denom = T) => renderHook(({denom: current}) => useTokenFeeMode(current), {initialProps: {denom}});
+const lastOverride = () => usePageFeeDenom.mock.calls.at(-1)?.[0];
 
 beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();
     feeTokens = {isLoading: false, eligible: new Set([T])};
-    preferred = "ubze";
 });
 
 describe("useTokenFeeMode", () => {
-    it("pays network fees in an eligible token by default", () => {
+    it("pays network fees in an eligible token by default, as a page-only override", () => {
         const {result} = renderMode();
 
         expect(result.current).toMatchObject({eligible: true, needsBze: false, optOut: false, feeDenom: T});
-        expect(updatePreferredFeeDenom).toHaveBeenCalledWith(T);
+        expect(lastOverride()).toBe(T);
+        expect(updatePreferredFeeDenom).not.toHaveBeenCalled();
     });
 
     it("pays in BZE for a token that can't pay fees, and says it needs BZE", () => {
-        preferred = OTHER;
         const {result} = renderMode(OTHER);
 
         expect(result.current).toMatchObject({eligible: false, needsBze: true, feeDenom: "ubze"});
-        expect(updatePreferredFeeDenom).toHaveBeenCalledWith(undefined);
+        expect(lastOverride()).toBe("ubze");
+        expect(updatePreferredFeeDenom).not.toHaveBeenCalled();
     });
 
     it("decides nothing while the fee tokens load", () => {
@@ -57,7 +55,7 @@ describe("useTokenFeeMode", () => {
         const {result} = renderMode();
 
         expect(result.current).toMatchObject({isLoading: true, eligible: false, needsBze: false});
-        expect(updatePreferredFeeDenom).not.toHaveBeenCalled();
+        expect(lastOverride()).toBeUndefined();
     });
 
     it("pays in BZE once opted out, and remembers it for that token only", () => {
@@ -65,77 +63,40 @@ describe("useTokenFeeMode", () => {
 
         act(() => result.current.setOptOut(true));
         expect(result.current).toMatchObject({optOut: true, feeDenom: "ubze"});
-        expect(updatePreferredFeeDenom).toHaveBeenLastCalledWith(undefined);
+        expect(lastOverride()).toBe("ubze");
 
         feeTokens = {isLoading: false, eligible: new Set([T, OTHER])};
         rerender({denom: OTHER});
         expect(result.current).toMatchObject({optOut: false, feeDenom: OTHER});
+        expect(lastOverride()).toBe(OTHER);
 
         rerender({denom: T});
         expect(result.current).toMatchObject({optOut: true, feeDenom: "ubze"});
 
         act(() => result.current.setOptOut(false));
-        expect(result.current.feeDenom).toBe(T);
-        expect(updatePreferredFeeDenom).toHaveBeenLastCalledWith(T);
+        expect(lastOverride()).toBe(T);
     });
 
     it("re-applies when eligibility flips", () => {
         const {result, rerender} = renderMode();
-        expect(preferred).toBe(T);
+        expect(lastOverride()).toBe(T);
 
         feeTokens = {isLoading: false, eligible: new Set()};
         rerender({denom: T});
         expect(result.current).toMatchObject({eligible: false, needsBze: true, feeDenom: "ubze"});
-        expect(updatePreferredFeeDenom).toHaveBeenLastCalledWith(undefined);
+        expect(lastOverride()).toBe("ubze");
 
         feeTokens = {isLoading: false, eligible: new Set([T])};
         rerender({denom: T});
-        expect(updatePreferredFeeDenom).toHaveBeenLastCalledWith(T);
+        expect(lastOverride()).toBe(T);
     });
 
-    it("resets the fee denom to BZE when the page goes away", () => {
-        const {unmount} = renderMode();
-
-        unmount();
-
-        expect(updatePreferredFeeDenom).toHaveBeenLastCalledWith(undefined);
-        expect(preferred).toBe("ubze");
-    });
-
-    it("marks the fee denom as the token page's while it pays in T, and clears the mark in BZE", () => {
-        const {result} = renderMode();
-        expect(marker()).toBe(T);
-
+    it("never writes the viewer's saved fee token, whatever the page does", () => {
+        const {result, unmount} = renderMode();
         act(() => result.current.setOptOut(true));
-        expect(marker()).toBeNull();
-
         act(() => result.current.setOptOut(false));
-        expect(marker()).toBe(T);
-    });
-
-    it("marks T even when it already was the preferred denom (e.g. after a reload)", () => {
-        preferred = T;
-        renderMode();
+        unmount();
 
         expect(updatePreferredFeeDenom).not.toHaveBeenCalled();
-        expect(marker()).toBe(T);
-    });
-
-    it("leaves no mark for a token that can't pay fees, nor while loading", () => {
-        feeTokens = {isLoading: true, eligible: new Set()};
-        const {rerender} = renderMode();
-        expect(marker()).toBeNull();
-
-        feeTokens = {isLoading: false, eligible: new Set()};
-        rerender({denom: T});
-        expect(marker()).toBeNull();
-    });
-
-    it("clears the mark when the page goes away", () => {
-        const {unmount} = renderMode();
-
-        unmount();
-
-        expect(marker()).toBeNull();
     });
 });

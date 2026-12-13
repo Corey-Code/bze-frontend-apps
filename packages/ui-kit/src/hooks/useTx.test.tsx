@@ -20,7 +20,7 @@ const { disabledMock, toastMock, signAndBroadcastMock, simulateMock, txFeeParams
     simulateMock: vi.fn(),
     txFeeParamsMock: vi.fn(),
     denomConfigMock: vi.fn(),
-    settings: { feeDenom: 'ubze' },
+    settings: { feeDenom: 'ubze', feeDenomOverride: undefined as string | undefined },
     getDenomsPoolMock: vi.fn(),
     // Whether the fee token still has enough liquidity; true unless a test says otherwise.
     isValidFeeDenomMock: vi.fn(() => true),
@@ -323,6 +323,7 @@ describe('useTx simulateFee', () => {
         getDenomsPoolMock.mockReset().mockReturnValue(undefined)
         denomConfigMock.mockReset().mockResolvedValue({ gasSurcharge: new BigNumber(0), transferFee: new BigNumber(0) })
         settings.feeDenom = 'ubze'
+        settings.feeDenomOverride = undefined
     })
 
     // gasUsed 123410 × 1.2 = 148092 gas (was × 1.5 = 185115); 148092 × 0.01 = 1480.92 → 1481 ubze,
@@ -356,6 +357,37 @@ describe('useTx simulateFee', () => {
         expect(fee.amount).toEqual([{ denom: 'uusdc', amount: '17' }])   // ceil(ceil(148092 × 0.01) / 100 × 1.1)
         const required = Math.ceil(Number(fee.gas) * CHAIN_GAS_PRICE / 100)
         expect(Number(fee.amount[0].amount)).toBeGreaterThanOrEqual(required)
+    })
+
+    // A token page pays in its own token without touching the saved preference.
+    it('pays in the page fee denom override while it is set, not the saved preference', async () => {
+        settings.feeDenom = 'ubze'
+        settings.feeDenomOverride = 'uusdc'
+        getDenomsPoolMock.mockReturnValue(pool)
+
+        const fee = await sentFee()
+
+        expect(fee.amount).toEqual([{ denom: 'uusdc', amount: '17' }])
+    })
+
+    it('pays in BZE when the page overrides a saved foreign fee token with BZE', async () => {
+        settings.feeDenom = 'uusdc'
+        settings.feeDenomOverride = 'ubze'
+        getDenomsPoolMock.mockReturnValue(pool)
+
+        const fee = await sentFee()
+
+        expect(fee.amount[0].denom).toBe('ubze')
+    })
+
+    it('goes back to the saved preference once the override is gone', async () => {
+        settings.feeDenom = 'uusdc'
+        settings.feeDenomOverride = undefined
+        getDenomsPoolMock.mockReturnValue(pool)
+
+        const fee = await sentFee()
+
+        expect(fee.amount[0].denom).toBe('uusdc')
     })
 
     // v8.3.0: the chain multiplies the token's gas price by 1 + gas_surcharge, and splits the fee when it

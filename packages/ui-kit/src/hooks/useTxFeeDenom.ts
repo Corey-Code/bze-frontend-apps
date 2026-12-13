@@ -16,14 +16,15 @@ export interface UseTxFeeDenomResult {
 }
 
 /**
- * The denom the transaction fee will really be paid in: the Settings fee token when the
+ * The denom the transaction fee will really be paid in: the page's fee token override, else the Settings fee token, when the
  * chain accepts it (its BZE pool holds enough liquidity — the same `isValidFeeDenom` rule
  * `useTx.simulateFee` applies), the native coin otherwise. Every balance check, MAX button
  * and fee estimate must use this instead of the raw Settings value.
  */
 export function useTxFeeDenom(): UseTxFeeDenomResult {
     const nativeDenom = getChainNativeAssetDenom();
-    const {feeDenom} = useSettings();
+    const {feeDenom: savedFeeDenom, feeDenomOverride} = useSettings();
+    const feeDenom = feeDenomOverride ?? savedFeeDenom;
     const {isValidFeeDenom, isLoading} = useFeeTokens();
 
     const denom = feeDenom && feeDenom !== nativeDenom && isValidFeeDenom(feeDenom) ? feeDenom : nativeDenom;

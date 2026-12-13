@@ -6,13 +6,7 @@ import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
 import BigNumber from "bignumber.js";
 import {
     type Asset,
-    DEFAULT_SETTINGS,
-    getChainNativeAssetDenom,
-    getSettings,
-    setInLocalStorage,
-    setSettings,
     SettingsProvider,
-    TTL_NO_EXPIRY,
 } from "@bze/bze-ui-kit";
 import {forbidNetwork} from "@bze/vitest-preset/no-network";
 
@@ -259,29 +253,5 @@ describe("Communities token directory page", () => {
         expect(first).toHaveTextContent("Not traded yet");
         expect(second).toHaveTextContent("Reward programs");
         expect(second).not.toHaveTextContent("Not traded yet");
-    });
-
-    describe("network fee denom left behind by a token page", () => {
-        const T = denomOf("PAGE");
-        const storePreferred = (denom: string) => setSettings({...DEFAULT_SETTINGS, preferredFeeDenom: denom});
-
-        it("is reset to BZE when the browser was closed on the token page (marker left)", () => {
-            storePreferred(T);
-            setInLocalStorage("communities:feeDenomSetByTokenPage", T, TTL_NO_EXPIRY);
-            useCommunitiesContext.mockReturnValue(context(factoryAssets(1)));
-
-            renderHome();
-
-            expect(getSettings().preferredFeeDenom).toBe(getChainNativeAssetDenom());
-        });
-
-        it("is kept when the viewer chose it in the directory's settings (no marker)", () => {
-            storePreferred(T);
-            useCommunitiesContext.mockReturnValue(context(factoryAssets(1)));
-
-            renderHome();
-
-            expect(getSettings().preferredFeeDenom).toBe(T);
-        });
     });
 });

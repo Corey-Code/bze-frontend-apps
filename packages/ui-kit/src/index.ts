@@ -369,6 +369,7 @@ export { useWalletHealthCheck } from './hooks/useWalletHealthCheck';
 export { useTabResume } from './hooks/useTabResume';
 export { useAssetPrice } from './hooks/usePrices';
 export { useSettings } from './hooks/useSettings';
+export { usePageFeeDenom } from './hooks/usePageFeeDenom';
 export { useBalances, useBalance } from './hooks/useBalances';
 export { useWalletButtonLabel } from './hooks/useWalletButtonLabel';
 export type { AssetBalance } from './hooks/useBalances';
