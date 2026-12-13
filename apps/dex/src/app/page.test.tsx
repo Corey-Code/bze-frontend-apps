@@ -596,7 +596,7 @@ describe("Swap page quoting", () => {
 
             // Only CTL has a price, so the one USD line is the one under To.
             expect(usdLines()[0].textContent).toBe(realUsd());
-            expect(usdLines()[0].textContent).not.toBe("≈ $0.012800 USD");
+            expect(usdLines()[0].textContent).not.toBe("≈ $0.0128 USD");
 
             fireEvent.blur(toInput());
             expect(usdLines()[0].textContent).toBe(realUsd());
