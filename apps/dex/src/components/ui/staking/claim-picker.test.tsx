@@ -15,7 +15,7 @@ const lookups: StakingLookups = {
 const bze = (n: number) => ({ denom: "ubze", amount: new BigNumber(n).shiftedBy(6) });
 
 const native: NativeStakingData = {
-    averageApr: "10", unlockDuration: "21", totalStaked: bze(1000), minAmount: bze(0), averageDailyDistribution: bze(1),
+    averageApr: "10", unlockSeconds: 21 * 86_400, totalStaked: bze(1000), minAmount: bze(0), averageDailyDistribution: bze(1),
     currentStaking: {
         staked: bze(10),
         unbonding: { total: bze(0), firstUnlock: {} },

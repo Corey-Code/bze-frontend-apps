@@ -22,6 +22,8 @@ const ROUTES: [RegExp, string[]][] = [
     [new RegExp(`^accounts/${ADDRESS}$`), []],
     [new RegExp(`^accounts/${ADDRESS}/activity$`), ["denom", "category", "page", ...PAGE]],
     [/^txs\/[0-9A-Fa-f]{64}$/, []],
+    // The token's unstakes: the transaction list by message type.
+    [/^txs$/, ["type", "status", ...PAGE]],
     [/^modules$/, []],
     // The staking dialogs ask which DAOs vote with a program's stake (`source` repeats; `member` is the
     // probe for a Scan that has the filter) and which DAO proposals are open.

@@ -11,12 +11,13 @@ import {
 } from "@chakra-ui/react";
 import {useState, useMemo, useCallback} from "react";
 import {LuFlame, LuLock, LuWallet} from "react-icons/lu";
-import { useAssets, useBalances, useBalance, useMaxSpendable, useCanAffordTx, amountToUAmount, prettyAmount, toBigNumber, uAmountToAmount, uAmountToBigNumberAmount, Asset, getChainName, useToast, useBZETx, sanitizeNumberInput, Notice, hgVariant, isIbcDenom, usePausedMessages, PausedActionNotice } from "@bze/bze-ui-kit";
+import { useAssets, useBalances, useBalance, useMaxSpendable, useCanAffordTx, amountToUAmount, prettyAmount, toBigNumber, uAmountToBigNumberAmount, Asset, getChainName, useToast, useBZETx, sanitizeNumberInput, Notice, hgVariant, usePausedMessages, PausedActionNotice, getExplorerTxURL, openExternalLink } from "@bze/bze-ui-kit";
 import BigNumber from "bignumber.js";
 import {useChain} from "@interchain-kit/react";
 import {bze} from '@bze/bzejs'
 import {AssetLogo} from "@/components/ui/asset_logo";
 import {BurnerDialog, CoinRow, InsetRow} from "@/components/ui/burner/dialog";
+import {burnAction, burnActionDone} from "@/lib/burn-action";
 
 interface BurnModalProps {
     isOpen: boolean;
@@ -98,7 +99,7 @@ export const BurnModal = ({ isOpen, onClose, preselectedCoin }: BurnModalProps) 
     const prettyBalance = useMemo(() => {
         if (!selectedAsset) return "0";
         const decimals = denomDecimals(selectedAsset.denom);
-        return uAmountToAmount(selectedBalance, decimals);
+        return prettyAmount(uAmountToBigNumberAmount(selectedBalance, decimals));
     }, [selectedAsset, selectedBalance, denomDecimals]);
 
     const handleAmountChange = (value: string) => {
@@ -150,17 +151,27 @@ export const BurnModal = ({ isOpen, onClose, preselectedCoin }: BurnModalProps) 
             amount: `${uAmount}${selectedCoin}`
         })
 
+        // One toast that says what happened ("Burned 1 BZE" / "Locked 10 ATOM") and links the tx,
+        // instead of the generic "Transaction Successful".
+        const ticker = getAsset(selectedCoin)?.ticker ?? selectedCoin;
+        const done = burnActionDone(selectedCoin);
+        const description = `${done} ${prettyAmount(burnAmount)} ${ticker}`;
+
         setIsSubmitting(true);
-        const success = await tx([msg]);
+        const success = await tx([msg], {
+            successToast: false,
+            onSuccess: (res) => toast.clickableSuccess(done, () => openExternalLink(getExplorerTxURL(res.txhash)), 'View on Explorer', description),
+        });
 
         setIsSubmitting(false);
         if (success) onClose();
 
-    }, [address, selectedCoin, amount, denomDecimals, selectedBalance, affordability.canAfford, affordability.message, onClose, tx, toast]);
+    }, [address, selectedCoin, amount, denomDecimals, selectedBalance, affordability.canAfford, affordability.message, onClose, tx, toast, getAsset]);
 
-    // IBC coins are locked forever by the chain (v8.3.0), never burned.
-    const isLocking = isIbcDenom(selectedCoin);
-    const verb = isLocking ? 'Lock' : 'Burn';
+    // The chain burns only the native coin and factory tokens; every other coin is locked forever.
+    // With no coin picked yet the dialog speaks of burning.
+    const verb = selectedCoin ? burnAction(selectedCoin) : 'Burn';
+    const isLocking = verb === 'Lock';
     const isConnected = !!address;
     const hasBalance = useMemo(() => address && selectedCoin && !selectedBalance.isZero(), [address, selectedCoin, selectedBalance]);
     const isFormValid = useMemo(() => selectedCoin && amount && toBigNumber(amount).gt(0) && !amountError && hasBalance && affordability.canAfford, [selectedCoin, amount, amountError, hasBalance, affordability.canAfford]);
@@ -212,7 +223,7 @@ export const BurnModal = ({ isOpen, onClose, preselectedCoin }: BurnModalProps) 
             {isPaused && <PausedActionNotice />}
             {isLocking ? (
                 <Notice status="warning" title="Warning: locked forever">
-                    {"IBC coins come from other blockchains, so BeeZee cannot burn them. Coins you send here are locked forever in the burner's lock address and leave circulation on BeeZee."}
+                    {"Locked forever: no one can take them back. If the coin has a BZE pool, small parts can be added to it as liquidity, which stays locked too."}
                 </Notice>
             ) : (
                 <Notice status="warning" title="Warning: No Take-Backs!">

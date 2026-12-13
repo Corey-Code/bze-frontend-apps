@@ -1,6 +1,5 @@
-import type {DaoCoin, DaoDepositRefundPolicy, DaoFundsDestination, DaoProposalStatus} from '@bze/bze-ui-kit';
+import {truncateAddress, type DaoCoin, type DaoDepositRefundPolicy, type DaoFundsDestination, type DaoProposalStatus} from '@bze/bze-ui-kit';
 import type {ProposalModel} from './proposal-model';
-import {shortAddress} from './format';
 
 // The money of a proposal: the cost paid at submission and the deposit escrowed until it is settled.
 // The pinned `deposit_refund_policy` (chain: x/dao docs, MsgSettleProposal) decides what happens to the deposit:
@@ -53,9 +52,11 @@ const WENT: Record<DaoFundsDestination, string> = {BURN: 'Burned', TREASURY: "We
 /**
  * The "Deposit and cost" card as label / value rows. While it votes: the deposit, what happens to it if it passes
  * and if it doesn't, and the cost; once decided: the deposit and where it went (Scan's record first, else the
- * pinned policy). Nothing is guessed: an unknown policy or destination says so.
+ * pinned policy). Nothing is guessed: an unknown policy or destination says so. A kept deposit that Scan saw go to
+ * the DAO's own address (`daoAddress`, null when unknown) says "the DAO's treasury", one under a burn rule "burned";
+ * any other address is shown short.
  */
-export function moneyRows(p: Pick<ProposalModel, 'status' | 'config' | 'deposit' | 'outcome'>, formatCoin: (coin: DaoCoin) => string): MoneyRows {
+export function moneyRows(p: Pick<ProposalModel, 'status' | 'config' | 'deposit' | 'outcome'>, formatCoin: (coin: DaoCoin) => string, daoAddress: string | null = null): MoneyRows {
     const config = p.config;
     const policy = config?.deposit_refund_policy ?? null;
     const kept = config?.kept_deposit_destination ?? null;
@@ -67,6 +68,15 @@ export function moneyRows(p: Pick<ProposalModel, 'status' | 'config' | 'deposit'
         if (!policy) return null;
         if (depositRefunded(policy, result)) return back;
         return kept ? words[kept] : null;
+    };
+
+    // where Scan saw a kept deposit go, in the words the rest of the card uses
+    const keptTo = (destination: string | null): string => {
+        if (destination && daoAddress && destination.toLowerCase() === daoAddress.toLowerCase()) return "Kept, sent to the DAO's treasury";
+        if (kept === 'BURN') return 'Kept and burned';
+        if (destination) return `Kept, sent to ${truncateAddress(destination)}`;
+        if (kept === 'TREASURY') return "Kept, sent to the DAO's treasury";
+        return 'Kept';
     };
 
     const deposit = hasAmount(p.deposit) ? p.deposit : null;
@@ -85,7 +95,7 @@ export function moneyRows(p: Pick<ProposalModel, 'status' | 'config' | 'deposit'
             const scan = p.outcome;
             let went: string | null = null;
             if (scan && scan.depositRefunded !== null) {
-                went = scan.depositRefunded ? 'Back to the proposer' : scan.depositDestination ? `Kept, sent to ${shortAddress(scan.depositDestination)}` : 'Kept';
+                went = scan.depositRefunded ? 'Back to the proposer' : keptTo(scan.depositDestination);
                 rows.push({label: 'Where it went', value: went, testId: 'deposit-released'});
             } else {
                 went = fate(outcome, WENT, 'Back to the proposer');

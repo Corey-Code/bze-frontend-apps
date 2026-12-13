@@ -27,6 +27,7 @@ import {WalletState} from "@interchain-kit/core";
 import {stringTruncateFromCenter} from "../../utils/strings";
 import {useBalances} from "../../hooks/useBalances";
 import type {AssetBalance} from "../../hooks/useBalances";
+import {useAssetPrice} from "../../hooks/usePrices";
 import {useAsset} from "../../hooks/useAssets";
 import {isIbcDenom, isLpDenom} from "../../utils/denom";
 
@@ -92,9 +93,11 @@ const BalanceItem = ({asset, onClick}: BalanceItemProps) => {
         return prettyAmount(uAmountToBigNumberAmount(asset.amount, asset.decimals ?? 0))
     }, [asset.amount, asset.decimals])
 
+    // No price → "—", not "$0". A priced token with a zero balance still shows "$0".
+    const {hasPrice} = useAssetPrice(asset.denom)
     const formattedBalanceUSDValue = useMemo(() => {
-        return shortNumberFormat(asset.USDValue)
-    }, [asset.USDValue])
+        return hasPrice ? `$${shortNumberFormat(asset.USDValue)}` : '—'
+    }, [asset.USDValue, hasPrice])
 
     return (
         <Flex
@@ -156,8 +159,8 @@ const BalanceItem = ({asset, onClick}: BalanceItemProps) => {
                 <HighlightText fontSize="14px" fontFamily="mono">
                     {formattedBalanceAmount}
                 </HighlightText>
-                <HighlightText fontSize="13px" color="hg.text.faint">
-                    ${formattedBalanceUSDValue}
+                <HighlightText fontSize="13px" color="hg.text.faint" data-testid="balance-row-usd">
+                    {formattedBalanceUSDValue}
                 </HighlightText>
             </HStack>
         </Flex>

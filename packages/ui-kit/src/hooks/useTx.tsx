@@ -44,6 +44,10 @@ export interface TxFailureDetails {
     txHash?: string;
     /** The chain's or the signer's own message, before prettyError. */
     rawLog?: string;
+    /**
+     * The chain's code: from the block's result (the fee was spent), or from a broadcast the node refused
+     * before any block (`stage: 'chain'`, and `onBroadcast` was never called: no fee was charged).
+     */
     code?: number;
 }
 
@@ -352,6 +356,9 @@ const useTx = (chainName: string) => {
             : undefined
         let success = false;
         let broadcastHash: string | undefined;
+        // The broadcast itself was refused (code != 0 before a block): the chain's code and, when it
+        // gave one, its log. Nothing entered the mempool, so no fee was charged.
+        let refusal: { code: number; log?: string } | undefined;
         if (signingClient) {
             try {
                 // For IBC MsgTransfer (and similar) we must bypass amino and sign directly,
@@ -377,7 +384,12 @@ const useTx = (chainName: string) => {
                 setProgressTrack("Signing transaction")
                 const broadcastResult = await (activeClient as any).signAndBroadcast(address, msgs, fee, options?.memo ?? getDefaultTxMemo())
                 broadcastHash = broadcastResult?.transactionHash || undefined
-                if (options?.onBroadcast && broadcastHash) {
+                const response = broadcastResult?.broadcastResponse
+                if (response && typeof response.code === 'number' && response.code !== 0) {
+                    refusal = { code: response.code, log: typeof response.log === 'string' && response.log ? response.log : undefined }
+                }
+                // A refused transaction was never accepted, so there is nothing to follow: no onBroadcast.
+                if (options?.onBroadcast && broadcastHash && !refusal) {
                     options.onBroadcast(broadcastHash)
                 }
                 setProgressTrack("Waiting for confirmation")
@@ -428,7 +440,9 @@ const useTx = (chainName: string) => {
                 } else {
                     // Disconnect on any signer-related error — the signing client is out of sync
                     // with the wallet (e.g. account switched outside the UI between sessions).
-                    const errMsg = (e as any)?.message ?? "";
+                    // A refused broadcast makes wait() throw a bare "broadcast failed with code N": the
+                    // chain's log says why, so it takes the error's place.
+                    const errMsg = refusal?.log ?? (e as any)?.message ?? "";
                     const isSignerError = [
                         "Failed to retrieve account from signer",
                         "Signer address does not match",
@@ -446,7 +460,7 @@ const useTx = (chainName: string) => {
                         const stage: TxFailureStage = !broadcastHash
                             ? 'sign'
                             : errMsg.includes('not found within timeout') ? 'timeout' : 'chain'
-                        options.onFailure(prettyError(errMsg) || "Unknown error", {stage, txHash: broadcastHash, rawLog: errMsg || undefined})
+                        options.onFailure(prettyError(errMsg) || "Unknown error", {stage, txHash: broadcastHash, rawLog: errMsg || undefined, ...(refusal ? {code: refusal.code} : {})})
                     }
                 }
             }

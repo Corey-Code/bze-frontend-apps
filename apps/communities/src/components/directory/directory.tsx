@@ -121,19 +121,20 @@ export function Directory() {
     const clearSearch = () => onSearch("");
 
     const {assetsMap, isLoading, poolsMap, poolsDataMap, usdPricesMap, marketsDataMap} = useCommunitiesContext();
-    const {kits, denomRewards, stakingRewards} = useDirectoryData();
+    const {kits, denomRewards, poolSchedules, stakingRewards} = useDirectoryData();
     const quotes = useMemo(() => ({usdc: getUSDCDenom(), native: getChainNativeAssetDenom()}), []);
 
     const tokens = useMemo(() => filterAndSortFactoryTokens(Array.from(assetsMap.values())), [assetsMap]);
     const facts = useMemo(() => buildDirectoryFacts({
         tokens,
         denomRewards,
+        poolSchedules,
         stakingRewards,
         pools: poolsMap.values(),
         poolsData: poolsDataMap.values(),
         prices: usdPricesMap,
         quotes,
-    }), [tokens, denomRewards, stakingRewards, poolsMap, poolsDataMap, usdPricesMap, quotes]);
+    }), [tokens, denomRewards, poolSchedules, stakingRewards, poolsMap, poolsDataMap, usdPricesMap, quotes]);
 
     const matches = useMemo(() => filterSortTokens(tokens, state, facts), [tokens, state, facts]);
     const totalPages = getTotalPages(matches.length);

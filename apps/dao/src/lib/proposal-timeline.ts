@@ -33,7 +33,7 @@ export function describeExecutionError(error: string | null | undefined): string
     if (!error) return '';
     const text = error.trim();
     const known = Object.keys(EXECUTION_ERRORS).find((k) => text.toLowerCase().includes(k));
-    return known ? `${EXECUTION_ERRORS[known]} (${known})` : text;
+    return known ? EXECUTION_ERRORS[known] : text;
 }
 
 /**
@@ -87,12 +87,15 @@ function settleSteps(s: SettleAttempt, first: boolean): TimelineItem[] {
  * and the cleanup come from Scan, so a proposal read without Scan shows the first kinds only. A Scan that
  * lists every settle gives each its own step with its block and time; an older one gives only the latest
  * settle's block, so the settle and its result share it. While it votes, a proposal with actions also says until when
- * a failed execution could be retried; once it has failed, the chain's `retry_deadline` says it.
+ * a failed execution could be retried; once it has failed, the chain's `retry_deadline` says it. `closed` is when a
+ * finished proposal really closed (its first settle, or its cancel; `day` written by the caller): it decides whether
+ * the planned end was reached and dates the step; without it the planned end is compared with now.
  */
 export function buildTimeline(
     p: Pick<ProposalModel, 'status' | 'expedited' | 'daoType' | 'submitTime' | 'submitHeight' | 'votingEnd' | 'retryDeadline' | 'outcome'> & {msgs?: readonly unknown[]},
     params: (Pick<DaoParams, 'min_expedite_delay'> & Partial<Pick<DaoParams, 'execution_window'>>) | null,
     nowMs: number,
+    closed: {time: string; day: string} | null = null,
 ): TimelineItem[] {
     const items: TimelineItem[] = [];
     const heightOf = (h: string | null) => (h && /^\d+$/.test(h) ? Number(h) : null);
@@ -120,13 +123,18 @@ export function buildTimeline(
     }
 
     const ended = p.votingEnd !== null && new Date(p.votingEnd).getTime() <= nowMs;
-    // settled or cancelled before the planned end: that date was never reached
-    const closedEarly = p.status !== 'VOTING' && p.votingEnd !== null && !ended;
+    const closedAt = p.status !== 'VOTING' && closed ? new Date(closed.time).getTime() : NaN;
+    const known = !Number.isNaN(closedAt);
+    // settled or cancelled before the planned end: that date was never reached (by the real close time when known)
+    const closedEarly = p.status !== 'VOTING' && p.votingEnd !== null && (known ? closedAt < new Date(p.votingEnd).getTime() : !ended);
+    const cancelled = p.status === 'CANCELLED';
+    let earlyDetail = cancelled ? 'It was cancelled before then.' : 'It was settled early, once it met the expedite bars.';
+    if (known && closed?.day) earlyDetail = cancelled ? `Cancelled on ${closed.day}.` : `Settled early on ${closed.day}, once it met the expedite bars.`;
     items.push({
         kind: 'voting-end',
         label: closedEarly ? 'Planned voting end (not reached)' : ended || p.status !== 'VOTING' ? 'Voting ended' : 'Voting ends',
         time: p.votingEnd, height: null,
-        detail: closedEarly ? (p.status === 'CANCELLED' ? 'It was cancelled before then.' : 'It was settled early, once it met the expedite bars.') : '',
+        detail: closedEarly ? earlyDetail : '',
         upcoming: p.status === 'VOTING' && !ended,
     });
 
@@ -138,7 +146,7 @@ export function buildTimeline(
     const until = retryUntil(p, params);
     if (until) {
         items.push({
-            kind: 'retry-until', label: 'If the actions fail, anyone can retry until then', time: until, height: null,
+            kind: 'retry-until', label: 'If the actions fail, anyone can retry', time: until, height: null,
             detail: '', upcoming: true,
         });
     }
@@ -146,7 +154,7 @@ export function buildTimeline(
     const scan = p.outcome;
     // a cancelled proposal always shows it, with the block when Scan has it
     if (scan?.cancelledHeight || p.status === 'CANCELLED') {
-        items.push({kind: 'cancelled', label: 'Cancelled', time: null, height: scan?.cancelledHeight ?? null, detail: '', upcoming: false});
+        items.push({kind: 'cancelled', label: 'Cancelled', time: cancelled && known ? closed?.time ?? null : null, height: scan?.cancelledHeight ?? null, detail: '', upcoming: false});
     }
     const settles = scan?.settles ?? [];
     if (settles.length > 0) {
@@ -162,7 +170,7 @@ export function buildTimeline(
     } else {
         if (scan?.settledHeight) {
             items.push({
-                kind: 'settled', label: scan.expeditedEarly ? 'Settled early' : 'Settled', time: null, height: scan.settledHeight,
+                kind: 'settled', label: scan.expeditedEarly ? 'Settled early' : 'Settled', time: known ? closed?.time ?? null : null, height: scan.settledHeight,
                 detail: '', upcoming: false,
             });
         }

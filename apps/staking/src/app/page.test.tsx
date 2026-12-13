@@ -57,7 +57,7 @@ function renderPage() {
 
 function fullData(overrides: Record<string, unknown> = {}) {
     return {
-        stakingData: { averageApr: "10", unlockDuration: 14 },
+        stakingData: { averageApr: "10", unlockSeconds: 14 * 86400 },
         allValidators: [],
         myValidators: [],
         unbondingDelegations: [],

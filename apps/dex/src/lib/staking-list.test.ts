@@ -31,7 +31,7 @@ const bze = (n: number) => ({ denom: "ubze", amount: new BigNumber(n).shiftedBy(
 function native(staked: number, pending: number): NativeStakingData {
     return {
         averageApr: "12.5",
-        unlockDuration: "21",
+        unlockSeconds: 21 * 86_400,
         totalStaked: bze(1_000_000),
         minAmount: bze(0),
         averageDailyDistribution: bze(1_000),
@@ -219,18 +219,29 @@ describe("pageButtons", () => {
 });
 
 describe("formatLockPeriod", () => {
-    it.each([[21, "21d"], [1, "1d"], [0.25, "6h"], [600 / 86_400, "10m"], [1 / 86_400, "1m"]])("shows %s days as %s", (days, text) => {
+    it.each([
+        [21, "21 days"], [1, "1 day"], [3, "3 days"], [0.25, "6 hours"], [1 / 24, "1 hour"], [600 / 86_400, "10 min"], [1 / 86_400, "less than a minute"],
+    ])("shows %s days as %s", (days, text) => {
         expect(formatLockPeriod(days)).toBe(text);
     });
 
     it("has nothing to show without a lock", () => {
         expect(formatLockPeriod(0)).toBeUndefined();
     });
+
+    it.each([[-1], [NaN]])("has nothing to show for %s days", (days) => {
+        expect(formatLockPeriod(days)).toBeUndefined();
+    });
 });
 
 describe("native staking's lock", () => {
-    it("keeps an unbonding under a day, which the whole-day figure rounds to 0", () => {
-        const rows = buildStakingRows({ native: { ...native(0, 0), unlockDuration: "0", unlockSeconds: 600 }, nativeDenom: "ubze", simple: [], compounded: [] }, lookups);
-        expect(formatLockPeriod(byId(rows, "native").lockDays)).toBe("10m");
+    it("keeps an unbonding under a day", () => {
+        const rows = buildStakingRows({ native: { ...native(0, 0), unlockSeconds: 600 }, nativeDenom: "ubze", simple: [], compounded: [] }, lookups);
+        expect(formatLockPeriod(byId(rows, "native").lockDays)).toBe("10 min");
+    });
+
+    it("shows an hour-long unbonding as 1 hour", () => {
+        const rows = buildStakingRows({ native: { ...native(0, 0), unlockSeconds: 3600 }, nativeDenom: "ubze", simple: [], compounded: [] }, lookups);
+        expect(formatLockPeriod(byId(rows, "native").lockDays)).toBe("1 hour");
     });
 });

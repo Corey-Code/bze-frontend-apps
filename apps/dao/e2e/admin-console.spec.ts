@@ -329,3 +329,10 @@ test("nominate, then accept as the nominee: two wallets, each stopping before th
     await page.getByTestId("accept-submit").click();
     await expect(page.getByTestId("action-error")).toBeVisible({timeout: 20_000});
 });
+
+test("a DAO that does not exist shows the not found card", async ({page}) => {
+    await page.goto("/dao/9/admin");
+    await expect(page.getByTestId("not-found-card")).toContainText("DAO not found");
+    await expect(page.getByTestId("not-found-card")).toContainText("We couldn't find one for this link. It may be on mainnet or testnet only.");
+    await expect(page.getByTestId("not-found-card").getByRole("link", {name: "All DAOs"})).toHaveAttribute("href", "/");
+});

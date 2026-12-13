@@ -1,6 +1,6 @@
 import type { ScanDaoHit, ScanDaos } from './dao-name-search'
 
-/** BZE Scan's DAO list through the Factory's own `/api/scan/daos` route (the browser side). */
+/** BZE Scan's DAO list through the Factory's own `/api/scan/*` route (the browser side). */
 export function createBrowserScanDaos(get: typeof fetch = (...a) => fetch(...a)): ScanDaos {
     let probe: Promise<'yes' | 'no' | 'unknown'> | undefined
     return {

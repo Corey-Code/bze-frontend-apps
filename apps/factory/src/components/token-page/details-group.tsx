@@ -14,7 +14,10 @@ import { officialHref } from '@/lib/registry-entry'
 import type { AdminState } from '@/lib/workspace'
 import { ActionGroup, ActionItem, ItemButton, ItemLink, type GroupProps } from './action-group'
 
-/** Name and description in wallets: today's MetadataCard, editable by the admin, read-only for others. */
+/**
+ * Name and description in wallets: the MetadataCard. The admin's "Edit" opens it on the form;
+ * everyone else gets "View" and reads it.
+ */
 function MetadataItem({ asset, access }: Pick<GroupProps, 'asset' | 'access'>) {
     const [isOpen, setIsOpen] = useState(false)
     const { metadata, isLoading, refresh } = useTokenMetadata(asset.denom)
@@ -25,19 +28,29 @@ function MetadataItem({ asset, access }: Pick<GroupProps, 'asset' | 'access'>) {
     }
     // While the admin query runs or failed, the card stays read-only.
     const cardAccess: AdminState = access === 'checking' ? 'unknown' : access
+    const isAdmin = access === 'admin'
 
     return (
         <ActionItem
             testId="metadata-item"
-            title="Name, logo, description"
+            title="Name and description"
             line={access === 'renounced' ? 'Frozen' : undefined}
             action={
                 <ItemButton onClick={() => setIsOpen(open => !open)} aria-expanded={isOpen}>
-                    {isOpen ? 'Close' : 'View'}
+                    {isOpen ? 'Close' : isAdmin ? 'Edit' : 'View'}
                 </ItemButton>
             }
         >
-            {isOpen && <MetadataCard asset={asset} metadata={metadata} isLoading={isLoading} access={cardAccess} onSaved={onSaved} />}
+            {isOpen && (
+                <MetadataCard
+                    asset={asset}
+                    metadata={metadata}
+                    isLoading={isLoading}
+                    access={cardAccess}
+                    onSaved={onSaved}
+                    startInEdit={isAdmin}
+                />
+            )}
         </ActionItem>
     )
 }

@@ -1,6 +1,6 @@
 import BigNumber from "bignumber.js";
 import {StakingRewardParticipantSDKType, StakingRewardSDKType} from "@bze/bzejs/bze/rewards/store";
-import {calculateRewardsStakingPendingRewards, removeLeadingZeros} from "@bze/bze-ui-kit";
+import {calculateRewardsStakingPendingRewards, durationText, removeLeadingZeros} from "@bze/bze-ui-kit";
 import type {
     AddressRewardsStaking,
     DenomRewardCoin,
@@ -119,13 +119,11 @@ const aprOf = (daily: BigNumber, staked: BigNumber): number | undefined => {
 
 const DAY_SECONDS = 86_400;
 
-/** A lock in days as "21d", or "6h" / "10m" under a day; undefined for no lock. */
+/** A lock in days in the shared duration text ("21 days", "1 hour", "10 min"); undefined for no lock. */
 export const formatLockPeriod = (days: number): string | undefined => {
     if (!(days > 0)) return undefined;
-    if (days >= 1) return `${Math.round(days)}d`;
-    const hours = days * 24;
-    if (hours >= 1) return `${Math.round(hours)}h`;
-    return `${Math.max(1, Math.round(hours * 60))}m`;
+    // Rounded so float error (3599.9999 s) never turns "1 hour" into "59 min".
+    return durationText(Math.round(days * DAY_SECONDS));
 };
 
 function nativeRow(data: NativeStakingData, denom: string, lk: StakingLookups): StakingRow {
@@ -162,8 +160,8 @@ function nativeRow(data: NativeStakingData, denom: string, lk: StakingLookups): 
         daily: [{denom, amount: data.averageDailyDistribution.amount.toFixed(0)}],
         totalStaked: total.toFixed(0),
         totalStakedUsd: lk.usdValue(denom, total),
-        // a testnet's unbonding can be minutes, which the whole-day `unlockDuration` rounds to 0
-        lockDays: data.unlockSeconds !== undefined ? data.unlockSeconds / DAY_SECONDS : Number(data.unlockDuration) || 0,
+        // a testnet's unbonding can be minutes: keep the fraction of a day
+        lockDays: (data.unlockSeconds ?? 0) / DAY_SECONDS,
         minStake: '0',
         position,
         searchTerms: [lk.ticker(denom)],

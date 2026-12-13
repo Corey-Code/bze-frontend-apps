@@ -3,15 +3,15 @@
 import {useState} from 'react';
 import {Box, Button, chakra, Flex} from '@chakra-ui/react';
 import {LuChevronDown, LuInfo} from 'react-icons/lu';
-import type {GovParams} from '@bze/bze-ui-kit';
-import {fractionPct, votingPeriodText} from '@/lib/governance/format';
+import {protoDurationText, type GovParams} from '@bze/bze-ui-kit';
+import {fractionPct} from '@/lib/governance/format';
 
 // How voting works, from the chain's params. A strip on desktop; on phone it
 // collapses behind "How voting works".
 
 export function RulesStrip({params}: {params: GovParams}) {
     const [open, setOpen] = useState(false);
-    const period = votingPeriodText(params.voting_period);
+    const period = protoDurationText(params.voting_period);
 
     // Every text piece is one string literal: SWC can drop the space between an
     // expression and wrapped JSX text in the production build.

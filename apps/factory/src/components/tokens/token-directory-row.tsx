@@ -6,6 +6,7 @@ import { Box, Button, chakra, Flex, Grid, HStack, IconButton, LinkBox, LinkOverl
 import { LuChevronRight, LuCopy, LuRefreshCw } from 'react-icons/lu'
 import { Shimmer, StatusPill, TokenLogo, prettyAmount, uAmountToBigNumberAmount, useToast } from '@bze/bze-ui-kit'
 import { workspaceHref } from '@/lib/workspace'
+import { TokenDisc } from '@/components/ui/token-disc'
 import { AdminBadge, TokenRow, shortFactoryDenom, stakeText } from '@/lib/tokens-directory'
 
 function AdminPill({ badge, onRetry }: { badge: AdminBadge; onRetry: () => void }) {
@@ -92,7 +93,7 @@ export function TokenDirectoryRow({ row, admin, phoneOnly = false, isStakeLoadin
                 rowGap="10px"
                 alignItems="center"
             >
-                <TokenLogo src={asset.logo} symbol={asset.ticker} size="10" circular={true} />
+                <TokenLogo src={asset.logo} symbol={asset.ticker} size="10" circular={true} customFallback={<TokenDisc ticker={asset.ticker} size={40} />} />
                 <VStack align="start" gap="2px" minW={0}>
                     <HStack gap="8px" minW={0} maxW="full" flexWrap="wrap">
                         <LinkOverlay asChild>

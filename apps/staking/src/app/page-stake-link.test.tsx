@@ -64,7 +64,7 @@ beforeEach(() => {
         isLoading: false,
         reload: vi.fn(),
         fullData: {
-            stakingData: { averageApr: "10", unlockDuration: 14 },
+            stakingData: { averageApr: "10", unlockSeconds: 14 * 86400 },
             allValidators: [{ operator_address: ALICE, description: { moniker: "Alice Node" } }],
             myValidators: [],
             unbondingDelegations: [],

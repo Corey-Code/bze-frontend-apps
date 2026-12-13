@@ -85,7 +85,7 @@ export function FeeSettingsItem({ asset, access }: { asset: Asset; access: Admin
                 <Setting
                     testId="fee-setting-pool"
                     label="Community pool"
-                    value={hasPool ? truncateAddress(current.communityPool) : 'None: these fees are burned'}
+                    value={hasPool ? truncateAddress(current.communityPool) : 'None'}
                     title={hasPool ? current.communityPool : undefined}
                     text={`The address that receives these fees. Without one they are burned.`}
                 />

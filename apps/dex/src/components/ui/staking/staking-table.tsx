@@ -91,7 +91,7 @@ export const statusText = (row: StakingRow) => {
     }
 };
 
-/** "Unlock 7d · Min 100 BZE · Running" — the same facts for every reward, under its name (no minimum, no "Min"). */
+/** "Unlock 7 days · Min 100 BZE · Running" — the same facts for every reward, under its name (no minimum, no "Min"). */
 const SpecLine = ({row, staked}: { row: StakingRow; staked?: boolean }) => {
     const {short} = useCoinText();
     const parts = [

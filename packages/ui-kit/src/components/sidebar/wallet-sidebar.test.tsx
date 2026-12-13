@@ -42,6 +42,11 @@ vi.mock('../../constants/cross_chain', async (importActual) => ({
 }));
 vi.mock('./buy-form', () => ({ BuyForm: () => null }));
 vi.mock('./bridge-form', () => ({ BridgeForm: () => null }));
+// Whether each balance row's token has a USD price; priced unless a test says otherwise.
+const { priced } = vi.hoisted(() => ({ priced: { denoms: null as string[] | null } }));
+vi.mock('../../hooks/usePrices', () => ({
+    useAssetPrice: (denom: string) => ({ hasPrice: priced.denoms === null || priced.denoms.includes(denom) }),
+}));
 
 import BigNumber from 'bignumber.js';
 import { createHiveGlowSystem } from '../../theme';
@@ -213,5 +218,40 @@ describe('Balance row Send', () => {
         expect(rules).toMatch(/opacity:\s*1/);
         expect(rules).toMatch(/@media[^{]*min-width[^{]*\{[^}]*opacity:\s*0/);
         expect(rules).toMatch(/\.group:is\(:hover/);
+    });
+});
+
+describe('Balance row USD value', () => {
+    const balance = (denom: string, ticker: string, amount: number, usd: number) => ({
+        denom, ticker, name: `${ticker} token`, logo: '', decimals: 6, verified: true, type: 'factory',
+        amount: new BigNumber(amount), USDValue: new BigNumber(usd),
+    });
+
+    beforeEach(() => {
+        wallet.status = WalletState.Connected;
+        priced.denoms = ['ubze', 'uusdc'];
+    });
+
+    afterEach(() => {
+        priced.denoms = null;
+    });
+
+    const usdOf = (ticker: string) => {
+        const row = screen.getAllByTestId('balance-row').find((r) => within(r).queryByText(ticker));
+        return within(row!).getByTestId('balance-row-usd').textContent;
+    };
+
+    it('shows "—" for a token without a price, whatever its balance', () => {
+        held.balances = [balance('uvdl', 'VDL', 5_000_000, 0), balance('unone', 'NONE', 0, 0)];
+        render(<WalletSidebarContent />, { wrapper });
+        expect(usdOf('VDL')).toBe('—');
+        expect(usdOf('NONE')).toBe('—');
+    });
+
+    it('keeps "$0" for a priced token with a zero balance, and the value for a held one', () => {
+        held.balances = [balance('ubze', 'BZE', 0, 0), balance('uusdc', 'USDC', 12_000_000, 12)];
+        render(<WalletSidebarContent />, { wrapper });
+        expect(usdOf('BZE')).toBe('$0');
+        expect(usdOf('USDC')).toBe('$12');
     });
 });

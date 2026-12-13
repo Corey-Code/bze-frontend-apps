@@ -73,9 +73,9 @@ describe("which actions are offered (status x voting_ended x expedite_settleable
                         // cancel: the proposer only, while voting and before the end
                         expect(view.cancel !== null).toBe(voting && !ended && role === "proposer");
 
-                        // clean up: finished proposals only
-                        expect(view.cleanup !== null).toBe(["REJECTED", "EXECUTED", "EXPIRED", "CANCELLED"].includes(status));
-                        if (view.cleanup) expect(view.cleanup.enabled).toBe(connected);
+                        // clean up: finished proposals only, and only offered to a connected wallet
+                        expect(view.cleanup !== null).toBe(connected && ["REJECTED", "EXECUTED", "EXPIRED", "CANCELLED"].includes(status));
+                        if (view.cleanup) expect(view.cleanup.enabled).toBe(true);
                     });
                 }
             }
@@ -124,6 +124,7 @@ describe("gas", () => {
         expect(view.settle).toMatchObject({enabled: false, reason: "Your wallet has no balance to pay the network fee."});
         const done = proposalActions(input({model: model({status: "EXECUTED"}), gas: none}));
         expect(done.cleanup?.enabled).toBe(false);
+        expect(done.cleanup?.reason).toBe("Your wallet has no balance to pay the network fee.");
     });
 
     it("an empty native balance is fine when the fee token has funds, and loading is not zero", () => {
