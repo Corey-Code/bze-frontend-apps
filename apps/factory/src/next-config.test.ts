@@ -1,5 +1,8 @@
 import { describe, it, expect } from "vitest";
-import nextConfig from "../next.config";
+import buildNextConfig from "../next.config";
+
+// Called with a non-build phase: the build guard only fires for `next build`.
+const nextConfig = buildNextConfig("phase-development-server");
 
 describe("next.config redirects", () => {
     it("sends the old /denom-reward directory and token page to /rewards, not permanent", async () => {

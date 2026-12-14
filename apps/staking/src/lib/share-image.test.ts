@@ -5,7 +5,10 @@ import {readFileSync} from "node:fs";
 import {join} from "node:path";
 import {describe, expect, it} from "vitest";
 
-import nextConfig from "../../next.config";
+import buildNextConfig from "../../next.config";
+
+// Called with a non-build phase: the build guard only fires for `next build`.
+const nextConfig = buildNextConfig("phase-development-server");
 import {SHARE_IMAGE} from "./share-image";
 
 // Vitest runs from the app's directory.

@@ -13,6 +13,6 @@ export function assertUsdTokenForBuild(phase: string, env: Record<string, string
     if ((env[USD_TOKEN_ENV] ?? '').trim() !== '') return;
     throw new Error(
         `${USD_TOKEN_ENV} is empty. The build refuses to run without the USD token, because the app would ship without any USD values. ` +
-        `Set it in the build env (see .env.dist).`
+        `Set it in the build env of this app (the deploy build.env, or .env for a local build; .env.dist lists it).`
     );
 }
