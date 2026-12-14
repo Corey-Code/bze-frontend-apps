@@ -2,7 +2,7 @@ import type { NextConfig } from "next";
 import { createRequire } from "module";
 import path from "path";
 import { fileURLToPath } from "url";
-import { SHARE_IMAGE_PATH, SHARE_IMAGE_VERSION_ENV, shareImageVersion } from "@bze/bze-ui-kit/server";
+import { SHARE_IMAGE_PATH, SHARE_IMAGE_VERSION_ENV, assertUsdTokenForBuild, shareImageVersion } from "@bze/bze-ui-kit/server";
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -78,4 +78,8 @@ const nextConfig: NextConfig = {
     },
 };
 
-export default nextConfig;
+// `next build` fails without the USD token (never `next dev`).
+export default (phase: string): NextConfig => {
+    assertUsdTokenForBuild(phase);
+    return nextConfig;
+};
