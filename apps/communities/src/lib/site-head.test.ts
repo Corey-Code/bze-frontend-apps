@@ -5,7 +5,10 @@ import {createHash} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {join} from "node:path";
 
-import nextConfig from "../../next.config";
+import buildNextConfig from "../../next.config";
+
+// Called with a non-build phase: the build guard only fires for `next build`.
+const nextConfig = buildNextConfig("phase-development-server");
 import {isTestnetBuild, SITE_OG_IMAGE} from "./site-head";
 
 // Vitest runs from the app's directory.
