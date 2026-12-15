@@ -22,6 +22,8 @@ function fakeFeed(programs: { reward_id: string; staking_denom: string }[] = [])
 }
 
 describe("useTokenTxFeed", () => {
+    afterEach(() => vi.restoreAllMocks());
+
     it("reports the blocks with a transaction touching the token, and only those", async () => {
         const {push, wrapper} = fakeFeed();
         const onTokenTx = vi.fn();
@@ -45,6 +47,51 @@ describe("useTokenTxFeed", () => {
 
         expect(onTokenTx.mock.calls).toEqual([[21], [22]]);
         expect(loadPrograms).toHaveBeenCalledTimes(1);
+    });
+
+    it("an exit of a program the list did not hold is asked about again on the next such block (the read may have failed empty)", async () => {
+        const {push, loadPrograms, wrapper} = fakeFeed([]);
+        const onTokenTx = vi.fn();
+        renderHook(() => useTokenTxFeed(TOKEN, onTokenTx), {wrapper});
+
+        const exit = [event("bze.rewards.StakingRewardExitEvent", {reward_id: "\"7\""})];
+        await push(newBlock(30, exit));
+        loadPrograms.mockResolvedValue([{reward_id: "7", staking_denom: TOKEN}]);
+        await push(newBlock(31, exit));
+
+        expect(loadPrograms).toHaveBeenCalledTimes(2);
+        expect(onTokenTx.mock.calls).toEqual([[31]]);
+    });
+
+    it("a failed read of the programs is tried again on the next such block", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        const {push, loadPrograms, wrapper} = fakeFeed([{reward_id: "7", staking_denom: TOKEN}]);
+        loadPrograms.mockRejectedValueOnce(new Error("node down"));
+        const onTokenTx = vi.fn();
+        renderHook(() => useTokenTxFeed(TOKEN, onTokenTx), {wrapper});
+
+        const exit = [event("bze.rewards.StakingRewardExitEvent", {reward_id: "\"7\""})];
+        await push(newBlock(40, exit));
+        await push(newBlock(41, exit));
+
+        expect(loadPrograms).toHaveBeenCalledTimes(2);
+        expect(onTokenTx.mock.calls).toEqual([[41]]);
+    });
+
+    it("hooks hearing the same block share one read of the programs", async () => {
+        const {push, loadPrograms, wrapper} = fakeFeed([{reward_id: "7", staking_denom: TOKEN}]);
+        const first = vi.fn();
+        const second = vi.fn();
+        renderHook(() => {
+            useTokenTxFeed(TOKEN, first);
+            useTokenTxFeed(TOKEN, second);
+        }, {wrapper});
+
+        await push(newBlock(50, [event("bze.rewards.StakingRewardExitEvent", {reward_id: "\"7\""})]));
+
+        expect(loadPrograms).toHaveBeenCalledTimes(1);
+        expect(first.mock.calls).toEqual([[50]]);
+        expect(second.mock.calls).toEqual([[50]]);
     });
 
     it("unsubscribes on unmount", () => {
@@ -87,12 +134,13 @@ describe("token page live updates (Staked + activity)", () => {
         }, {wrapper});
 
         // One activity refetch = the token's Scan reads + the stake exits.
-        const refetches = () => invalidate.mock.calls.filter(([filters]) =>
-            JSON.stringify(filters?.queryKey) === JSON.stringify(scanKeys.token(TOKEN))).length;
+        const refetchesOf = (denom: string) => invalidate.mock.calls.filter(([filters]) =>
+            JSON.stringify(filters?.queryKey) === JSON.stringify(scanKeys.token(denom))).length;
+        const refetches = () => refetchesOf(TOKEN);
         const exitRefetches = () => invalidate.mock.calls.filter(([filters]) =>
             JSON.stringify(filters?.queryKey) === JSON.stringify(scanKeys.stakeExits())).length;
 
-        return {push, reloadStaked, refetches, exitRefetches, scanTxs, ...view};
+        return {push, reloadStaked, refetches, refetchesOf, exitRefetches, scanTxs, wrapper, ...view};
     }
 
     const advance = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
@@ -149,6 +197,63 @@ describe("token page live updates (Staked + activity)", () => {
         expect(page.reloadStaked).not.toHaveBeenCalled();
         expect(page.refetches()).toBe(0);
         expect(page.scanTxs).not.toHaveBeenCalled();
+    });
+
+    it("two activity lists of one token share one updater: one Scan check and one refetch per burst, at the same delays", async () => {
+        const page = renderPage(() => 99);
+        // a page can mount the activity twice (the snippet and the list)
+        renderHook(() => useLiveTokenActivity(TOKEN), {wrapper: page.wrapper});
+
+        await page.push(newBlock(100, [transfer(`5${TOKEN}`)]));
+        await advance(2_999);
+        expect(page.scanTxs).not.toHaveBeenCalled();
+        await advance(1);
+        expect(page.scanTxs).toHaveBeenCalledTimes(1);
+        expect(page.refetches()).toBe(0);
+
+        // Scan was behind: the one later refetch
+        await advance(5_000);
+        expect(page.refetches()).toBe(1);
+        expect(page.exitRefetches()).toBe(1);
+        await advance(60_000);
+        expect(page.refetches()).toBe(1);
+        expect(page.scanTxs).toHaveBeenCalledTimes(1);
+    });
+
+    it("a list that closes leaves the other one's pending update alone; the last one closing drops it", async () => {
+        const page = renderPage(() => 100);
+        const other = renderHook(() => useLiveTokenActivity(TOKEN), {wrapper: page.wrapper});
+
+        await page.push(newBlock(100, [transfer(`5${TOKEN}`)]));
+        other.unmount();
+        await advance(3_000);
+        expect(page.refetches()).toBe(1);
+        expect(page.scanTxs).toHaveBeenCalledTimes(1);
+
+        // the other way round: the page's own hook closes first, the second list still gets its update
+        const again = renderHook(() => useLiveTokenActivity(TOKEN), {wrapper: page.wrapper});
+        await page.push(newBlock(100, [transfer(`5${TOKEN}`)]));
+        page.unmount();
+        await advance(3_000);
+        expect(page.refetches()).toBe(2);
+
+        // and once the last one closes, a pending update is dropped
+        await page.push(newBlock(100, [transfer(`5${TOKEN}`)]));
+        again.unmount();
+        await advance(60_000);
+        expect(page.refetches()).toBe(2);
+    });
+
+    it("a token's updater is its own: another token on the same page refetches separately", async () => {
+        const OTHER = "factory/bze1owner/uother";
+        const page = renderPage(() => 100);
+        renderHook(() => useLiveTokenActivity(OTHER), {wrapper: page.wrapper});
+
+        await page.push(newBlock(100, [transfer(`5${OTHER}`)]));
+        await advance(60_000);
+        expect(page.refetches()).toBe(0);
+        expect(page.refetchesOf(OTHER)).toBe(1);
+        expect(page.scanTxs).toHaveBeenCalledTimes(1);
     });
 
     it("drops pending updates when the page closes", async () => {

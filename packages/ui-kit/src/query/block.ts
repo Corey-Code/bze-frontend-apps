@@ -4,12 +4,13 @@ import {getRestClient} from "./client";
 import BigNumber from "bignumber.js";
 import {BlockResults} from "../types/block";
 import {getSettings} from "../storage/settings";
-import {getExplorerBaseURL} from "../constants/chain";
+import {getExplorerBaseURL, isTestnetChain} from "../constants/chain";
 
 type FailoverBlockTimes = {
     [key: string]: string;
 };
 
+/** Mainnet block times kept in the code: public nodes pruned these heights long ago. */
 const FAILOVER_BLOCKTIMES: FailoverBlockTimes = {
     "9334084": "2023-12-07T14:30:55.034845214Z",
     "4423602": "2023-01-18T07:51:31.391193017Z",
@@ -73,7 +74,11 @@ export async function getBlockDetailsByHeight(height: BigNumber): Promise<GetBlo
 
 type ScanBlockRead = { time: Date } | { time?: undefined; notIndexed: boolean };
 
-/** The block time from BZE Scan (GET /api/v1/blocks/:height; Scan sends CORS, so the browser calls it directly). */
+/**
+ * The block time from BZE Scan (GET /api/v1/blocks/:height), called by the browser directly. The
+ * explorer's proxy sends CORS headers for any origin on every /api/v1/* answer, a 404 included, so
+ * the browser can read it from any app. A network failure counts as "Scan unreachable".
+ */
 async function readScanBlockTime(height: string): Promise<ScanBlockRead> {
     try {
         const resp = await fetch(`${getExplorerBaseURL()}/api/v1/blocks/${height}`);
@@ -98,10 +103,16 @@ async function readScanBlockTime(height: string): Promise<ScanBlockRead> {
  * have it (a pruned node answers an error for old heights). Times are cached for good. A height
  * the node pruned and Scan answers 404 for is marked missing and not asked again for a while;
  * anything else (network errors, Scan errors, a height not reached yet) is asked again next time.
+ * On mainnet a height with a built-in time (`FAILOVER_BLOCKTIMES`) is answered from it at once: the
+ * time of a block never changes, so nobody is asked. A testnet has other blocks at those heights,
+ * so there the node is still asked first.
  */
 export async function getBlockTimeByHeight(height: BigNumber): Promise<Date | undefined> {
     const key = height.toFixed(0);
     const failover = key in FAILOVER_BLOCKTIMES ? new Date(FAILOVER_BLOCKTIMES[key]) : undefined;
+    if (failover && !isTestnetChain()) {
+        return failover;
+    }
 
     const cachedScanTime = getFromLocalStorage(`${SCAN_BLOCK_TIME_KEY}${key}`);
     if (null !== cachedScanTime) {

@@ -13,8 +13,8 @@ import {
 } from "../types/dao";
 
 // x/dao queries (chain v8.3.0) over the REST gateway with a raw fetch: the
-// gateway wants repeated `statuses=` parameters and the join-record source
-// (`sr/1`) in the query string, both of which this file builds itself.
+// gateway wants repeated `statuses=` parameters in the query string, which
+// this file builds itself.
 //
 // Like the gov queries these throw on a network or HTTP failure, so a page
 // can show its error state. The chain's "not found" (HTTP 404) becomes null
@@ -193,13 +193,6 @@ export const getDaoVotingPower = async (daoId: string | number | bigint, address
 /** The source key of a staking reward (`sr/{id}`) or a Denom Reward (`dr/{staking denom}`). */
 export const daoStakingRewardSource = (rewardId: string): string => `sr/${rewardId}`;
 export const daoDenomRewardSource = (stakingDenom: string): string => `dr/${stakingDenom}`;
-
-/**
- * The height an address joined a source at (`sr/{reward_id}` or
- * `dr/{staking_denom}`); null when there is no record.
- */
-export const getDaoJoinRecord = async (source: string, address: string): Promise<string | null> =>
-    (await getJson<{height: string}>('join_record', [['source', source], ['address', address]], true))?.height ?? null;
 
 const supportByEndpoint = new Map<string, Promise<boolean>>();
 

@@ -209,6 +209,19 @@ describe('prettyError — broadcast refusals', () => {
     it('still maps every key when the chain log is the whole text (the old text was "broadcast failed with code N")', () => {
         expect(prettyError('broadcast failed with code 7')).toMatch(/fee token may not have enough liquidity/)
     })
+
+    // Code 7 with a log: the "broadcast failed with code 7" key only stands in for an empty log,
+    // so the chain's own words decide the text.
+    it('maps the fee-token refusal (code 7) by its log, not by the bare-code key', () => {
+        const log = 'factory/bze1owner/uhoney can be used to pay for fees only if enough liquidity is available: invalid request'
+        expect(prettyError(log)).toBe('Your selected fee token does not have enough liquidity. Please switch to the native token in Settings.')
+    })
+
+    it('does not blame the fee token for another code-7 refusal that has a log', () => {
+        const log = 'decoding bech32 failed: invalid checksum: invalid address'
+        expect(prettyError(log)).toBe(log)
+        expect(prettyError(log)).not.toMatch(/fee token/)
+    })
 })
 
 describe('prettyError — redelegation (x/staking)', () => {

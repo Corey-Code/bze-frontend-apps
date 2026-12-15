@@ -94,7 +94,8 @@ interface PayPanelProps {
     feeFirst?: boolean;
 }
 
-function PanelShell({ children }: { children: React.ReactNode }) {
+/** The "You will pay" box itself: the frame and its heading, around the rows or an empty-state line. */
+export function PanelShell({ children }: { children: React.ReactNode }) {
     return (
         <VStack
             as="section"

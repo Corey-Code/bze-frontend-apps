@@ -55,6 +55,29 @@ describe("useDaoAdmin", () => {
         expect(services.isSupported).not.toHaveBeenCalled();
     });
 
+    it("a new services object on every render does not start the lookup again", async () => {
+        // a plain address is never cached, so a second lookup would reach byAddress again
+        const byAddress = vi.fn(async () => null);
+        const {result, rerender} = renderHook(() => useDaoAdmin(PLAIN, make({byAddress})));
+        await waitFor(() => expect(result.current.lookup?.status).toBe("none"));
+        rerender();
+        rerender();
+        await new Promise((r) => setTimeout(r, 20));
+        expect(byAddress).toHaveBeenCalledTimes(1);
+        expect(result.current.lookup?.status).toBe("none");
+    });
+
+    it("the services of the render that asked are the ones used when the address changes", async () => {
+        const first = make({byAddress: vi.fn(async () => null)});
+        const second = make({byAddress: vi.fn(async () => DAO)});
+        const {result, rerender} = renderHook(({a, s}) => useDaoAdmin(a, s), {initialProps: {a: PLAIN, s: first}});
+        await waitFor(() => expect(result.current.lookup?.status).toBe("none"));
+        rerender({a: DAO_ADDRESS, s: second});
+        await waitFor(() => expect(result.current.dao).toEqual(DAO));
+        expect(first.byAddress).toHaveBeenCalledTimes(1);
+        expect(second.byAddress).toHaveBeenCalledWith(DAO_ADDRESS);
+    });
+
     it("follows the address asked last, not the slower earlier answer", async () => {
         let releaseA: (d: Dao | null) => void = () => {};
         const services = make({

@@ -114,7 +114,78 @@ describe("createBrandKitCache", () => {
     });
 });
 
+describe("createBrandKitCache: callers asking at the same time", () => {
+    it("share one query per denom", async () => {
+        let release: (kit: DenomBranding | null) => void = () => {};
+        const fetchKit = vi.fn(() => new Promise<DenomBranding | null>((resolve) => { release = resolve; }));
+        const cache = createBrandKitCache(fetchKit, 1000, () => 0);
+
+        const first = cache.get("factory/a/u");
+        const second = cache.get("factory/a/u");
+        release(KIT);
+        expect(await first).toBe(KIT);
+        expect(await second).toBe(KIT);
+        expect(fetchKit).toHaveBeenCalledTimes(1);
+    });
+
+    it("a shared query that fails gives null to both and is asked again next time", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        let fail: (e: Error) => void = () => {};
+        const fetchKit = vi.fn()
+            .mockImplementationOnce(() => new Promise<DenomBranding | null>((_, reject) => { fail = reject; }))
+            .mockResolvedValueOnce(KIT);
+        const cache = createBrandKitCache(fetchKit, 1000, () => 0);
+
+        const first = cache.get("factory/a/u");
+        const second = cache.get("factory/a/u");
+        fail(new Error("501"));
+        expect(await first).toBeNull();
+        expect(await second).toBeNull();
+        expect(await cache.get("factory/a/u")).toBe(KIT);
+        expect(fetchKit).toHaveBeenCalledTimes(2);
+    });
+});
+
+describe("a query that throws at once", () => {
+    it("is not kept by the per-denom cache", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        const fetchKit = vi.fn<(denom: string) => Promise<DenomBranding | null>>()
+            .mockImplementationOnce(() => { throw new Error("no client"); })
+            .mockResolvedValueOnce(KIT);
+        const cache = createBrandKitCache(fetchKit, 1000, () => 0);
+
+        expect(await cache.get("factory/a/u")).toBeNull();
+        expect(await cache.get("factory/a/u")).toBe(KIT);
+        expect(fetchKit).toHaveBeenCalledTimes(2);
+    });
+
+    it("is not kept by the list cache", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        const fetchAll = vi.fn<() => Promise<{denom: string; branding: DenomBranding}[]>>()
+            .mockImplementationOnce(() => { throw new Error("no client"); })
+            .mockResolvedValueOnce([{denom: "factory/a/u", branding: KIT}]);
+        const cache = createBrandKitListCache(fetchAll, 1000, () => 0);
+
+        expect((await cache.get()).size).toBe(0);
+        expect((await cache.get()).get("factory/a/u")).toBe(KIT);
+        expect(fetchAll).toHaveBeenCalledTimes(2);
+    });
+});
+
 describe("createBrandKitListCache", () => {
+    it("callers asking at the same time share one query", async () => {
+        let release: (records: {denom: string; branding: DenomBranding}[]) => void = () => {};
+        const fetchAll = vi.fn(() => new Promise<{denom: string; branding: DenomBranding}[]>((resolve) => { release = resolve; }));
+        const cache = createBrandKitListCache(fetchAll, 1000, () => 0);
+
+        const first = cache.get();
+        const second = cache.get();
+        release([{denom: "factory/a/u", branding: KIT}]);
+        expect((await first).get("factory/a/u")).toBe(KIT);
+        expect(await second).toBe(await first);
+        expect(fetchAll).toHaveBeenCalledTimes(1);
+    });
+
     it("maps every kit by denom and reuses the map within the TTL", async () => {
         let now = 0;
         const fetchAll = vi.fn().mockResolvedValue([{denom: "factory/a/u", branding: KIT}]);

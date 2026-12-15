@@ -4,7 +4,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
     Badge,
     Button,
-    chakra,
     Field,
     HStack,
     Input,
@@ -33,6 +32,7 @@ import { type WizardTxDone, useWizardTx } from '@/hooks/useWizardTx'
 import { AssetPicker } from '@/components/ui/asset-picker'
 import { validateAmount } from '@/components/token-wizard/validation'
 import {
+    PayPanelShell,
     PayPanel,
     Question,
     ReviewStep,
@@ -469,11 +469,9 @@ export function ListAirdrop({ initialDenom, onTarget }: ListAirdropProps) {
 
     // Nothing to pay yet: a short hint instead of an empty "You will pay" box.
     const aside = !listValid ? (
-        <VStack as="section" aria-label="You will pay" align="stretch" gap="12px" p="18px"
-            borderRadius="hg.lg" borderWidth="1px" borderColor="hg.hairline" bg="hg.card">
-            <chakra.h3 m="0" fontSize="14px" fontWeight="700">You will pay</chakra.h3>
+        <PayPanelShell>
             <Text fontSize="14px" color="fg.muted">Add wallets to see what you will pay.</Text>
-        </VStack>
+        </PayPanelShell>
     ) : (
         <PayPanel
             rows={[{ label: 'Sent to wallets', coin: { denom, amount: parsed.total } }]}
