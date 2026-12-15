@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ChakraProvider, defaultSystem } from "@chakra-ui/react";
 import type { MetadataSDKType } from "@bze/bzejs/cosmos/bank/v1beta1/bank";
@@ -183,6 +183,35 @@ describe("MetadataCard", () => {
         await userEvent.type(name, "TOK");
         expect(screen.queryByText(/Holders may confuse the two/)).not.toBeInTheDocument();
         expect(screen.getByRole("button", { name: "Review changes" })).toBeEnabled();
+    });
+
+    it("checks the name only when it changes: an old native name doesn't block a description edit", async () => {
+        renderCard("admin", { metadata: { ...onChain, name: "BeeZee" } });
+        await userEvent.click(screen.getByRole("button", { name: "Edit" }));
+        const name = screen.getByRole("textbox", { name: "Name" });
+        expect(name).toHaveValue("BeeZee");
+        await userEvent.click(name);
+        await userEvent.tab();
+        const description = screen.getByRole("textbox", { name: "Description" });
+        await userEvent.clear(description);
+        await userEvent.type(description, "New words");
+        expect(screen.queryByText(/native token/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/Holders may confuse the two/)).not.toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Review changes" })).toBeEnabled();
+    });
+
+    it("doesn't warn while an unchanged name matches a verified token or a pool share", async () => {
+        m.assets = [
+            { denom: "factory/bze1x/uvdl", ticker: "VDL", name: "Vidulum", verified: true },
+            { denom: "ulp_ibc/ATOM_ubze", ticker: "ATOM/BZE LP", name: "ATOM/BZE LP Shares", verified: true, type: "LP" },
+        ];
+        for (const current of ["Vidulum", "ATOM/BZE LP Shares"]) {
+            renderCard("admin", { metadata: { ...onChain, name: current } });
+            await userEvent.click(screen.getByRole("button", { name: "Edit" }));
+            expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue(current);
+            expect(screen.queryByText(/Holders may confuse the two/)).not.toBeInTheDocument();
+            cleanup();
+        }
     });
 
     it("saves the wizard's layout when the token has no metadata", async () => {

@@ -108,10 +108,12 @@ export function MetadataCard({
     const isAdmin = access === 'admin'
     const current: MetadataForm = { name: metadata?.name ?? asset.name, description: metadata?.description ?? '' }
 
-    // The create wizard's identity check on the new name: the native name blocks, a verified
-    // token's or a pool share's warns. The ticker can't change here, and the token is never
-    // compared with itself.
-    const identity = useTokenIdentity(form.name, '', asset.denom)
+    // The create wizard's identity check on a new name: the native name blocks, a verified
+    // token's or a pool share's warns. Only when the name changes (an untouched name, even an
+    // old "BeeZee", never blocks a description edit); the ticker can't change here, and the
+    // token is never compared with itself.
+    const nameChanged = form.name.trim() !== current.name.trim()
+    const identity = useTokenIdentity(nameChanged ? form.name : '', '', asset.denom)
     const errors = useMemo(() => ({
         name: validateName(form.name) || identity.nameError,
         description: validateDescription(form.description),
