@@ -7,8 +7,9 @@ import { minMaxHint } from '@/lib/format'
 export const MIN_DURATION_DAYS = 1
 export const MAX_DURATION_DAYS = 36500
 /**
- * Mirrors MsgCreateStakingReward's own validation in x/rewards (`lock > tenYearsInDays` is refused):
- * ten years in days, a constant in the chain's code, not a param, so there is nothing to query.
+ * Mirrors the chain constant `tenYearsInDays` (3,650) that x/rewards' MsgCreateStakingReward
+ * validation checks the lock against (`lock > tenYearsInDays` is refused). It is a constant in the
+ * chain's code, not a param, so there is nothing to query.
  */
 export const MAX_LOCK_DAYS = 3650
 /** StakingReward.min_stake is a uint64 in base units: the chain refuses anything above its maximum. */

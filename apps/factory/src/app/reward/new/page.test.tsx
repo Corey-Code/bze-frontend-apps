@@ -351,20 +351,36 @@ describe("Create a simple reward (/reward/new)", { timeout: 20_000 }, () => {
             expect(within(step("Rules")).queryByText("Min 0 · Max 3650 days.", { exact: true })).not.toBeInTheDocument();
         });
 
-        it("says when the chain's DAO minimum lock is above the 3,650-day maximum, whatever the lock", async () => {
-            daoParams.minLock = 4000;
-            const note = "A DAO needs a lock of at least 4,000 days, above the 3,650 days maximum, so stakers of this reward won't be able to vote in a DAO. The lock can't be changed later.";
-            queryParams.current = new URLSearchParams({ staking: "utok", lock: "4000" });
+        it("accepts a ?lock= of exactly 3,650 days and keeps 3,651 as an error", async () => {
+            queryParams.current = new URLSearchParams({ staking: "utok", lock: "3650" });
+            const first = renderPage();
+            await answerBudget("1", "10", "ubze");
+            expect(within(step("Rules")).getByLabelText(/Unstaking lock/)).toHaveValue("3650");
+            expect(within(step("Rules")).queryByText("Min 0 · Max 3650 days.", { exact: true })).not.toBeInTheDocument();
+            expect(button(step("Rules"), "Review reward")).toBeEnabled();
+            first.unmount();
+
+            queryParams.current = new URLSearchParams({ staking: "utok", lock: "3651" });
             renderPage();
             await answerBudget("1", "10", "ubze");
-            expect(within(step("Rules")).getByLabelText(/Unstaking lock/)).toHaveValue("4000");
-            expect(await within(step("Rules")).findByText(note)).toHaveAttribute("role", "status");
+            expect(within(step("Rules")).getByLabelText(/Unstaking lock/)).toHaveValue("3651");
             expect(within(step("Rules")).getByText("Min 0 · Max 3650 days.", { exact: true })).toBeVisible();
-            const lockInput = within(step("Rules")).getByLabelText(/Unstaking lock/);
-            await userEvent.clear(lockInput);
-            await userEvent.type(lockInput, "3650");
-            expect(within(step("Rules")).getByText(note)).toBeInTheDocument();
-            expect(within(step("Rules")).queryByText(/Stakers of this reward can vote/)).not.toBeInTheDocument();
+            expect(button(step("Rules"), "Review reward")).toBeDisabled();
+        });
+
+        it("normalises a ?lock= with leading zeros", async () => {
+            queryParams.current = new URLSearchParams({ staking: "utok", lock: "007" });
+            renderPage();
+            await answerBudget("1", "10", "ubze");
+            expect(within(step("Rules")).getByLabelText(/Unstaking lock/)).toHaveValue("7");
+        });
+
+        it("keeps a ?lock= too long for a number as handed over", async () => {
+            queryParams.current = new URLSearchParams({ staking: "utok", lock: "100000000000000000000000" });
+            renderPage();
+            await answerBudget("1", "10", "ubze");
+            expect(within(step("Rules")).getByLabelText(/Unstaking lock/)).toHaveValue("100000000000000000000000");
+            expect(within(step("Rules")).getByText("Min 0 · Max 3650 days.", { exact: true })).toBeVisible();
         });
 
         it("warns, without blocking, that a lock under the chain's minimum can't vote in a DAO", async () => {

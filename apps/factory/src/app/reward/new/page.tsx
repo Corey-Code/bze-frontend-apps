@@ -67,7 +67,10 @@ const TX_KIND = 'create-staking-reward'
  * silently starting at 0.
  */
 function initialLock(query: string | null): string {
-    return query?.trim() || '0'
+    const value = query?.trim() ?? ''
+    if (!value) return '0'
+    // "007" → "7"; a digit string too long for a safe integer stays as typed (never "1e+23").
+    return /^\d+$/.test(value) && Number.isSafeInteger(Number(value)) ? String(Number(value)) : value
 }
 
 /**
@@ -76,16 +79,6 @@ function initialLock(query: string | null): string {
  * node without the DAO module). It never blocks.
  */
 function LockNote({ lockDays, minLock }: { lockDays?: number; minLock?: number }) {
-    // A minimum above the longest lock the chain accepts: no reward can qualify, whatever the field holds.
-    if (minLock !== undefined && minLock > MAX_LOCK_DAYS) {
-        const min = `${minLock.toLocaleString('en-US')} ${plural(minLock, 'day', 'days')}`
-        const max = `${MAX_LOCK_DAYS.toLocaleString('en-US')} days`
-        return (
-            <Text fontSize="13px" color="hg.warning.text" fontWeight="600" role="status" data-testid="lock-note">
-                {`A DAO needs a lock of at least ${min}, above the ${max} maximum, so stakers of this reward won't be able to vote in a DAO. The lock can't be changed later.`}
-            </Text>
-        )
-    }
     // Without a valid lock or a known minimum only the "can't be changed" line applies.
     if (minLock === undefined || lockDays === undefined) {
         return <Text fontSize="13px" color="hg.text.muted" data-testid="lock-note">The lock can&apos;t be changed later.</Text>
