@@ -12,7 +12,12 @@ import type { Asset } from "@bze/bze-ui-kit";
 const { mocks, MARKET, MARKET_ID } = vi.hoisted(() => {
     const BASE = "factory/bze1creator/utok";
     return {
-        mocks: { tx: vi.fn(), buy: [] as unknown[], sell: [] as unknown[], error: vi.fn() },
+        mocks: {
+            tx: vi.fn(), buy: [] as unknown[], sell: [] as unknown[], error: vi.fn(),
+            // trading fees and per-denom balances; a denom missing from balances holds plenty
+            fees: {} as Record<string, { denom: string; amount: string }>,
+            balances: {} as Record<string, string>,
+        },
         MARKET: { base: BASE, quote: "ubze" },
         MARKET_ID: `${BASE}/ubze`,
     };
@@ -42,15 +47,15 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => {
         useAssetsContext: () => ({ isLoadingData: false, isLoading: false }),
         useAsset: (denom: string) => ({ asset: assets[denom], isLoading: false }),
         useBalance: (denom: string) => ({ balance: { denom, amount: new BigNumber(0) } }),
-        useBalances: () => ({ getBalanceByDenom: (denom: string) => ({ denom, amount: new BigNumber("1000000000000") }) }),
+        useBalances: () => ({ getBalanceByDenom: (denom: string) => ({ denom, amount: new BigNumber(mocks.balances[denom] ?? "1000000000000") }) }),
         useAssetPrice: () => ({ totalUsdValue: () => new BigNumber(0), hasPrice: false }),
         useBZETx: () => ({ tx: mocks.tx }),
-        useTradingFees: () => ({ fees: {}, isLoading: false }),
+        useTradingFees: () => ({ fees: mocks.fees, isLoading: false }),
         useToast: () => ({ toast: { error: mocks.error, success: vi.fn(), info: vi.fn(), clickableSuccess: vi.fn() } }),
         useConnectionType: () => ({ connectionType: undefined }),
         useMaxSpendable: () => ({ inputValue: "0", displayAmount: new BigNumber(0), amount: new BigNumber(0), gasFee, isLoading: false }),
         useGasFeeEstimator: () => ({ estimate: () => gasFee }),
-        useFeeEstimate: () => ({ isPreferredSelected: false, isLoading: false }),
+        useFeeEstimate: (fee?: { denom: string; amount: string }) => ({ isPreferredSelected: false, isLoading: false, resolvedFee: fee }),
         usePausedMessages: () => ({ paused: [], isPaused: false }),
         useHaltedDenoms: () => ({
             haltedDenoms: new Set<string>(),
@@ -113,6 +118,8 @@ beforeEach(() => {
     mocks.error.mockReset();
     mocks.buy = [];
     mocks.sell = [];
+    mocks.fees = {};
+    mocks.balances = {};
     vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ tx_response: { events: [] } }) })));
 });
 
@@ -192,6 +199,102 @@ describe("limit order on a book with a single price level", () => {
         expect(msgs[0].typeUrl).toBe("/bze.tradebin.MsgFillOrders");
         expect(msgs[0].value.orderType).toBe("buy");
         expect(msgs[0].value.orders).toEqual([{ price: "2", amount: "500000" }]);
+    });
+});
+
+// At exactly the best opposite price the form sends a MsgCreateOrder (the chain fills that level
+// and rests the leftover); only a price beyond it sends MsgFillOrders. The chain charges a create
+// the taker fee when an opposite order rests at its price, so the balance check must use it too.
+describe("limit order at exactly the best opposite price", () => {
+    const HINT = "Your order first fills the orders already at this price. Anything left stays on the book as your order.";
+    const fees = { takerFee: { denom: "ubze", amount: "1000000" }, makerFee: { denom: "ubze", amount: "1" } };
+
+    it("a buy at the best ask is one MsgCreateOrder at that price for the full amount, with the hint", async () => {
+        mocks.sell = [sellLevel("1"), sellLevel("2")];
+        renderPage();
+
+        const form = await submit("Buy", "1", "3");
+
+        expect(within(form).getByText(HINT)).toBeInTheDocument();
+        await waitFor(() => expect(mocks.tx).toHaveBeenCalledTimes(1));
+        const msgs = sentMessages();
+        expect(msgs).toHaveLength(1);
+        expect(msgs[0].typeUrl).toBe("/bze.tradebin.MsgCreateOrder");
+        expect(msgs[0].value).toMatchObject({ orderType: "buy", price: "1", amount: "3000000" });
+    });
+
+    it("a sell at the best bid is one MsgCreateOrder at that price for the full amount, with the hint", async () => {
+        mocks.buy = [buyLevel("2"), buyLevel("1")];
+        renderPage();
+
+        const form = await submit("Sell", "2", "3");
+
+        expect(within(form).getByText(HINT)).toBeInTheDocument();
+        await waitFor(() => expect(mocks.tx).toHaveBeenCalledTimes(1));
+        const msgs = sentMessages();
+        expect(msgs).toHaveLength(1);
+        expect(msgs[0].typeUrl).toBe("/bze.tradebin.MsgCreateOrder");
+        expect(msgs[0].value).toMatchObject({ orderType: "sell", price: "2", amount: "3000000" });
+    });
+
+    it("a price short of the best level shows no hint", async () => {
+        mocks.sell = [sellLevel("2")];
+        renderPage();
+
+        const form = await submit("Buy", "1", "3");
+
+        await waitFor(() => expect(mocks.tx).toHaveBeenCalledTimes(1));
+        expect(within(form).queryByText(HINT)).toBeNull();
+    });
+
+    it("a buy at the best ask is checked against the taker fee", async () => {
+        mocks.sell = [sellLevel("1")];
+        mocks.fees = fees;
+        // 2 BZE spent: enough for the maker fee on top, not for the taker fee
+        mocks.balances = { ubze: "2500000" };
+        renderPage();
+
+        await submit("Buy", "1", "2");
+
+        await waitFor(() => expect(mocks.error).toHaveBeenCalledWith("Not enough BZE left for the network and trading fees"));
+        expect(mocks.tx).not.toHaveBeenCalled();
+    });
+
+    it("a sell at the best bid is checked against the taker fee", async () => {
+        mocks.buy = [buyLevel("1")];
+        mocks.fees = fees;
+        mocks.balances = { ubze: "500000" };
+        renderPage();
+
+        await submit("Sell", "1", "2");
+
+        await waitFor(() => expect(mocks.error).toHaveBeenCalledWith("Not enough BZE left for the network and trading fees"));
+        expect(mocks.tx).not.toHaveBeenCalled();
+    });
+
+    it("a price short of the best level is checked against the maker fee", async () => {
+        mocks.sell = [sellLevel("2")];
+        mocks.fees = fees;
+        mocks.balances = { ubze: "2500000" };
+        renderPage();
+
+        await submit("Buy", "1", "2");
+
+        await waitFor(() => expect(mocks.tx).toHaveBeenCalledTimes(1));
+        expect(mocks.error).not.toHaveBeenCalled();
+        expect(sentMessages()[0].typeUrl).toBe("/bze.tradebin.MsgCreateOrder");
+    });
+
+    it("a price beyond the best level fills it with MsgFillOrders", async () => {
+        mocks.buy = [buyLevel("2"), buyLevel("1")];
+        renderPage();
+
+        const form = await submit("Sell", "1.5", "0.5");
+
+        await waitFor(() => expect(mocks.tx).toHaveBeenCalledTimes(1));
+        expect(sentMessages()[0].typeUrl).toBe("/bze.tradebin.MsgFillOrders");
+        expect(sentMessages()[0].value.orders).toEqual([{ price: "2", amount: "500000" }]);
+        expect(within(form).queryByText(HINT)).toBeNull();
     });
 });
 

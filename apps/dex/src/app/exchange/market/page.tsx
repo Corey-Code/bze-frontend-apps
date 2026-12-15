@@ -40,6 +40,7 @@ import {AggregatedOrderSDKType, HistoryOrderSDKType, OrderSDKType} from "@bze/bz
 import {bze} from "@bze/bzejs";
 import BigNumber from "bignumber.js";
 import {FillOrderItem} from "@bze/bzejs/bze/tradebin/tx";
+import {FILLS_AT_PRICE_HINT, type OrderRoute, routeOrder} from "@/lib/order-route";
 import {LightweightChart} from "@/components/ui/trading/chart";
 import {balanceToFormValue, isPositiveOrderValue, orderPriceSent} from "@/lib/trading-form";
 import {isAboveChainMinPrice} from "@/lib/order-price";
@@ -512,57 +513,10 @@ const TradingPageContent = () => {
     }, [fetchChartData, marketId])
 
     //order submit functions
-    const getMatchingOrders = useCallback((orderType: string, uPrice: BigNumber, uAmount: BigNumber): AggregatedOrderSDKType[] => {
-        if (!activeOrders) return [];
+    const getOrderRoute = useCallback((orderType: string, uPrice: BigNumber, uAmount: BigNumber): OrderRoute<AggregatedOrderSDKType> | undefined => {
+        if (!activeOrders) return undefined;
 
-        if (uPrice.isNaN() || uPrice.lte(0) || uAmount.isNaN() || uAmount.lte(0)) {
-            return [];
-        }
-
-        const isBuy = orderType === ORDER_TYPE_BUY;
-        let toCheck: AggregatedOrderSDKType[];
-        if (isBuy) {
-            //reverse them to check from the lowest price to the highest one
-            //unpack in a new array to avoid reversing the original one
-            toCheck = [...activeOrders.sellOrders].reverse();
-        } else {
-            toCheck = activeOrders.buyOrders;
-        }
-
-        if (toCheck.length === 0) {
-            return [];
-        }
-
-        //check the provided price with the first order price in the order book
-        const firstOrderPrice = new BigNumber(toCheck[0].price);
-        if ((isBuy && firstOrderPrice.gte(uPrice)) || (!isBuy && firstOrderPrice.lte(uPrice))) {
-            return [];
-        }
-
-        let finishFunc = (p: BigNumber, c: string) => p.gt(c);
-        if (isBuy) {
-            finishFunc = (p: BigNumber, c: string) => p.lt(c);
-        }
-
-        const result = [];
-        for (let i = 0; i < toCheck.length; i++) {
-            if (finishFunc(uPrice, toCheck[i].price)) {
-                break;
-            }
-            if (uAmount.lte(0)) {
-                break;
-            }
-
-            const orderCopy = {...toCheck[i]};
-            if (uAmount.minus(toCheck[i].amount).lt(0)) {
-                orderCopy.amount = uAmount.toString();
-            }
-
-            result.push(orderCopy);
-            uAmount = uAmount.minus(orderCopy.amount);
-        }
-
-        return result;
+        return routeOrder(activeOrders, orderType === ORDER_TYPE_BUY, uPrice, uAmount);
     }, [activeOrders])
     // v8.3.0 runs orders inside their tx, so its own events say what happened to the order: tell
     // the user right away. A v8.2.0 node puts no order events in the tx: the generic success toast.
@@ -688,9 +642,12 @@ const TradingPageContent = () => {
 
         //a buy locks quote, a sell locks base — plus the gas fee and the trading fee the chain
         //takes on top, from the same balances (chain charging order: gas, module fee, amount)
-        const toFill = getMatchingOrders(orderType, price, amount);
+        //a create at exactly the best opposite price fills the orders there first, so the chain
+        //charges it the taker fee too, not the maker fee
+        const route = getOrderRoute(orderType, price, amount);
+        const toFill = route?.kind === 'fill' ? route.orders : [];
         const txSpec = toFill.length > 0 ? {kind: 'fill-orders' as const, count: toFill.length} : 'create-order' as const;
-        const moduleFee = (toFill.length > 0 ? takerFeeEstimate : makerFeeEstimate).resolvedFee;
+        const moduleFee = (route?.fee === 'maker' ? makerFeeEstimate : takerFeeEstimate).resolvedFee;
         const spendAsset = orderType === ORDER_TYPE_BUY ? quoteAsset : baseAsset;
         const spendAmount = orderType === ORDER_TYPE_BUY ? amount.multipliedBy(price) : amount;
         const affordability = canAffordTx({
@@ -725,25 +682,27 @@ const TradingPageContent = () => {
         return submitFillOrdersMsg(orderType, toFill);
 
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [quoteAsset, baseAsset, buyAmount, buyPrice, sellAmount, sellPrice, getMatchingOrders, submitCreateOrderMsg, submitFillOrdersMsg, estimateGasFee, getBalanceByDenom, takerFeeEstimate.resolvedFee, makerFeeEstimate.resolvedFee])
+    }, [quoteAsset, baseAsset, buyAmount, buyPrice, sellAmount, sellPrice, getOrderRoute, submitCreateOrderMsg, submitFillOrdersMsg, estimateGasFee, getBalanceByDenom, takerFeeEstimate.resolvedFee, makerFeeEstimate.resolvedFee])
 
     const multipleOrdersFillMessage = useCallback((orderType: string, price: string, amount: string) => {
         if (!activeOrders) return undefined;
-        const toFill = getMatchingOrders(
+        const route = getOrderRoute(
             orderType,
             priceToBigNumberUPrice(price, quoteAsset?.decimals ?? 0, baseAsset?.decimals ?? 0),
             amountToBigNumberUAmount(amount, baseAsset?.decimals ?? 0)
         );
 
-        const toFillCount = toFill.length;
-        if (toFillCount > 1) {
-            return `Match orders with price from ${uPriceToPrice(toFill[0].price, quoteAsset?.decimals ?? 0, baseAsset?.decimals ?? 0)} to ${uPriceToPrice(toFill[toFillCount - 1].price, quoteAsset?.decimals ?? 0, baseAsset?.decimals ?? 0)}`
+        if (route?.kind === 'fill' && route.orders.length > 1) {
+            const toFill = route.orders;
+            return `Match orders with price from ${uPriceToPrice(toFill[0].price, quoteAsset?.decimals ?? 0, baseAsset?.decimals ?? 0)} to ${uPriceToPrice(toFill[toFill.length - 1].price, quoteAsset?.decimals ?? 0, baseAsset?.decimals ?? 0)}`
+        }
+        //exactly the best opposite price: a create that fills the orders there and rests the rest
+        if (route?.kind === 'create' && route.fillsAtPrice) {
+            return FILLS_AT_PRICE_HINT;
         }
 
         return undefined;
-
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [activeOrders, baseAsset, quoteAsset])
+    }, [activeOrders, getOrderRoute, baseAsset, quoteAsset])
     const mergeHintFor = useCallback((orderType: string, price: string) => {
         if (price === '' || !quoteAsset || !baseAsset) return undefined;
         const uPrice = priceToBigNumberUPrice(price, quoteAsset.decimals, baseAsset.decimals);
