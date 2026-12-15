@@ -274,6 +274,15 @@ describe("checkTokenIdentity", () => {
         ]);
     });
 
+    it("never compares the edited token with itself, but still with the others", () => {
+        const listed = [...known, { denom: "factory/bze1x/uvdl", ticker: "VDL", name: "Vidulum", verified: true }];
+        expect(checkTokenIdentity("Vidulum", "", listed.slice(3), "factory/bze1x/uvdl").warnings).toEqual([]);
+        expect(checkTokenIdentity("Cosmos Hub", "", listed, "factory/bze1x/uvdl").warnings).toEqual([
+            "Cosmos Hub is already the name of ATOM (verified). Holders may confuse the two.",
+        ]);
+        expect(checkTokenIdentity("BeeZee", "", listed, "factory/bze1x/uvdl").nameError).not.toBe("");
+    });
+
     it("tolerates listed tokens without a ticker or name", () => {
         expect(checkTokenIdentity("Honey", "HONEY", [{ verified: true }]).warnings).toEqual([]);
     });

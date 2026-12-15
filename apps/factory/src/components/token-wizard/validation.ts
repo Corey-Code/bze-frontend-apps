@@ -57,6 +57,7 @@ export const NATIVE_TOKEN_NAME = 'BeeZee'
 
 /** What the identity check needs to know about a token the app already lists. */
 export interface KnownToken {
+    denom?: string;
     ticker?: string;
     name?: string;
     verified?: boolean;
@@ -83,9 +84,15 @@ const sameText = (a: string | undefined, b: string) => (a ?? '').trim().toLowerC
  * Compares the new token's ticker and name with the native token (an error) and with the
  * verified tokens in `known`, LP shares included (a warning: the chain allows duplicates, but
  * holders may confuse them). An LP share is named as a pool share, not as a verified token.
- * Case-insensitive; empty values are never compared.
+ * Case-insensitive; empty values are never compared. `ownDenom` is the token being edited, when it
+ * already exists: it is never compared with itself.
  */
-export function checkTokenIdentity(name: string, symbol: string, known: readonly KnownToken[]): TokenIdentityCheck {
+export function checkTokenIdentity(
+    name: string,
+    symbol: string,
+    known: readonly KnownToken[],
+    ownDenom?: string,
+): TokenIdentityCheck {
     const trimmedName = name.trim()
     const trimmedSymbol = symbol.trim()
     const isNativeName = trimmedName !== '' && sameText(trimmedName, NATIVE_TOKEN_NAME)
@@ -93,7 +100,10 @@ export function checkTokenIdentity(name: string, symbol: string, known: readonly
 
     const warnings: string[] = []
     const verified = known.filter(t =>
-        t.verified && !sameText(t.ticker, NATIVE_TOKEN_TICKER) && !sameText(t.name, NATIVE_TOKEN_NAME)
+        t.verified &&
+        !(ownDenom && t.denom === ownDenom) &&
+        !sameText(t.ticker, NATIVE_TOKEN_TICKER) &&
+        !sameText(t.name, NATIVE_TOKEN_NAME)
     )
     if (trimmedSymbol && !isNativeSymbol) {
         const match = verified.find(t => sameText(t.ticker, trimmedSymbol))
