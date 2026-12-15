@@ -75,9 +75,9 @@ export async function getBlockDetailsByHeight(height: BigNumber): Promise<GetBlo
 type ScanBlockRead = { time: Date } | { time?: undefined; notIndexed: boolean };
 
 /**
- * The block time from BZE Scan (GET /api/v1/blocks/:height), called by the browser directly. Scan
- * sends CORS headers on /api/v1/* only when its CORS_ALLOWED_ORIGINS lists the app's origin;
- * without that the browser refuses the answer and the read counts as "Scan unreachable".
+ * The block time from BZE Scan (GET /api/v1/blocks/:height), called by the browser directly. The
+ * explorer's proxy sends CORS headers for any origin on every /api/v1/* answer, a 404 included, so
+ * the browser can read it from any app. A network failure counts as "Scan unreachable".
  */
 async function readScanBlockTime(height: string): Promise<ScanBlockRead> {
     try {
