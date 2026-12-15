@@ -24,14 +24,20 @@ import type { EndpointValidationResults } from '../../types/settings'
 import {useToast} from "../../hooks/useToast"
 import {useConnectionType} from "../../hooks/useConnectionType"
 import {useFeeTokens} from "../../hooks/useFeeTokens"
+import {useAssetsContext} from "../../hooks/useAssets"
 import {useDenomConfigs} from "../../hooks/useDenomConfigs"
-import {feeTokenExplanation, feeTokenOptionNote} from "../../utils/fee_token_notes"
+import {
+    FEE_TOKEN_NOT_USABLE_NOTE,
+    feeTokenExplanation,
+    feeTokenNotUsableExplanation,
+    feeTokenOptionNote,
+} from "../../utils/fee_token_notes"
 import {getChainNativeAssetDenom} from "../../constants/assets"
 import {Notice, StatusPill, type NoticeStatus} from "../hive-glow/status"
 import {hgVariant} from "../../theme/variants"
 import {DrawerHelper, DrawerSectionTitle} from "./drawer-kit"
 import {CoinPicker} from "../coin-picker"
-import {coinOptionFromAsset} from "../../utils/coin-options"
+import {coinOptionFromAsset, unknownCoinOption} from "../../utils/coin-options"
 
 export const SettingsSidebarContent = () => {
     const { setTheme, resolvedTheme} = useTheme()
@@ -40,6 +46,7 @@ export const SettingsSidebarContent = () => {
     const { settings, isLoaded, updateEndpoints, updatePreferredFeeDenom, defaultSettings } = useSettings()
     const {connectionType} = useConnectionType()
     const { feeTokens, isLoading: feeTokensLoading } = useFeeTokens()
+    const { assetsMap } = useAssetsContext()
 
     // Local form state
     const [restEndpoint, setRestEndpoint] = useState('')
@@ -138,16 +145,38 @@ export const SettingsSidebarContent = () => {
     // v8.3.0 factory token settings (gas surcharge, transfer fee) shown before the user picks the token
     const feeTokenConfigs = useDenomConfigs(useMemo(() => feeTokens.map(token => token.denom), [feeTokens]))
 
-    // The picker's options: the fee tokens in their order (BZE first), each with its fee note
-    const feeTokenOptions = useMemo(() => feeTokens.map(token => coinOptionFromAsset(token, {
-        ticker: token.ticker || token.name,
-        note: feeTokenOptionNote(feeTokenConfigs.get(token.denom)),
-    })), [feeTokens, feeTokenConfigs])
+    // The saved fee token while it cannot pay fees (pool too shallow, or halted). It stays saved and listed;
+    // transactions pay in BZE until it can pay again. Nothing here rewrites the saved choice.
+    const savedFeeDenom = settings.preferredFeeDenom
+    const notUsableFeeDenom = !feeTokensLoading && feeTokens.length > 0 && savedFeeDenom
+        && savedFeeDenom !== getChainNativeAssetDenom() && !feeTokens.some(token => token.denom === savedFeeDenom)
+        ? savedFeeDenom
+        : undefined
+    const notUsableFeeAsset = notUsableFeeDenom ? assetsMap.get(notUsableFeeDenom) : undefined
+
+    // The picker's options: the fee tokens in their order (BZE first), each with its fee note, then the saved one
+    // that can't pay fees right now
+    const feeTokenOptions = useMemo(() => {
+        const options = feeTokens.map(token => coinOptionFromAsset(token, {
+            ticker: token.ticker || token.name,
+            note: feeTokenOptionNote(feeTokenConfigs.get(token.denom)),
+        }))
+        if (notUsableFeeDenom) {
+            options.push(notUsableFeeAsset
+                ? coinOptionFromAsset(notUsableFeeAsset, {ticker: notUsableFeeAsset.ticker || notUsableFeeAsset.name, note: FEE_TOKEN_NOT_USABLE_NOTE})
+                : {...unknownCoinOption(notUsableFeeDenom), note: FEE_TOKEN_NOT_USABLE_NOTE})
+        }
+        return options
+    }, [feeTokens, feeTokenConfigs, notUsableFeeDenom, notUsableFeeAsset])
 
     const selectedFeeToken = feeTokens.find(token => token.denom === preferredFeeDenom)
-    const feeTokenExplanationText = selectedFeeToken
-        ? feeTokenExplanation(selectedFeeToken.ticker || selectedFeeToken.name, feeTokenConfigs.get(selectedFeeToken.denom))
-        : ''
+    const notUsableSelected = notUsableFeeDenom !== undefined && preferredFeeDenom === notUsableFeeDenom
+    const notUsableOption = notUsableSelected ? feeTokenOptions[feeTokenOptions.length - 1] : undefined
+    const feeTokenExplanationText = notUsableOption
+        ? feeTokenNotUsableExplanation(notUsableOption.ticker)
+        : selectedFeeToken
+            ? feeTokenExplanation(selectedFeeToken.ticker || selectedFeeToken.name, feeTokenConfigs.get(selectedFeeToken.denom))
+            : ''
 
 
     const handleFeeTokenChange = useCallback((denom: string) => {
@@ -211,7 +240,9 @@ export const SettingsSidebarContent = () => {
                     disabled={feeTokensLoading}
                     testId="fee-token-picker"
                 />
-                {feeTokenExplanationText && <DrawerHelper>{feeTokenExplanationText}</DrawerHelper>}
+                {notUsableOption
+                    ? <Box data-testid="fee-token-not-usable"><Notice status="warning">{feeTokenExplanationText}</Notice></Box>
+                    : feeTokenExplanationText && <DrawerHelper>{feeTokenExplanationText}</DrawerHelper>}
                 <DrawerHelper>
                     Select your preferred token for paying transaction fees. Only tokens with liquidity pools paired with the native token are available.
                 </DrawerHelper>

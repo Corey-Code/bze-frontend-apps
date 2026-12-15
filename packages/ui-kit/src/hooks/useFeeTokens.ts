@@ -2,17 +2,21 @@ import { useMemo, useEffect, useState, useCallback } from "react";
 import { useLiquidityPools } from "./useLiquidityPools";
 import { getChainNativeAssetDenom } from "../constants/assets";
 import { useAssetsContext } from "./useAssets";
-import { useSettings } from "./useSettings";
 import { toBigNumber } from "../utils/amount";
 import { getTradebinParams } from "../query/tradebin_params";
 
 // Fallback if on-chain params can't be fetched
 const DEFAULT_MIN_LIQUIDITY_FOR_FEE_TOKEN = 100000000000;
 
+/**
+ * The tokens that can pay network fees right now (BZE first) and the rule behind them. It only reads:
+ * the user's saved fee token is never rewritten here. While the saved token is not a valid fee token
+ * (its BZE pool got too shallow, or it got halted), `useTxFeeDenom` / `useTx` pay in BZE instead, and
+ * use the saved token again as soon as it is valid. Only the user changes the saved choice.
+ */
 export function useFeeTokens() {
     const { pools, isLoading: poolsLoading } = useLiquidityPools();
     const { assetsMap, isLoading: assetsLoading } = useAssetsContext();
-    const { feeDenom, updatePreferredFeeDenom } = useSettings();
     const nativeDenom = getChainNativeAssetDenom();
 
     const [minLiquidity, setMinLiquidity] = useState<number>(DEFAULT_MIN_LIQUIDITY_FOR_FEE_TOKEN);
@@ -65,17 +69,6 @@ export function useFeeTokens() {
     const validFeeDenoms = useMemo(() => {
         return new Set(feeTokens.map(t => t.denom));
     }, [feeTokens]);
-
-    // Auto-reset preferred fee denom if it's no longer valid (e.g. liquidity dropped or the denom got halted)
-    useEffect(() => {
-        if (poolsLoading || assetsLoading || feeTokens.length === 0) {
-            return;
-        }
-
-        if (feeDenom !== nativeDenom && !validFeeDenoms.has(feeDenom)) {
-            updatePreferredFeeDenom(undefined);
-        }
-    }, [feeDenom, nativeDenom, validFeeDenoms, poolsLoading, assetsLoading, feeTokens.length, updatePreferredFeeDenom]);
 
     const isValidFeeDenom = useCallback((denom: string): boolean => {
         return denom === nativeDenom || validFeeDenoms.has(denom);

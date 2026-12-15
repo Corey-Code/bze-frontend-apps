@@ -3,7 +3,7 @@
 import {useState} from 'react';
 import {
     buildCancelDaoProposalMsg, buildCleanupDaoProposalMsg, buildDaoVoteMsg, buildSettleDaoProposalMsg,
-    getChainNativeAssetDenom, getTxLanding, useBalance, useSDKTx, useSettings,
+    getChainNativeAssetDenom, getTxLanding, useBalance, useSDKTx, useTxFeeDenom,
     type TxLanding,
 } from '@bze/bze-ui-kit';
 import type {EncodeObject} from '@bze/bzejs/types';
@@ -107,9 +107,10 @@ const myVoteState = (wallet: string | null, mine: AsyncValue<MyVote>): MyVoteSta
 export function useProposalActions({deps, data, wallet, nowMs, mine, refresh, fingerprint, lookupTx = getTxLanding, retryOff, onVoteOpen}: ProposalActionsInput): ProposalActions {
     const {model} = data;
     const {tx, progressTrack} = useSDKTx();
-    const {feeDenom} = useSettings();
+    // The denom the fee is really paid in: a saved fee token that can't pay fees right now leaves it at BZE.
+    const fee = useTxFeeDenom();
     const native = useBalance(getChainNativeAssetDenom());
-    const feeToken = useBalance(feeDenom || getChainNativeAssetDenom());
+    const feeToken = useBalance(fee.denom);
     const flow = useActionFlow({
         // the dialog's own panel tells the result and links the transaction: no success toast next to it
         send: (msgs) => sendDaoTx(tx, msgs, undefined, {successToast: false}),
@@ -120,7 +121,7 @@ export function useProposalActions({deps, data, wallet, nowMs, mine, refresh, fi
     });
     const [dialog, setDialog] = useState<{open: ProposalDialog; at: FlowState; head: DialogHead} | null>(null);
 
-    const gas = gasState({loading: native.isLoading || feeToken.isLoading, nativeEmpty: native.balance.amount.isZero(), feeTokenEmpty: feeToken.balance.amount.isZero()});
+    const gas = gasState({loading: fee.isLoading || native.isLoading || feeToken.isLoading, nativeEmpty: native.balance.amount.isZero(), feeTokenEmpty: feeToken.balance.amount.isZero()});
     const params = data.params.ok ? data.params.value : null;
     const view = proposalActions({model, wallet, myVote: myVoteState(wallet, mine), params, gas, nowMs, retryOff});
 

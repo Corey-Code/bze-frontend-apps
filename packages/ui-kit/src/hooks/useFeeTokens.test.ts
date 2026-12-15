@@ -48,10 +48,16 @@ describe('useFeeTokens', () => {
         expect(result.current.isValidFeeDenom('uactive')).toBe(true)
     })
 
-    it('moves a user whose preferred fee denom got halted back to BZE', async () => {
+    it('never rewrites the saved fee token when it is no longer a valid fee token', async () => {
         useSettingsMock.mockReturnValue({ feeDenom: 'uhalted', updatePreferredFeeDenom: updatePreferredFeeDenomMock })
-        renderHook(() => useFeeTokens())
+        const { result, rerender } = renderHook(() => useFeeTokens())
 
-        await waitFor(() => expect(updatePreferredFeeDenomMock).toHaveBeenCalledWith(undefined))
+        // let every effect run (the params fetch resolves), then check nothing was written
+        await waitFor(() => expect(result.current.isLoading).toBe(false))
+        rerender()
+        await new Promise((resolve) => setTimeout(resolve, 20))
+
+        expect(result.current.isValidFeeDenom('uhalted')).toBe(false)
+        expect(updatePreferredFeeDenomMock).not.toHaveBeenCalled()
     })
 })
