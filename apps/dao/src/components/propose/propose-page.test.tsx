@@ -1,5 +1,5 @@
 import {beforeEach, describe, expect, it, vi} from "vitest";
-import {fireEvent, render, screen, within, waitFor} from "@testing-library/react";
+import {act, fireEvent, render, screen, within, waitFor} from "@testing-library/react";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
 import BigNumber from "bignumber.js";
 import type {Dao, DaoControllerResponse, DaoParams} from "@bze/bze-ui-kit";
@@ -86,6 +86,19 @@ const renderPage = (dao: Dao, over: {nominating?: Dao[]; meadowSeq?: string | nu
 const openPicker = async () => {
     fireEvent.click(await screen.findByTestId("add-action"));
     return screen.findByTestId("action-picker");
+};
+
+/**
+ * A link's prefill shows on the commit that renders it; the toast and the URL clean-up come from
+ * effects React can run a moment later. An assertion on either waits for them.
+ */
+const linkEffectsDone = (assertion: () => void) => waitFor(assertion);
+
+/** The link's info toast came, and no second one follows once React has nothing left to run. */
+const toastedOnce = async () => {
+    await linkEffectsDone(() => expect(toast.info).toHaveBeenCalled());
+    await act(async () => {});
+    expect(toast.info).toHaveBeenCalledTimes(1);
 };
 
 beforeEach(() => {
@@ -312,7 +325,7 @@ describe("the shortcuts section and the prefilled toast", () => {
         try {
             renderPage(pageDao({config: {...pageDao().config, open_submission: true}}));
             expect(await screen.findByTestId("shortcut-applied")).toHaveTextContent("Request to join Founders");
-            expect(toast.info).toHaveBeenCalledTimes(1);
+            await toastedOnce();
             expect(toast.info).toHaveBeenCalledWith("Form prefilled to request joining Founders. Review it and submit.");
         } finally {
             window.history.replaceState(null, "", "/");
@@ -357,10 +370,10 @@ describe("accepting a nomination", () => {
             expect(await screen.findByTestId("action-card-title")).toHaveTextContent("Become the admin of Pollen Fund");
             expect(screen.getByTestId("proposal-title")).toHaveValue("Accept the admin role of Pollen Fund");
             expect(screen.queryByTestId("action-edit")).toBeNull();
-            expect(toast.info).toHaveBeenCalledTimes(1);
+            await toastedOnce();
             expect(toast.info).toHaveBeenCalledWith("Form prefilled to accept Pollen Fund's nomination. Review it and submit.");
             // the link has done its work: the query is dropped, without a navigation
-            expect(window.location.search).toBe("");
+            await linkEffectsDone(() => expect(window.location.search).toBe(""));
             expect(window.location.pathname).toBe("/dao/4/propose");
             expect(nav.replace).not.toHaveBeenCalled();
         } finally {
@@ -485,7 +498,7 @@ describe("a prefilled form can be cleared", () => {
         try {
             const first = renderPage(pageDao());
             expect(await screen.findByTestId("shortcut-applied")).toHaveTextContent("Leave Founders");
-            expect(window.location.search).toBe("");
+            await linkEffectsDone(() => expect(window.location.search).toBe(""));
 
             fireEvent.change(screen.getByTestId("proposal-title"), {target: {value: ""}});
             fireEvent.click(screen.getByTestId("action-remove"));
@@ -520,7 +533,7 @@ describe("a prefilled form can be cleared", () => {
             // what Next does when the navigation commits
             window.history.replaceState(null, "", "/dao/4/propose?shortcut=leave");
             expect(await screen.findByTestId("shortcut-applied")).toHaveTextContent("Leave Founders");
-            expect(window.location.search).toBe("");
+            await linkEffectsDone(() => expect(window.location.search).toBe(""));
         } finally {
             window.history.replaceState(null, "", "/");
         }
@@ -531,7 +544,7 @@ describe("a prefilled form can be cleared", () => {
         try {
             renderPage(pageDao());
             expect(await screen.findByTestId("shortcut-applied")).toBeTruthy();
-            expect(window.location.search).toBe("?ref=home");
+            await linkEffectsDone(() => expect(window.location.search).toBe("?ref=home"));
         } finally {
             window.history.replaceState(null, "", "/");
         }

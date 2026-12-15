@@ -26,8 +26,6 @@ export interface ProposalChain {
     getStakingDenom(electorate: DaoStakeElectorate): Promise<string | null>;
     /** The address's stake now in every x/rewards position it holds, keyed as x/dao sources (`sr/{reward_id}`, `dr/{staking_denom}`). */
     getStakes(address: string): Promise<{source: string; amount: string}[]>;
-    /** The height the address joined (or re-joined) a source at; null when the chain has no join record. A top-up does not move it. */
-    getJoinHeight(source: string, address: string): Promise<string | null>;
 }
 
 export interface ProposalDeps {

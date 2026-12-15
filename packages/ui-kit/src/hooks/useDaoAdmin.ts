@@ -1,6 +1,6 @@
 'use client'
 
-import {useEffect, useState} from "react";
+import {useEffect, useRef, useState} from "react";
 import type {Dao} from "../types/dao";
 import {
     daoOfAdminLookup,
@@ -24,15 +24,22 @@ export function useDaoAdmins(addresses: ReadonlyArray<string | undefined>, servi
     const key = [...new Set(addresses.filter((a): a is string => !!a))].sort().join(',')
     const [state, setState] = useState<{ key: string; lookups: Record<string, DaoAdminLookup> } | undefined>(undefined)
 
+    // Read through a ref: a caller passing a new services object on every render must not start
+    // the lookups again. Only a change of the addresses does.
+    const servicesRef = useRef(services)
+    useEffect(() => {
+        servicesRef.current = services
+    }, [services])
+
     useEffect(() => {
         if (!key) return
         let cancelled = false
         const list = key.split(',')
-        Promise.all(list.map(async (a) => [a, await lookupDaoAdmin(a, services)] as const)).then((entries) => {
+        Promise.all(list.map(async (a) => [a, await lookupDaoAdmin(a, servicesRef.current)] as const)).then((entries) => {
             if (!cancelled) setState({key, lookups: Object.fromEntries(entries)})
         })
         return () => { cancelled = true }
-    }, [key, services])
+    }, [key])
 
     const ready = state?.key === key
     return {lookups: ready ? state.lookups : ({} as Record<string, DaoAdminLookup>), isLoading: key !== '' && !ready}

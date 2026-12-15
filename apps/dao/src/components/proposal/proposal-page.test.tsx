@@ -50,7 +50,6 @@ function deps(chain: Partial<ProposalChain> = {}, treasury?: ProposalDeps["treas
         getDaoProposals: vi.fn(async () => ({items: [], nextKey: null})),
         getStakingDenom: vi.fn(async () => "ubze"),
         getStakes: vi.fn(async () => [{source: "sr/000000000017", amount: "12000000"}]),
-        getJoinHeight: vi.fn(async () => "150"),
         ...chain,
     };
     const scan: DaoProposalScan = {
@@ -125,10 +124,9 @@ describe("ProposalPage", () => {
         expect(await screen.findByTestId("not-counted")).toHaveTextContent(/^Your 12(\.0+)? BZE in Staking reward 17 doesn't count here: it was added after this proposal started\.$/);
     });
 
-    it("after a top-up the stake held before still counts and only the added part is explained, whatever the join record says", async () => {
+    it("after a top-up the stake held before still counts and only the added part is explained", async () => {
         wallet.address = ME;
         renderPage(deps({
-            getJoinHeight: vi.fn(async () => "99"),
             getStakes: vi.fn(async () => [{source: "sr/000000000017", amount: "12500000"}]),
             getVotingPower: vi.fn(async () => ({current: "12500000", proposals: [{proposal_id: "7", eligible_weight: "12000000", shares: [{source: "sr/000000000017", amount: "12000000"}]}]})),
         }));
@@ -138,7 +136,7 @@ describe("ProposalPage", () => {
 
     it("says nothing about it when the stake joined before the proposal", async () => {
         wallet.address = ME;
-        renderPage(deps({getJoinHeight: vi.fn(async () => "99"), getVotingPower: vi.fn(async () => ({current: "12000000", proposals: [{proposal_id: "7", eligible_weight: "12000000", shares: [{source: "sr/000000000017", amount: "12000000"}]}]}))}));
+        renderPage(deps({getVotingPower: vi.fn(async () => ({current: "12000000", proposals: [{proposal_id: "7", eligible_weight: "12000000", shares: [{source: "sr/000000000017", amount: "12000000"}]}]}))}));
         expect(await screen.findByTestId("vote-weight-note")).toHaveTextContent(/Your vote counts for\s*12/);
         expect(screen.queryByTestId("not-counted")).toBeNull();
     });

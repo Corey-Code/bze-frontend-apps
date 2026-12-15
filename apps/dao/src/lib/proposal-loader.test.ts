@@ -23,7 +23,6 @@ const chainWith = (over: Partial<ProposalChain> = {}): ProposalChain => ({
     getDaoProposals: vi.fn(async () => ({items: [], nextKey: null})),
     getStakingDenom: vi.fn(async () => "ubze"),
     getStakes: vi.fn(async () => []),
-    getJoinHeight: vi.fn(async () => null),
     ...over,
 });
 const scanWith = (over: Partial<DaoProposalScan> = {}): DaoProposalScan => ({
@@ -277,19 +276,16 @@ describe("loadMyVote", () => {
         const power = {current: "0", proposals: [{proposal_id: "7", eligible_weight: "300", shares: [{source: "sr/17", amount: "300"}]}]};
         const stakes = [{source: "sr/17", amount: "1000"}, {source: "sr/18", amount: "50"}, {source: "dr/uhoney", amount: "40"}, {source: "sr/99", amount: "5"}];
 
-        it("is the stake in each pinned source minus the shares counted for it, whatever the join record says", async () => {
-            const getJoinHeight = vi.fn(async () => "42");
-            const d = deps({getVotingPower: async () => power, getStakes: async () => stakes, getJoinHeight});
+        it("is the stake in each pinned source minus the shares counted for it", async () => {
+            const d = deps({getVotingPower: async () => power, getStakes: async () => stakes});
             const mine = await loadMyVote(d, stake, "bze1me");
             // sr/17: 1000 held, 300 counted; sr/18 and dr/uhoney: none counted; sr/99 is outside the pinned electorate
             expect(mine.notCounted).toEqual([{source: "sr/17", amount: "700"}, {source: "sr/18", amount: "50"}, {source: "dr/uhoney", amount: "40"}]);
-            // a top-up no longer moves the join record, so it is not read for a reason
-            expect(getJoinHeight).not.toHaveBeenCalled();
         });
 
         it("a top-up after the submit: only the added part is listed, the stake held before keeps counting", async () => {
             const topUp = {current: "1010", proposals: [{proposal_id: "7", eligible_weight: "1000", shares: [{source: "sr/17", amount: "1000"}]}]};
-            const d = deps({getVotingPower: async () => topUp, getStakes: async () => [{source: "sr/17", amount: "1010"}], getJoinHeight: async () => "42"});
+            const d = deps({getVotingPower: async () => topUp, getStakes: async () => [{source: "sr/17", amount: "1010"}]});
             const mine = await loadMyVote(d, stake, "bze1me");
             expect(mine.eligibleWeight).toBe("1000");
             expect(mine.notCounted).toEqual([{source: "sr/17", amount: "10"}]);

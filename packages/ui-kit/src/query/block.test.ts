@@ -193,10 +193,45 @@ describe('getBlockTimeByHeight', () => {
         expect(await getBlockTimeByHeight(BigNumber(99999999))).toEqual(NODE_TIME)
     })
 
-    it('keeps the built-in times for blocks the node lost, without asking Scan', async () => {
-        getBlockByHeightMock.mockRejectedValue(pruned())
+    describe('the built-in times', () => {
+        const BUILT_IN = new Date('2023-12-07T14:30:55.034845214Z')
 
-        expect(await getBlockTimeByHeight(BigNumber(9334084))).toEqual(new Date('2023-12-07T14:30:55.034845214Z'))
-        expect(fetchMock).not.toHaveBeenCalled()
+        // mainnet unless a test says otherwise, whatever the shell running the suite has set
+        beforeEach(() => vi.stubEnv('NEXT_PUBLIC_CHAIN_IS_TESTNET', ''))
+        afterEach(() => vi.unstubAllEnvs())
+
+        it('answers a built-in height on mainnet without asking the node or Scan', async () => {
+            getBlockByHeightMock.mockRejectedValue(pruned())
+
+            expect(await getBlockTimeByHeight(BigNumber(9334084))).toEqual(BUILT_IN)
+            expect(getBlockByHeightMock).not.toHaveBeenCalled()
+            expect(fetchMock).not.toHaveBeenCalled()
+            expect(console.error).not.toHaveBeenCalled()
+        })
+
+        it('the built-in time wins on mainnet even when the node still has the block: it is not asked', async () => {
+            getBlockByHeightMock.mockResolvedValue({ block_id: { hash: 'h' }, block: { header: { time: '2023-12-07T14:30:55.034845214Z' } } })
+
+            expect(await getBlockTimeByHeight(BigNumber(9334084))).toEqual(BUILT_IN)
+            expect(getBlockByHeightMock).not.toHaveBeenCalled()
+        })
+
+        it('on a testnet the node is asked first: its own block at that height wins', async () => {
+            vi.stubEnv('NEXT_PUBLIC_CHAIN_IS_TESTNET', 'true')
+            getBlockByHeightMock.mockResolvedValue(nodeBlock)
+
+            expect(await getBlockTimeByHeight(BigNumber(9334084))).toEqual(NODE_TIME)
+            expect(getBlockByHeightMock).toHaveBeenCalledExactlyOnceWith({ height: BigInt(9334084) })
+            expect(fetchMock).not.toHaveBeenCalled()
+        })
+
+        it('on a testnet the built-in time still stands in for a block the node lost, without asking Scan', async () => {
+            vi.stubEnv('NEXT_PUBLIC_CHAIN_IS_TESTNET', 'true')
+            getBlockByHeightMock.mockRejectedValue(pruned())
+
+            expect(await getBlockTimeByHeight(BigNumber(9334084))).toEqual(BUILT_IN)
+            expect(getBlockByHeightMock).toHaveBeenCalledTimes(1)
+            expect(fetchMock).not.toHaveBeenCalled()
+        })
     })
 })

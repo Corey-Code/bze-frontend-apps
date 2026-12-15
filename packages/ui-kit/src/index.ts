@@ -297,7 +297,7 @@ export {
     DaoQueryError, DaoModuleNotSupportedError,
     getDaoParams, getDao, getDaoByAddress, getDaoController, getDaos, getDaosByAdmin,
     getDaoProposal, getDaoProposals, getDaoBallot, getDaoBallots, getDaoVotingPower,
-    getDaoJoinRecord, daoStakingRewardSource, daoDenomRewardSource,
+    daoStakingRewardSource, daoDenomRewardSource,
     isDaoModuleSupported
 } from './query/dao';
 export { encodeMsgValue, hasMsgCodec, msgValueFromJson, msgValueToJson, registeredMsgTypeUrls } from './utils/signing_client_setup';

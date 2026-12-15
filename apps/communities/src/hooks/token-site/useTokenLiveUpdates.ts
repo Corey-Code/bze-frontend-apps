@@ -33,6 +33,26 @@ export const chainTokenTxFeed: TokenTxFeed = {
 
 const TokenTxFeedContext = createContext<TokenTxFeed>(chainTokenTxFeed);
 
+type Program = { reward_id: string; staking_denom: string };
+
+// Every live hook of a page hears the same block, so they share one read of the program list
+// while it is under way.
+const programReads = new WeakMap<TokenTxFeed, Promise<Program[]>>();
+
+function readPrograms(feed: TokenTxFeed): Promise<Program[]> {
+    let read = programReads.get(feed);
+    if (!read) {
+        const started = feed.loadPrograms();
+        const done = () => {
+            if (programReads.get(feed) === started) programReads.delete(feed);
+        };
+        started.then(done, done);
+        programReads.set(feed, started);
+        read = started;
+    }
+    return read;
+}
+
 /** Swaps the feed the live hooks below listen to (tests); the app uses the chain feed by default. */
 export function TokenTxFeedProvider({feed, children}: { feed: TokenTxFeed; children: ReactNode }) {
     return createElement(TokenTxFeedContext.Provider, {value: feed}, children);
@@ -64,7 +84,7 @@ export function useTokenTxFeed(denom: string, onTokenTx: (height: number) => voi
             const events = newBlockTxEvents(result);
             if (programExitIds(events).some((id) => !programDenoms.has(id))) {
                 try {
-                    for (const program of await feedRef.current.loadPrograms()) {
+                    for (const program of await readPrograms(feedRef.current)) {
                         programDenoms.set(program.reward_id, program.staking_denom);
                     }
                 } catch (e) {

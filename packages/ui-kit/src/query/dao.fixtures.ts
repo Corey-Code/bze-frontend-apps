@@ -21,7 +21,6 @@ export const RECORDED_INVALID_ADDRESS = {"code":3, "message":"invalid address: d
 export const RECORDED_PROPOSAL_NOT_FOUND = {"code":5, "message":"proposal 1 not found", "details":[]};
 export const RECORDED_NO_BALLOT = {"code":5, "message":"no ballot of bze1z3mkcr2jz424w6m49frgjmy9uhlrx69phqwg3l on proposal 1", "details":[]};
 export const RECORDED_INVALID_VOTER = {"code":3, "message":"invalid voter address: decoding bech32 failed: invalid bech32 string length 3", "details":[]};
-export const RECORDED_NO_JOIN_RECORD = {"code":5, "message":"no join record of bze1z3mkcr2jz424w6m49frgjmy9uhlrx69phqwg3l on sr/1", "details":[]};
 export const RECORDED_INVALID_STATUS = {"code":3, "message":"BOGUS is not a valid types.ProposalStatus", "details":[]};
 export const RECORDED_MAINNET_501 = {"code":12,"message":"Not Implemented","details":[]};
 
@@ -111,9 +110,6 @@ export const HAND_VOTING_POWER = {
 
 /** HAND-WRITTEN from query.proto. */
 export const HAND_CONTROLLER = {controller: DAO_ADDRESS, end_reason: 'SELF_OWNED', path: [DAO_ADDRESS]};
-
-/** HAND-WRITTEN from query.proto. */
-export const HAND_JOIN_RECORD = {height: '4400000'};
 
 /** HAND-WRITTEN: a first page of two DAOs with a next key. */
 export const HAND_DAOS_PAGE = {daos: [HAND_DAO, {...HAND_DAO, id: '2'}], pagination: {next_key: 'AAAAAAAAAAI=', total: '0'}};

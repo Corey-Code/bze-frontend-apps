@@ -55,7 +55,6 @@ function deps(response: DaoProposalResponse, treasury: ProposalDeps["treasury"],
         getDaoProposals: vi.fn(async () => ({items: [], nextKey: null})),
         getStakingDenom: vi.fn(async () => "ubze"),
         getStakes: vi.fn(async () => [{source: "sr/000000000017", amount: "11"}]),
-        getJoinHeight: vi.fn(async () => "99"),
         ...chain,
     };
     const scan: DaoProposalScan = {

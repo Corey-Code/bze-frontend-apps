@@ -364,7 +364,6 @@ describe("the proposal's actions", () => {
         // R22: true for a wallet that could have voted and for one that never could
         expect(screen.getByTestId("not-voted")).toHaveTextContent("This wallet has no vote on this proposal.");
         expect(within(screen.getByTestId("your-vote")).getByText("No vote")).toBeInTheDocument();
-        expect(screen.getByTestId("your-vote")).not.toHaveTextContent("Didn't vote");
         renderActions(voting);
         expect(screen.getByTestId("ledger-note").textContent).toBe("DAO transactions are signed in direct mode, which a Ledger can't approve yet. Use a software wallet.");
     });

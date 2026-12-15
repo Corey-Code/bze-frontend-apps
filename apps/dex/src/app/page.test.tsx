@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { ReactNode } from "react";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ChakraProvider, defaultSystem } from "@chakra-ui/react";
 import BigNumber from "bignumber.js";
@@ -367,7 +367,15 @@ describe("Swap page asset picker keyboard", () => {
         // "token" matches all three, in the list order BZE, USDC, VDL.
         await user.type(search, "token");
         expect(screen.getByRole("option", { name: /BZE/ })).toHaveAttribute("data-highlighted");
-        await user.keyboard("{ArrowDown}{ArrowDown}{Enter}");
+        // One key at a time, each step seen before the next: the select works out the next row from
+        // the highlight the page holds, so a second arrow sent before the first one's highlight is
+        // back in the select would start from BZE again.
+        await user.keyboard("{ArrowDown}");
+        await waitFor(() => expect(screen.getByRole("option", { name: /USDC/ })).toHaveAttribute("data-highlighted"));
+        await user.keyboard("{ArrowDown}");
+        await waitFor(() => expect(screen.getByRole("option", { name: /VDL/ })).toHaveAttribute("data-highlighted"));
+        expect(screen.getByRole("option", { name: /USDC/ })).not.toHaveAttribute("data-highlighted");
+        await user.keyboard("{Enter}");
 
         expect(fromTrigger()).toHaveTextContent("VDL");
     });

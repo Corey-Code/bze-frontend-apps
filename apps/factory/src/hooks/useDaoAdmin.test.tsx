@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderHook, waitFor } from "@testing-library/react";
 import type { Dao } from "@bze/bze-ui-kit";
 import type { DaoAdminServices } from "@/lib/dao-admin";
-import { useDaoAdmin, useDaoAdmins, useDaoController } from "./useDaoAdmin";
+import { useDaoAdmin, useDaoAdmins, useDaoController, useDaoModuleSupported } from "./useDaoAdmin";
 
 const DAO_ADDRESS = "bze1sx6ep2vtlzsdj73tseeq3ydahqyt0ey2gs3tg0";
 const PLAIN = "bze1z3mkcr2jz424w6m49frgjmy9uhlrx69phqwg3l";
@@ -113,6 +113,16 @@ describe("useDaoController", () => {
         expect(result.current).toEqual({ controller: ctrl("SELF_OWNED", DAO_ADDRESS, [PLAIN, DAO_ADDRESS]), controllerDao: undefined });
     });
 
+    it("a new services object on every render does not ask for the controller again", async () => {
+        const controller = vi.fn(async () => ctrl("ACCOUNT", DAO_ADDRESS, [PLAIN]));
+        const { result, rerender } = renderHook(() => useDaoController(OWN, make({ controller })));
+        await waitFor(() => expect(result.current?.controller.end_reason).toBe("ACCOUNT"));
+        rerender();
+        rerender();
+        await new Promise((r) => setTimeout(r, 20));
+        expect(controller).toHaveBeenCalledTimes(1);
+    });
+
     it("an account in control needs no lookup; a failed controller query gives nothing", async () => {
         const services = make({ controller: vi.fn(async () => ctrl("ACCOUNT", DAO_ADDRESS, [PLAIN])) });
         const { result } = renderHook(() => useDaoController(OWN, services));
@@ -124,5 +134,26 @@ describe("useDaoController", () => {
         await waitFor(() => expect(failing.controller).toHaveBeenCalled());
         await new Promise((r) => setTimeout(r, 20));
         expect(failed.current).toBeUndefined();
+    });
+});
+
+describe("useDaoModuleSupported", () => {
+    it("asks once, whatever services object each render passes", async () => {
+        const isSupported = vi.fn(async () => true);
+        const { result, rerender } = renderHook(() => useDaoModuleSupported(make({ isSupported })));
+        expect(result.current).toBeUndefined();
+        await waitFor(() => expect(result.current).toBe(true));
+        rerender();
+        rerender();
+        await new Promise((r) => setTimeout(r, 20));
+        expect(isSupported).toHaveBeenCalledTimes(1);
+    });
+
+    it("a failed check stays unknown", async () => {
+        const isSupported = vi.fn(async (): Promise<boolean> => { throw new Error("network"); });
+        const { result } = renderHook(() => useDaoModuleSupported(make({ isSupported })));
+        await waitFor(() => expect(isSupported).toHaveBeenCalledTimes(1));
+        await new Promise((r) => setTimeout(r, 20));
+        expect(result.current).toBeUndefined();
     });
 });

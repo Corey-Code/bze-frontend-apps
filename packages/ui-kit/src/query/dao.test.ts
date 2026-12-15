@@ -13,15 +13,12 @@ import {
     getDaoBallots,
     getDaoByAddress,
     getDaoController,
-    getDaoJoinRecord,
     getDaoParams,
     getDaoProposal,
     getDaoProposals,
     getDaos,
     getDaosByAdmin,
     getDaoVotingPower,
-    daoDenomRewardSource,
-    daoStakingRewardSource,
     isDaoModuleSupported,
 } from './dao'
 import {
@@ -30,7 +27,6 @@ import {
     HAND_CONTROLLER,
     HAND_DAO,
     HAND_DAOS_PAGE,
-    HAND_JOIN_RECORD,
     HAND_PROPOSAL_RESPONSE,
     HAND_VOTING_POWER,
     RECORDED_DAO_NOT_FOUND,
@@ -43,7 +39,6 @@ import {
     RECORDED_MAINNET_501,
     RECORDED_NO_BALLOT,
     RECORDED_NO_DAO_OWNS,
-    RECORDED_NO_JOIN_RECORD,
     RECORDED_PARAMS,
     RECORDED_PROPOSAL_NOT_FOUND,
 } from './dao.fixtures'
@@ -158,16 +153,6 @@ describe('x/dao queries', () => {
 
             fetchMock.mockResolvedValueOnce(respond(404, RECORDED_DAO_NOT_FOUND))
             expect(await getDaoVotingPower(1, ADDRESS)).toBeNull()
-        })
-
-        it('getDaoJoinRecord puts the source in the query string and returns null without a record', async () => {
-            fetchMock.mockResolvedValueOnce(respond(200, HAND_JOIN_RECORD))
-            expect(await getDaoJoinRecord(daoStakingRewardSource('1'), ADDRESS)).toBe('4400000')
-            expect(calledUrl()).toBe(`${REST}/bze/dao/join_record?source=sr%2F1&address=${ADDRESS}`)
-
-            fetchMock.mockResolvedValueOnce(respond(404, RECORDED_NO_JOIN_RECORD))
-            expect(await getDaoJoinRecord(daoDenomRewardSource('ubze'), ADDRESS)).toBeNull()
-            expect(fetchMock.mock.calls[1][0]).toBe(`${REST}/bze/dao/join_record?source=dr%2Fubze&address=${ADDRESS}`)
         })
 
         it('throws a typed error on other failures instead of returning null', async () => {

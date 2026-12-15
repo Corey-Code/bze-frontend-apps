@@ -354,15 +354,22 @@ describe("the live treasury (W10): the chain listener re-reads it when coins mov
             </ChakraProvider>
         );
         const view = render(page(true));
-        return {getBalances, hidePage: () => view.rerender(page(false))};
+        // The page watches its address in an effect, which React can run a moment after the first
+        // read is on screen: a block delivered in between would reach no watcher. A test starts
+        // only once the amount is shown and the address is watched.
+        const ready = () => waitFor(() => {
+            expect(shownAmount()).toBe("5");
+            expect(registry.addresses()).toEqual([dao.address]);
+        });
+        return {getBalances, ready, hidePage: () => view.rerender(page(false))};
     }
 
     const shownAmount = () => screen.getByTestId("treasury-amount").textContent;
 
     it("a payment into the treasury, from anyone, re-reads it", async () => {
         const dao = pageDao();
-        const {getBalances} = renderLive(dao, createAddressWatchRegistry());
-        await waitFor(() => expect(shownAmount()).toBe("5"));
+        const {getBalances, ready} = renderLive(dao, createAddressWatchRegistry());
+        await ready();
         act(() => feed.onBlock!(block(transfer(OUTSIDER, dao.address), "tx")));
         await waitFor(() => expect(shownAmount()).toBe("7"));
         expect(getBalances).toHaveBeenCalledTimes(2);
@@ -371,8 +378,8 @@ describe("the live treasury (W10): the chain listener re-reads it when coins mov
 
     it("a proposal payout out of the treasury (the block's own events) re-reads it", async () => {
         const dao = pageDao();
-        const {getBalances} = renderLive(dao, createAddressWatchRegistry());
-        await waitFor(() => expect(shownAmount()).toBe("5"));
+        const {getBalances, ready} = renderLive(dao, createAddressWatchRegistry());
+        await ready();
         act(() => feed.onBlock!(block(transfer(dao.address, OUTSIDER), "block")));
         await waitFor(() => expect(shownAmount()).toBe("7"));
         expect(getBalances).toHaveBeenCalledTimes(2);
@@ -380,8 +387,8 @@ describe("the live treasury (W10): the chain listener re-reads it when coins mov
 
     it("a block that does not touch the DAO's address reads nothing", async () => {
         const dao = pageDao();
-        const {getBalances} = renderLive(dao, createAddressWatchRegistry());
-        await waitFor(() => expect(shownAmount()).toBe("5"));
+        const {getBalances, ready} = renderLive(dao, createAddressWatchRegistry());
+        await ready();
         await act(async () => feed.onBlock!(block(transfer(OUTSIDER, STRANGER), "tx")));
         expect(getBalances).toHaveBeenCalledTimes(1);
         expect(shownAmount()).toBe("5");
@@ -389,8 +396,8 @@ describe("the live treasury (W10): the chain listener re-reads it when coins mov
 
     it("an older re-read that answers last never replaces the newer one", async () => {
         const dao = pageDao();
-        const {getBalances} = renderLive(dao, createAddressWatchRegistry());
-        await waitFor(() => expect(shownAmount()).toBe("5"));
+        const {getBalances, ready} = renderLive(dao, createAddressWatchRegistry());
+        await ready();
         let answerOld: (coins: {denom: string; amount: string}[]) => void = () => {};
         getBalances
             .mockReturnValueOnce(new Promise((resolve) => { answerOld = resolve; }))
@@ -405,8 +412,8 @@ describe("the live treasury (W10): the chain listener re-reads it when coins mov
 
     it("a re-read that fails keeps the treasury shown", async () => {
         const dao = pageDao();
-        const {getBalances} = renderLive(dao, createAddressWatchRegistry());
-        await waitFor(() => expect(shownAmount()).toBe("5"));
+        const {getBalances, ready} = renderLive(dao, createAddressWatchRegistry());
+        await ready();
         getBalances.mockRejectedValueOnce(new Error("node down"));
         await act(async () => feed.onBlock!(block(transfer(OUTSIDER, dao.address), "tx")));
         expect(getBalances).toHaveBeenCalledTimes(2);
@@ -417,9 +424,8 @@ describe("the live treasury (W10): the chain listener re-reads it when coins mov
     it("stops watching when the DAO page goes away", async () => {
         const dao = pageDao();
         const registry = createAddressWatchRegistry();
-        const {getBalances, hidePage} = renderLive(dao, registry);
-        await waitFor(() => expect(shownAmount()).toBe("5"));
-        expect(registry.addresses()).toEqual([dao.address]);
+        const {getBalances, ready, hidePage} = renderLive(dao, registry);
+        await ready();
         hidePage();
         expect(registry.addresses()).toEqual([]);
         await act(async () => feed.onBlock!(block(transfer(OUTSIDER, dao.address), "tx")));

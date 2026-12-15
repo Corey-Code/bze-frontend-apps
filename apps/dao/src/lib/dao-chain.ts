@@ -2,7 +2,7 @@ import {
     DaoModuleNotSupportedError,
     getAddressBalances, getDao, getDaoBallot, getDaoBallots, getDaoProposal, getDaoByAddress, getDaoController, getDaoParams, getDaoProposals, getDaoVotingPower,
     getDaos, getDaosByAdmin, getDenomReward, getDenomRewardParticipations, getRestClient,
-    getDaoStakeSources, getStakingRewardParticipantByAddress, isDaoModuleSupported, getDaoJoinRecord, daoStakingRewardSource, daoDenomRewardSource,
+    getDaoStakeSources, getStakingRewardParticipantByAddress, isDaoModuleSupported, daoStakingRewardSource, daoDenomRewardSource,
     getTxEvents,
 } from '@bze/bze-ui-kit';
 import {bze} from '@bze/bzejs';
@@ -123,7 +123,6 @@ export const liveProposalChain: ProposalChain = {
             ...dr.map((p) => ({source: daoDenomRewardSource(p.staking_denom), amount: String(p.amount)})),
         ];
     },
-    getJoinHeight: getDaoJoinRecord,
 };
 
 /** At most this many key pages of a parent's DAOs are read to find what it created (50 each). */
