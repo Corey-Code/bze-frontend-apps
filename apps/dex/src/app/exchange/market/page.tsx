@@ -643,7 +643,8 @@ const TradingPageContent = () => {
         //a buy locks quote, a sell locks base — plus the gas fee and the trading fee the chain
         //takes on top, from the same balances (chain charging order: gas, module fee, amount)
         //a create at exactly the best opposite price fills the orders there first, so the chain
-        //charges it the taker fee too, not the maker fee
+        //charges it the taker fee too, not the maker fee. Without a loaded book (no route) the
+        //order may still match, so the check keeps the larger taker fee
         const route = getOrderRoute(orderType, price, amount);
         const toFill = route?.kind === 'fill' ? route.orders : [];
         const txSpec = toFill.length > 0 ? {kind: 'fill-orders' as const, count: toFill.length} : 'create-order' as const;

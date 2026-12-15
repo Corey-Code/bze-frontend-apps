@@ -28,8 +28,9 @@ const oppositeBestFirst = <T extends BookLevel>(book: OrderBookSides<T>, isBuy: 
 
 /**
  * Whether the opposite side rests an order at exactly the price the create message carries. The
- * chain charges the taker fee on a MsgCreateOrder when such an order exists (it looks the price up
- * as written in the message), the maker fee otherwise.
+ * chain charges the taker fee on a MsgCreateOrder when such an order exists, the maker fee
+ * otherwise. Its lookup key normalises the price to a fixed 18-decimal number, so the lookup is
+ * numeric ("10" and "10.000" are the same level): the numeric compare here matches the chain.
  */
 export const hasOppositeLevelAtPrice = <T extends BookLevel>(book: OrderBookSides<T>, isBuy: boolean, uPrice: BigNumber): boolean => {
     if (uPrice.isNaN() || uPrice.lte(0)) return false;

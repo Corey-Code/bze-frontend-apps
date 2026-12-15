@@ -17,6 +17,8 @@ const { mocks, MARKET, MARKET_ID } = vi.hoisted(() => {
             // trading fees and per-denom balances; a denom missing from balances holds plenty
             fees: {} as Record<string, { denom: string; amount: string }>,
             balances: {} as Record<string, string>,
+            // when set, the book queries never answer (the book stays unloaded)
+            bookPending: false,
         },
         MARKET: { base: BASE, quote: "ubze" },
         MARKET_ID: `${BASE}/ubze`,
@@ -64,7 +66,7 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => {
             isPoolHalted: () => false,
             isLoading: false,
         }),
-        getMarketBuyOrders: async () => ({ list: [...mocks.buy] }),
+        getMarketBuyOrders: () => mocks.bookPending ? new Promise(() => {}) : Promise.resolve({ list: [...mocks.buy] }),
         getMarketSellOrders: async () => ({ list: [...mocks.sell] }),
         getMarketHistory: async () => ({ list: [] }),
         getAddressHistory: async () => [],
@@ -120,6 +122,7 @@ beforeEach(() => {
     mocks.sell = [];
     mocks.fees = {};
     mocks.balances = {};
+    mocks.bookPending = false;
     vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ tx_response: { events: [] } }) })));
 });
 
@@ -267,6 +270,18 @@ describe("limit order at exactly the best opposite price", () => {
         renderPage();
 
         await submit("Sell", "1", "2");
+
+        await waitFor(() => expect(mocks.error).toHaveBeenCalledWith("Not enough BZE left for the network and trading fees"));
+        expect(mocks.tx).not.toHaveBeenCalled();
+    });
+
+    it("checks against the taker fee while the book has not loaded", async () => {
+        mocks.bookPending = true;
+        mocks.fees = fees;
+        mocks.balances = { ubze: "2500000" };
+        renderPage();
+
+        await submit("Buy", "1", "2");
 
         await waitFor(() => expect(mocks.error).toHaveBeenCalledWith("Not enough BZE left for the network and trading fees"));
         expect(mocks.tx).not.toHaveBeenCalled();
