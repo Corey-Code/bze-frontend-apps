@@ -1,4 +1,4 @@
-import { validateBZEBech32Address } from '@bze/bze-ui-kit'
+import { ASSET_TYPE_LP, validateBZEBech32Address } from '@bze/bze-ui-kit'
 
 // Chain rules verified against x/tokenfactory (2026-07-07): subdenom ≤ 44 chars,
 // no `_` or `/`. Name/symbol limits are UX choices for sane wallet/explorer display,
@@ -60,6 +60,8 @@ export interface KnownToken {
     ticker?: string;
     name?: string;
     verified?: boolean;
+    /** The asset type; an LP share (ASSET_TYPE_LP) is named as a pool share in the warning. */
+    type?: string;
 }
 
 export interface TokenIdentityCheck {
@@ -67,15 +69,20 @@ export interface TokenIdentityCheck {
     nameError: string;
     /** Blocking: the ticker is the native token's. */
     symbolError: string;
-    /** Non-blocking: the ticker or name is already a verified token's. */
+    /** Non-blocking: the ticker or name is already a verified token's or a pool share's. */
     warnings: string[];
 }
+
+/** Who already owns a ticker or name, in the warning: a pool share, or the verified token's other identifier. */
+const ownerOf = (match: KnownToken, other: string | undefined, fallback: string | undefined) =>
+    match.type === ASSET_TYPE_LP ? 'a BZE pool share' : `${other || fallback} (verified)`
 
 const sameText = (a: string | undefined, b: string) => (a ?? '').trim().toLowerCase() === b.trim().toLowerCase()
 
 /**
  * Compares the new token's ticker and name with the native token (an error) and with the
- * verified tokens in `known` (a warning: the chain allows duplicates, but holders may confuse them).
+ * verified tokens in `known`, LP shares included (a warning: the chain allows duplicates, but
+ * holders may confuse them). An LP share is named as a pool share, not as a verified token.
  * Case-insensitive; empty values are never compared.
  */
 export function checkTokenIdentity(name: string, symbol: string, known: readonly KnownToken[]): TokenIdentityCheck {
@@ -91,13 +98,13 @@ export function checkTokenIdentity(name: string, symbol: string, known: readonly
     if (trimmedSymbol && !isNativeSymbol) {
         const match = verified.find(t => sameText(t.ticker, trimmedSymbol))
         if (match) {
-            warnings.push(`${match.ticker} is already the ticker of ${match.name || match.ticker} (verified). Holders may confuse the two.`)
+            warnings.push(`${match.ticker} is already the ticker of ${ownerOf(match, match.name, match.ticker)}. Holders may confuse the two.`)
         }
     }
     if (trimmedName && !isNativeName) {
         const match = verified.find(t => sameText(t.name, trimmedName))
         if (match) {
-            warnings.push(`${match.name} is already the name of ${match.ticker || match.name} (verified). Holders may confuse the two.`)
+            warnings.push(`${match.name} is already the name of ${ownerOf(match, match.ticker, match.name)}. Holders may confuse the two.`)
         }
     }
 

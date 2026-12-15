@@ -20,7 +20,7 @@ const { wallet, assetDenoms, knownAssets, feeState, payment, setupState, navigat
     wallet: { address: "bze1z3mkcr2jz424w6m49frgjmy9uhlrx69phqwg3l" as string | undefined },
     assetDenoms: { current: [] as string[] },
     // Listed tokens with a ticker/name, for the native/verified identity checks.
-    knownAssets: { current: [] as { denom: string; ticker: string; name: string; verified: boolean }[] },
+    knownAssets: { current: [] as { denom: string; ticker: string; name: string; verified: boolean; type?: string }[] },
     feeState: { fee: { denom: "ubze", amount: "25000000000" } as { denom: string; amount: string } | undefined },
     payment: { canPayFee: true },
     setupState: { pools: [] as { id: string; base: string; quote: string }[] },
@@ -245,6 +245,17 @@ describe("Create a token (/token/new)", { timeout: 20_000 }, () => {
             expect(within(q).getByText("ATOM is already the ticker of Cosmos Hub (verified). Holders may confuse the two.")).toBeInTheDocument();
             expect(within(q).getByText("Vidulum is already the name of VDL (verified). Holders may confuse the two.")).toBeInTheDocument();
             expect(button(q, "Continue")).toBeEnabled();
+        });
+
+        it("names a pool share's name as a pool share, not as a verified token", async () => {
+            knownAssets.current = [
+                { denom: "ulp_ibc/ATOM_ubze", ticker: "ATOM/BZE LP", name: "ATOM/BZE LP Shares", verified: true, type: "LP" },
+            ];
+            renderPage();
+            const q = step("Details");
+            await userEvent.type(within(q).getByPlaceholderText("e.g. Honey"), "ATOM/BZE LP Shares");
+            expect(within(q).getByText("ATOM/BZE LP Shares is already the name of a BZE pool share. Holders may confuse the two.")).toBeInTheDocument();
+            expect(within(q).queryByText(/\(verified\)/)).not.toBeInTheDocument();
         });
 
         it("doesn't warn about unverified tokens or unrelated names", async () => {
