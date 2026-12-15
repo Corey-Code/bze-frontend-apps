@@ -48,6 +48,11 @@ export function holderActivityRow(item: ScanAccountActivity, token: ActivityToke
 
     return {
         ...row,
+        // The holder's own change, as the deltas say: the row model's split of a message's own
+        // move from its side effects needs the transaction's moves, which an activity item lacks.
+        amount: change.abs().toFixed(),
+        direction: change.gt(0) ? "in" : "out",
+        sideEffects: [],
         more: Math.max(item.msg_types.length - 1, 0),
         // Paid by whoever signed; an empty list when this holder didn't.
         fee: item.fee ?? [],

@@ -131,6 +131,14 @@ describe("activityStats", () => {
         expect(stats.find((stat) => stat.id === "moved")?.title).toBeUndefined();
     });
 
+    it("shows Moved · 24h as Scan sums it: every transfer once, at its gross amount, never a row's net", () => {
+        // A 0.01 NOAD stake that paid 5.120186 NOAD in rewards: Scan counts both moves, 5.130186.
+        const stats = activityStats(token({transfers_24h: {count: 2, amount: "5130186"}}), "NOAD", 6, false);
+
+        expect(stats.find((stat) => stat.id === "transfers")).toMatchObject({value: "2"});
+        expect(stats.find((stat) => stat.id === "moved")).toMatchObject({value: "5.130186", unit: "NOAD"});
+    });
+
     it("says what is unknown yet", () => {
         const stats = activityStats(token({holders_count: null, admin: null}), "NOAD", 6, false, {denom: NOAD, admin: ""});
 

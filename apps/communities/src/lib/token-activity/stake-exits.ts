@@ -132,6 +132,7 @@ export function stakeExitEntry(tx: ScanTxSummary, exit: StakeExit, prizeTicker?:
             actorLabel: null,
             amount: exit.kind === "pool" ? exit.amount ?? null : null,
             direction: "none",
+            sideEffects: [],
             fee: tx.fee.map((coin) => ({...coin, symbol: null, exponent: null})),
             chain: null,
             detailed: true,
