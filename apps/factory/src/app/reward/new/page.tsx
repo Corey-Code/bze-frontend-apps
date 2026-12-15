@@ -61,10 +61,13 @@ const STEP_KEYS = [...FORM_STEPS, 'review'] as const
 
 const TX_KIND = 'create-staking-reward'
 
-/** The `?lock=` a link hands over (the DAO pages pass the chain's minimum), else no lock. */
+/**
+ * The `?lock=` a link hands over (the DAO pages pass the chain's minimum), else no lock. The value
+ * is kept as handed over, even when it is no valid lock: the field then shows why, instead of
+ * silently starting at 0.
+ */
 function initialLock(query: string | null): string {
-    const value = query?.trim() ?? ''
-    return /^\d+$/.test(value) && Number(value) <= MAX_LOCK_DAYS ? String(Number(value)) : '0'
+    return query?.trim() || '0'
 }
 
 /**
@@ -73,6 +76,16 @@ function initialLock(query: string | null): string {
  * node without the DAO module). It never blocks.
  */
 function LockNote({ lockDays, minLock }: { lockDays?: number; minLock?: number }) {
+    // A minimum above the longest lock the chain accepts: no reward can qualify, whatever the field holds.
+    if (minLock !== undefined && minLock > MAX_LOCK_DAYS) {
+        const min = `${minLock.toLocaleString('en-US')} ${plural(minLock, 'day', 'days')}`
+        const max = `${MAX_LOCK_DAYS.toLocaleString('en-US')} days`
+        return (
+            <Text fontSize="13px" color="hg.warning.text" fontWeight="600" role="status" data-testid="lock-note">
+                {`A DAO needs a lock of at least ${min}, above the ${max} maximum, so stakers of this reward won't be able to vote in a DAO. The lock can't be changed later.`}
+            </Text>
+        )
+    }
     // Without a valid lock or a known minimum only the "can't be changed" line applies.
     if (minLock === undefined || lockDays === undefined) {
         return <Text fontSize="13px" color="hg.text.muted" data-testid="lock-note">The lock can&apos;t be changed later.</Text>
@@ -100,6 +113,7 @@ function FieldWithError({
     onChange,
     placeholder,
     inputMode = 'decimal',
+    showErrorAtOnce = false,
 }: {
     label: string;
     helper?: string;
@@ -108,8 +122,10 @@ function FieldWithError({
     onChange: (value: string) => void;
     placeholder?: string;
     inputMode?: 'decimal' | 'numeric';
+    /** Show the error before the first blur: for a value a link prefilled, not one the user is typing. */
+    showErrorAtOnce?: boolean;
 }) {
-    const [touched, setTouched] = useState(false)
+    const [touched, setTouched] = useState(showErrorAtOnce)
 
     return (
         <Field.Root invalid={touched && error !== ''}>
@@ -146,6 +162,7 @@ function RewardNewContent() {
     const [duration, setDuration] = useState('')
     // The DAO pages' link prefills the chain's minimum lock; the user can still change it.
     const [lock, setLock] = useState(() => initialLock(getQueryParam('lock')))
+    const lockFromLink = Boolean(getQueryParam('lock')?.trim())
     const [minStake, setMinStake] = useState('')
     const [answered, setAnswered] = useState<FormStep[]>(() => (getQueryParam('staking') ? ['stake'] : []))
     const [done, setDone] = useState<{ input: SimpleRewardDoneInput; hash: string } | undefined>(undefined)
@@ -360,6 +377,7 @@ function RewardNewContent() {
                         value={lock}
                         onChange={setLock}
                         inputMode="numeric"
+                        showErrorAtOnce={lockFromLink}
                     />
                     <LockNote lockDays={lockError === '' ? Number(lock.trim()) : undefined} minLock={minLock} />
                     <FieldWithError

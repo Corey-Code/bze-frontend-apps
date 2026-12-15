@@ -325,11 +325,46 @@ describe("Create a simple reward (/reward/new)", { timeout: 20_000 }, () => {
             expect(step("Rules")).toHaveTextContent("2-day lock · no minimum");
         });
 
-        it("ignores a ?lock= that is no valid lock", async () => {
+        it("keeps a ?lock= that is no number and shows why, without a blur", async () => {
             queryParams.current = new URLSearchParams({ staking: "utok", lock: "abc" });
             renderPage();
             await answerBudget("1", "10", "ubze");
+            expect(within(step("Rules")).getByLabelText(/Unstaking lock/)).toHaveValue("abc");
+            expect(within(step("Rules")).getByText("Enter a whole number of days.")).toBeVisible();
+            expect(button(step("Rules"), "Review reward")).toBeDisabled();
+        });
+
+        it("keeps a ?lock= above the chain's 3,650-day maximum instead of starting at 0, and shows the error", async () => {
+            queryParams.current = new URLSearchParams({ staking: "utok", lock: "3651" });
+            renderPage();
+            await answerBudget("1", "10", "ubze");
+            expect(within(step("Rules")).getByLabelText(/Unstaking lock/)).toHaveValue("3651");
+            expect(within(step("Rules")).getByText("Min 0 · Max 3650 days.", { exact: true })).toBeVisible();
+            expect(button(step("Rules"), "Review reward")).toBeDisabled();
+        });
+
+        it("starts at no lock, without an error, when the link hands over no lock", async () => {
+            queryParams.current = new URLSearchParams({ staking: "utok", lock: " " });
+            renderPage();
+            await answerBudget("1", "10", "ubze");
             expect(within(step("Rules")).getByLabelText(/Unstaking lock/)).toHaveValue("0");
+            expect(within(step("Rules")).queryByText("Min 0 · Max 3650 days.", { exact: true })).not.toBeInTheDocument();
+        });
+
+        it("says when the chain's DAO minimum lock is above the 3,650-day maximum, whatever the lock", async () => {
+            daoParams.minLock = 4000;
+            const note = "A DAO needs a lock of at least 4,000 days, above the 3,650 days maximum, so stakers of this reward won't be able to vote in a DAO. The lock can't be changed later.";
+            queryParams.current = new URLSearchParams({ staking: "utok", lock: "4000" });
+            renderPage();
+            await answerBudget("1", "10", "ubze");
+            expect(within(step("Rules")).getByLabelText(/Unstaking lock/)).toHaveValue("4000");
+            expect(await within(step("Rules")).findByText(note)).toHaveAttribute("role", "status");
+            expect(within(step("Rules")).getByText("Min 0 · Max 3650 days.", { exact: true })).toBeVisible();
+            const lockInput = within(step("Rules")).getByLabelText(/Unstaking lock/);
+            await userEvent.clear(lockInput);
+            await userEvent.type(lockInput, "3650");
+            expect(within(step("Rules")).getByText(note)).toBeInTheDocument();
+            expect(within(step("Rules")).queryByText(/Stakers of this reward can vote/)).not.toBeInTheDocument();
         });
 
         it("warns, without blocking, that a lock under the chain's minimum can't vote in a DAO", async () => {
