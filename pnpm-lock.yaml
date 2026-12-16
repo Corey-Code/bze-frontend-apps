@@ -53,8 +53,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/ui-kit
       '@bze/bzejs':
-        specifier: 4.0.1
-        version: 4.0.1(@chain-registry/v2-types@0.53.146)(@chain-registry/v2@1.71.237)(bufferutil@4.1.0)(utf-8-validate@6.0.6)
+        specifier: 4.1.0
+        version: 4.1.0(@chain-registry/v2-types@0.53.146)(@chain-registry/v2@1.71.237)(bufferutil@4.1.0)(utf-8-validate@6.0.6)
       '@chain-registry/utils':
         specifier: ^2.0.291
         version: 2.0.291
@@ -180,8 +180,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/ui-kit
       '@bze/bzejs':
-        specifier: 4.0.1
-        version: 4.0.1(@chain-registry/v2-types@0.53.146)(@chain-registry/v2@1.71.237)(bufferutil@4.1.0)(utf-8-validate@6.0.6)
+        specifier: 4.1.0
+        version: 4.1.0(@chain-registry/v2-types@0.53.146)(@chain-registry/v2@1.71.237)(bufferutil@4.1.0)(utf-8-validate@6.0.6)
       '@chain-registry/utils':
         specifier: ^2.0.291
         version: 2.0.291
@@ -295,8 +295,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/ui-kit
       '@bze/bzejs':
-        specifier: 4.0.1
-        version: 4.0.1(@chain-registry/v2-types@0.53.146)(@chain-registry/v2@1.71.237)(bufferutil@4.1.0)(utf-8-validate@6.0.6)
+        specifier: 4.1.0
+        version: 4.1.0(@chain-registry/v2-types@0.53.146)(@chain-registry/v2@1.71.237)(bufferutil@4.1.0)(utf-8-validate@6.0.6)
       '@chain-registry/utils':
         specifier: ^2.0.291
         version: 2.0.291
@@ -413,8 +413,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/ui-kit
       '@bze/bzejs':
-        specifier: 4.0.1
-        version: 4.0.1(@chain-registry/v2-types@0.53.146)(@chain-registry/v2@1.71.237)(bufferutil@4.1.0)(utf-8-validate@6.0.6)
+        specifier: 4.1.0
+        version: 4.1.0(@chain-registry/v2-types@0.53.146)(@chain-registry/v2@1.71.237)(bufferutil@4.1.0)(utf-8-validate@6.0.6)
       '@chain-registry/utils':
         specifier: ^2.0.291
         version: 2.0.291
@@ -546,8 +546,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/ui-kit
       '@bze/bzejs':
-        specifier: 4.0.1
-        version: 4.0.1(@chain-registry/v2-types@0.53.146)(@chain-registry/v2@1.71.237)(bufferutil@4.1.0)(utf-8-validate@6.0.6)
+        specifier: 4.1.0
+        version: 4.1.0(@chain-registry/v2-types@0.53.146)(@chain-registry/v2@1.71.237)(bufferutil@4.1.0)(utf-8-validate@6.0.6)
       '@chain-registry/utils':
         specifier: ^2.0.291
         version: 2.0.291
@@ -664,8 +664,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/ui-kit
       '@bze/bzejs':
-        specifier: 4.0.1
-        version: 4.0.1(@chain-registry/v2-types@0.53.146)(@chain-registry/v2@1.71.237)(bufferutil@4.1.0)(utf-8-validate@6.0.6)
+        specifier: 4.1.0
+        version: 4.1.0(@chain-registry/v2-types@0.53.146)(@chain-registry/v2@1.71.237)(bufferutil@4.1.0)(utf-8-validate@6.0.6)
       '@chain-registry/utils':
         specifier: ^2.0.291
         version: 2.0.291
@@ -782,8 +782,8 @@ importers:
         specifier: 0.1.0
         version: 0.1.0(@interchain-kit/core@0.11.0(@chain-registry/v2-types@0.53.146)(@chain-registry/v2@1.71.237)(bufferutil@4.1.0)(typescript@5.9.3)(zod@4.4.3))
       '@bze/bzejs':
-        specifier: 4.0.1
-        version: 4.0.1(@chain-registry/v2-types@0.53.146)(@chain-registry/v2@1.71.237)(bufferutil@4.1.0)(utf-8-validate@6.0.6)
+        specifier: 4.1.0
+        version: 4.1.0(@chain-registry/v2-types@0.53.146)(@chain-registry/v2@1.71.237)(bufferutil@4.1.0)(utf-8-validate@6.0.6)
       '@chain-registry/types':
         specifier: 2.0.289
         version: 2.0.289
@@ -1006,8 +1006,8 @@ packages:
     peerDependencies:
       '@interchain-kit/core': 0.11.x
 
-  '@bze/bzejs@4.0.1':
-    resolution: {integrity: sha512-KGQMjpfxWU5q4Qg3fr66AO5tKQg2uGBJU0rp39R0+4LXBou3ZuR3ZJjyccZNBmJO7sE2gTyZFDo+j26jm5tZEg==}
+  '@bze/bzejs@4.1.0':
+    resolution: {integrity: sha512-NLVMfCPXYgUJ+L0LKc5AQpN6q/kmRuo3HhOqJWj+wzA/MKBu8SEoRFxBkYSas5HmdvtNTpEATZd6JJnoee15qQ==}
 
   '@chain-registry/keplr@2.0.216':
     resolution: {integrity: sha512-C0ghy1cTjU08+9JGqMT/HDsHr+2jPgLv61+gUjilF1GnpbVDW7w0xxchXxBek1OKXA0HTiCCPSwBI10WGLPhMA==}
@@ -7269,7 +7269,7 @@ snapshots:
     dependencies:
       '@interchain-kit/core': 0.11.0(@chain-registry/v2-types@0.53.146)(@chain-registry/v2@1.71.237)(bufferutil@4.1.0)(typescript@5.9.3)(utf-8-validate@6.0.6)(zod@4.4.3)
 
-  '@bze/bzejs@4.0.1(@chain-registry/v2-types@0.53.146)(@chain-registry/v2@1.71.237)(bufferutil@4.1.0)(utf-8-validate@6.0.6)':
+  '@bze/bzejs@4.1.0(@chain-registry/v2-types@0.53.146)(@chain-registry/v2@1.71.237)(bufferutil@4.1.0)(utf-8-validate@6.0.6)':
     dependencies:
       '@cosmology/lcd': 0.16.0
       '@interchainjs/cosmos': 1.21.0(@chain-registry/v2-types@0.53.146)(@chain-registry/v2@1.71.237)(bufferutil@4.1.0)(utf-8-validate@6.0.6)
