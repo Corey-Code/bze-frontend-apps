@@ -8,7 +8,7 @@ import type { Asset } from "@bze/bze-ui-kit";
 // The markets list reads the markets, assets, prices and the halted list through ui-kit. Those
 // are fed directly; the logos, badges and rows stay real.
 const { mocks } = vi.hoisted(() => ({
-    mocks: { halted: new Set<string>() },
+    mocks: { halted: new Set<string>(), loading: false, markets: [] as { base: string; quote: string }[] },
 }));
 
 const MARKETS = [
@@ -25,7 +25,7 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => {
     });
     return {
         ...actual,
-        useMarkets: () => ({ markets: MARKETS, getMarketData: () => undefined, isLoading: false }),
+        useMarkets: () => ({ markets: mocks.markets, getMarketData: () => undefined, isLoading: mocks.loading }),
         useAssets: () => ({ isVerifiedAsset: () => true, denomTicker: (denom: string) => tickers[denom] ?? denom }),
         useAssetsValue: () => ({ compareValues: () => 0, isLoading: false }),
         useAsset: (denom: string) => ({ asset: asset(denom), isLoading: false }),
@@ -59,6 +59,8 @@ const row = (pair: string) => screen.getByRole("link", { name: `Trade ${pair}` }
 
 beforeEach(() => {
     mocks.halted = new Set();
+    mocks.loading = false;
+    mocks.markets = MARKETS;
 });
 
 describe("exchange markets list", () => {
@@ -88,5 +90,23 @@ describe("exchange markets list", () => {
             const token = logo.firstElementChild!.firstElementChild as HTMLElement;
             expect(rulesFor(token)).toMatch(/width:\s*var\(--chakra-sizes-8\)/);
         }
+    });
+});
+
+describe("exchange markets list while it loads", () => {
+    it("shows a shimmer instead of \"0 trading pairs\" and no empty message until the markets have loaded", () => {
+        mocks.loading = true;
+        mocks.markets = [];
+        renderPage();
+
+        expect(screen.queryByText(/^\d+ trading pairs$/)).not.toBeInTheDocument();
+        expect(screen.getAllByTestId("shimmer").length).toBeGreaterThan(0);
+        expect(screen.queryByText(/No markets found/)).not.toBeInTheDocument();
+    });
+
+    it("shows the count once loaded", () => {
+        renderPage();
+
+        expect(screen.getByText("2 trading pairs")).toBeInTheDocument();
     });
 });

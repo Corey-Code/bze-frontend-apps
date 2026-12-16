@@ -1,10 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { ReactNode } from "react";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import BigNumber from "bignumber.js";
 import { ChakraProvider, defaultSystem } from "@chakra-ui/react";
-import type { Asset } from "@bze/bze-ui-kit";
+import { TOKEN_LOGO_PLACEHOLDER, type Asset } from "@bze/bze-ui-kit";
 import type { MyToken } from "@/lib/my-tokens";
 
 // The directory against mocked hooks: the asset list (useAssets), the wallet's own tokens with their
@@ -21,6 +21,7 @@ const m = vi.hoisted(() => ({
     query: "",
     replace: vi.fn(),
     navigate: vi.fn(),
+    dao: { supported: vi.fn(), byAddress: vi.fn() },
 }));
 
 vi.mock("@/hooks/useMyTokens", () => ({ useMyTokens: () => m.mine }));
@@ -46,6 +47,8 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => {
         useAssetsContext: () => ({ usdPricesMap: m.prices, updateAssets: m.updateAssets }),
         useToast: () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }),
         getAllDenomRewards: () => m.drs(),
+        isDaoModuleSupported: m.dao.supported,
+        getDaoByAddress: m.dao.byAddress,
     };
 });
 
@@ -100,6 +103,9 @@ beforeEach(() => {
     m.updateAssets.mockReset();
     m.prices = new Map();
     m.mine = { tokens: [], isLoading: false, refreshAdmins: vi.fn() };
+    localStorage.clear();
+    m.dao.supported.mockReset().mockResolvedValue(true);
+    m.dao.byAddress.mockReset().mockResolvedValue(null);
     m.drs.mockReset();
     m.drs.mockResolvedValue([dr(PAGE, "1230000000000"), dr(GUILD, "640000000")]);
     m.address = undefined;
@@ -154,6 +160,15 @@ describe("Tokens (/tokens)", () => {
         expect(tickers("token-row").slice(0, 2)).toEqual(["GUILD", "PAGE"]);
     });
 
+    it("a token without a logo (the placeholder) draws its letter disc", async () => {
+        m.assets = [asset("PAGE", OTHER, { logo: TOKEN_LOGO_PLACEHOLDER })];
+        renderPage();
+
+        const row = await screen.findByTestId("token-row");
+        expect(within(row).getByTestId("token-letter-disc")).toHaveTextContent("P");
+        expect(row.querySelector("img")).toBeNull();
+    });
+
     it("has no 'Created by you' group without a wallet", async () => {
         renderPage();
 
@@ -169,14 +184,35 @@ describe("Created by you", () => {
         m.address = ME;
     });
 
-    it("pins the wallet's tokens on top and leaves them out of All tokens", async () => {
+    it("pins the wallet's tokens on top and lists the rest as 'Other tokens'", async () => {
         m.mine.tokens = [mine(HONEY, ME), mine(WAX, "")];
         renderPage();
 
         const group = await screen.findByRole("region", { name: "Created by you" });
         expect(within(group).getByRole("heading", { name: "Created by you · 2" })).toBeInTheDocument();
         expect(tickers("my-token-row")).toEqual(["HONEY", "WAX"]);
+        const others = screen.getByRole("region", { name: "Other tokens" });
+        expect(within(others).getByRole("heading", { name: "Other tokens · 3" })).toBeInTheDocument();
         expect(tickers("token-row")).toEqual(["PAGE", "GUILD", "VDL"]);
+        expect(screen.queryByRole("region", { name: "All tokens" })).not.toBeInTheDocument();
+    });
+
+    it("keeps 'All tokens' when the wallet created none", async () => {
+        renderPage();
+
+        const all = await screen.findByRole("region", { name: "All tokens" });
+        expect(within(all).getByRole("heading", { name: "All tokens · 5" })).toBeInTheDocument();
+        expect(screen.queryByRole("region", { name: "Created by you" })).not.toBeInTheDocument();
+    });
+
+    it("keeps 'All tokens' when the search hides the wallet's tokens", async () => {
+        m.query = "q=page";
+        m.mine.tokens = [mine(HONEY, ME)];
+        renderPage();
+
+        const all = await screen.findByRole("region", { name: "All tokens" });
+        expect(within(all).getByRole("heading", { name: "All tokens · 1" })).toBeInTheDocument();
+        expect(screen.queryByRole("region", { name: "Created by you" })).not.toBeInTheDocument();
     });
 
     it.each([
@@ -192,6 +228,28 @@ describe("Created by you", () => {
         const badge = within(await screen.findByTestId("my-token-row")).getByTestId("admin-badge");
         expect(badge).toHaveAttribute("data-kind", kind);
         expect(badge).toHaveTextContent(label);
+    });
+
+    it("names a DAO admin, looking up only the admins of your own tokens", async () => {
+        const DAO_ADDRESS = "bze1sx6ep2vtlzsdj73tseeq3ydahqyt0ey2gs3tg0";
+        m.dao.byAddress.mockImplementation(async (a: string) => (a === DAO_ADDRESS ? { id: "7", name: "Honey Guild" } : null));
+        m.mine.tokens = [mine(HONEY, DAO_ADDRESS), mine(WAX, ME)];
+        renderPage();
+
+        const rows = await screen.findAllByTestId("my-token-row");
+        await waitFor(() => expect(within(rows[0]).getByTestId("admin-badge")).toHaveTextContent("Admin is DAO Honey Guild"));
+        expect(within(rows[1]).getByTestId("admin-badge")).toHaveTextContent("You are admin");
+        // Not the wallet's own address, and not one lookup per row of the directory.
+        expect(m.dao.byAddress.mock.calls).toEqual([[DAO_ADDRESS]]);
+    });
+
+    it("a node without x/dao keeps the address in the badge", async () => {
+        m.dao.supported.mockResolvedValue(false);
+        m.mine.tokens = [mine(HONEY, OTHER)];
+        renderPage();
+
+        expect(await within(await screen.findByTestId("my-token-row")).findByText("Admin is bze1z3…qwg3l")).toBeInTheDocument();
+        expect(m.dao.byAddress).not.toHaveBeenCalled();
     });
 
     it("adds '· fixed' to the supply once the admin is given up", async () => {
@@ -218,6 +276,7 @@ describe("Created by you", () => {
 
         await screen.findByRole("region", { name: "Created by you" });
         expect(screen.queryByRole("region", { name: "All tokens" })).not.toBeInTheDocument();
+        expect(screen.queryByRole("region", { name: "Other tokens" })).not.toBeInTheDocument();
     });
 });
 
@@ -260,7 +319,7 @@ describe("filters and search", () => {
         expect(await screen.findByTestId("tokens-no-match")).toHaveTextContent("No token matches 'nothing'.");
     });
 
-    it("asks to connect a wallet for 'Created by you' without one", async () => {
+    it("asks to connect your wallet for 'Created by you' without one", async () => {
         m.query = "filter=mine";
         renderPage();
 

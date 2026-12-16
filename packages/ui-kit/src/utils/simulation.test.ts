@@ -1,6 +1,6 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { SignerInfo, Tx, TxBody } from '@bze/bzejs/cosmos/tx/v1beta1/tx'
-import { buildSimulationTxBytes, simulationFeeCoins } from './simulation'
+import { buildSimulationTxBytes, refusalAwareRpc, simulationFeeCoins } from './simulation'
 
 const NATIVE = 'ubze'
 const FOREIGN = 'factory/bze1z3mkcr2jz424w6m49frgjmy9uhlrx69phqwg3l/testusd'
@@ -49,5 +49,15 @@ describe('buildSimulationTxBytes', () => {
         expect(tx.body?.memo).toBe('factory.getbze.com')
         expect(tx.authInfo?.signerInfos[0].sequence).toBe(BigInt(156))
         expect(tx.signatures).toEqual([new Uint8Array(0)])
+    })
+})
+
+describe('refusalAwareRpc', () => {
+    it.each([0, undefined])('returns the value when the code is %s', async (code) => {
+        const value = new Uint8Array([7])
+        const queryAbci = vi.fn().mockResolvedValue({ code, log: '', value })
+
+        await expect(refusalAwareRpc({ queryAbci }).request('a.Service', 'Do', new Uint8Array([1]))).resolves.toBe(value)
+        expect(queryAbci).toHaveBeenCalledWith({ path: '/a.Service/Do', data: new Uint8Array([1]) })
     })
 })

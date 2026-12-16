@@ -174,7 +174,7 @@ function CompoundedNewContent() {
     const onDone = ({ input, hash }: WizardTxDone<CompoundedDoneInput>) => {
         if (input) setDone({ input, hash })
     }
-    const { submit, panelProps } = useWizardTx<CompoundedDoneInput>(buildMsgs, {
+    const { submit, panelProps, locked, simulateFee } = useWizardTx<CompoundedDoneInput>(buildMsgs, {
         title: ticker ? `Make ${ticker} stakable` : 'Create compounded reward',
         onDone,
     })
@@ -223,6 +223,7 @@ function CompoundedNewContent() {
             }
             subtitle="Creating a compounded reward for a token makes it stakable."
             aside={aside}
+            locked={locked}
         >
             <Question
                 title="Stake"
@@ -318,6 +319,8 @@ function CompoundedNewContent() {
                 <TxPanel {...panelProps} />
             ) : (
                 <ReviewStep
+                    buildMessages={buildMsgs}
+                    simulateFee={simulateFee}
                     {...steps.step('review')}
                     question="Everything right?"
                     leaves={payRows}

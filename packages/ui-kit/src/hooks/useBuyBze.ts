@@ -187,7 +187,7 @@ export function useBuyBze({onDone, addTransaction}: UseBuyBzeOptions = {}) {
                 // wallet shows its approval prompt if it has no access yet.
                 if (!sourceAddress) {
                     if (!sourceWallet) {
-                        throw new Error(`No wallet is available to connect to ${networkName}. Connect a wallet and try again.`);
+                        throw new Error(`No wallet is available to connect to ${networkName}. Connect your wallet and try again.`);
                     }
                     try {
                         await sourceWallet.connect();

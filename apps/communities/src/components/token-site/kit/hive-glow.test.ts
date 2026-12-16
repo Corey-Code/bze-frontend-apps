@@ -38,7 +38,7 @@ describe("tokenSiteGlow", () => {
         expect(glow.heroGradient).toBe("linear-gradient(135deg, color-mix(in oklab, #3B5FD0 70%, #EEF1FB), #3B5FD0)");
     });
 
-    it("glows with the primary at 18 % and the secondary at 10 %", () => {
+    it("glows with the primary at 18% and the secondary at 10%", () => {
         const glow = tokenSiteGlow(DEFAULT_DENOM_BRANDING.dark);
 
         expect(GLOW_PRIMARY).toBe(18);

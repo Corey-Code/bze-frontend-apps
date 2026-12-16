@@ -13,6 +13,7 @@ vi.mock('next-themes', () => ({ useTheme: () => theme }));
 vi.mock('../../hooks/useToast', () => ({ useToast: () => ({ toast: { success: vi.fn(), error: vi.fn() } }) }));
 vi.mock('../../hooks/useConnectionType', () => ({ useConnectionType: () => ({ connectionType: 'polling' }) }));
 vi.mock('../../hooks/useFeeTokens', () => ({ useFeeTokens: () => ({ feeTokens: [], isLoading: false }) }));
+vi.mock('../../hooks/useAssets', () => ({ useAssetsContext: () => ({ assetsMap: new Map(), isLoading: false }) }));
 vi.mock('../../hooks/useSettings', () => {
     const settings = { endpoints: { restEndpoint: 'https://rest.example', rpcEndpoint: 'https://rpc.example' }, preferredFeeDenom: 'ubze' };
     return {

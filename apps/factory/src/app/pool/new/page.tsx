@@ -12,12 +12,13 @@ import {
     getChainName,
     getDexApp,
     prettyAmount,
-    uAmountToBigNumberAmount,
     useAsset,
     useAssetPrice,
     useBalance,
     useCreationFees,
     useLiquidityPools,
+    usePausedMessages,
+    PausedActionNotice,
 } from '@bze/bze-ui-kit'
 import { useChain } from '@interchain-kit/react'
 import { AssetPicker } from '@/components/ui/asset-picker'
@@ -48,10 +49,10 @@ import {
     createPoolMsgValue,
     pairProblem,
     startingPrice,
+    startingPriceText,
     swapFeeSummary,
     validateSwapFee,
 } from '@/lib/pool-new'
-import { notEnoughText } from '@/lib/format'
 import { VOCABULARY } from '@/lib/vocabulary'
 
 const { createLiquidityPool } = bze.tradebin.MessageComposer.withTypeUrl
@@ -83,8 +84,7 @@ function PoolNewContent() {
     const quotePrice = useAssetPrice(quoteDenom)
 
     const fee = fees.createMarketFee
-    const { asset: feeAsset } = useAsset(fee?.denom ?? '')
-    const { balance: feeBalance, isLoading: isFeeBalanceLoading } = useBalance(fee?.denom ?? '')
+    const { isLoading: isFeeBalanceLoading } = useBalance(fee?.denom ?? '')
 
     const connected = Boolean(address)
     const baseTicker = baseAsset?.ticker ?? ''
@@ -107,12 +107,13 @@ function PoolNewContent() {
     }, [baseAsset, quoteAsset, baseAmount, quoteAmount, baseBalance, quoteBalance, connected])
 
     const price = amountsValid ? startingPrice(baseAmount, quoteAmount) : undefined
-    const priceText = price ? prettyAmount(price) : ''
+    const priceText = price ? startingPriceText(price) : ''
     const priceUsd = price && quotePrice.hasPrice ? quotePrice.totalUsdValue(price) : undefined
 
     const swapFeeError = validateSwapFee(swapFee)
     const feeSummary = swapFeeSummary(swapFee, feeSplit)
 
+    const { isPaused } = usePausedMessages(['/bze.tradebin.MsgCreateLiquidityPool'])
     // Once broadcast, the chain changes under the form: keep the answers until Done.
     const broadcast = useWizardTxBroadcast()
     const steps = useGuidedSteps(STEP_KEYS, {
@@ -158,12 +159,12 @@ function PoolNewContent() {
         void updateLiquidityPools()
         if (input) setDone({ input, hash })
     }, [updateLiquidityPools])
-    const { submit, panelProps } = useWizardTx<PoolDoneInput>(buildMsgs, { title: `Create pool ${pair}`, onDone })
+    const { submit, panelProps, locked, simulateFee } = useWizardTx<PoolDoneInput>(buildMsgs, { title: `Create pool ${pair}`, onDone })
 
     if (done) return <PoolDone input={done.input} hash={done.hash} />
 
     const isComplete = FORM_STEPS.every(k => steps.state[k] === 'done')
-    const canCreate = isComplete && connected && Boolean(fee) && !isFeeBalanceLoading && !feePayment.isLoading && canPayFee && !isPoolsLoading
+    const canCreate = !isPaused && isComplete && connected && Boolean(fee) && !isFeeBalanceLoading && !feePayment.isLoading && canPayFee && !isPoolsLoading
 
     const create = () => {
         if (!canCreate) return
@@ -175,8 +176,6 @@ function PoolNewContent() {
         : ''
     const pricePer = price ? `${priceText} ${quoteTicker} per ${baseTicker}` : ''
 
-    const feeTicker = feeAsset?.ticker ?? fee?.denom ?? ''
-    const feeBalanceText = prettyAmount(uAmountToBigNumberAmount(feeBalance.amount, feeAsset?.decimals ?? 6))
     // The same rows in the pay panel and in Review: the fee, then the starting amounts.
     const payRows = [
         { label: 'Creation fee', coin: fee },
@@ -201,6 +200,7 @@ function PoolNewContent() {
             title={<>Create a <GradientText>liquidity pool</GradientText></>}
             subtitle="Pair two tokens and set the starting price."
             aside={aside}
+            locked={locked}
         >
             <Question
                 title="Pair"
@@ -311,6 +311,8 @@ function PoolNewContent() {
                 <TxPanel {...panelProps} />
             ) : (
                 <ReviewStep
+                    buildMessages={buildMsgs}
+                    simulateFee={simulateFee}
                     {...steps.step('review')}
                     question="Everything right?"
                     leaves={payRows}
@@ -327,10 +329,11 @@ function PoolNewContent() {
                     disabled={!canCreate}
                     onBack={steps.back}
                 >
+                    {isPaused && <PausedActionNotice />}
                     {!address ? (
                         <SubmitNote>Connect your wallet.</SubmitNote>
                     ) : isComplete && !isFeeBalanceLoading && !feePayment.isLoading && !canPayFee && (
-                        <SubmitNote tone="error">{feePayment.shortMessage ?? notEnoughText(feeTicker, feeBalanceText)}</SubmitNote>
+                        <SubmitNote tone="error">{feePayment.shortMessage}</SubmitNote>
                     )}
                 </ReviewStep>
             )}

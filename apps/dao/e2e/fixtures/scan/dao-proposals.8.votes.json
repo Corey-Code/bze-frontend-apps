@@ -1,0 +1,33 @@
+{
+  "source": "hand-written (BFE-354 shape + numbered pages, not recorded)",
+  "recorded": "2026-11-26",
+  "method": "GET",
+  "path": "/api/scan/dao-proposals/8/votes",
+  "query": {
+    "page": "1",
+    "limit": "20"
+  },
+  "status": 200,
+  "body": {
+    "items": [
+      {
+        "voter": "bze1qqqpkg3fxqmnu32v2ddxz6r0we7cfzuju395lw",
+        "voter_label": null,
+        "option": "YES",
+        "weight": "1",
+        "effective_weight": "1",
+        "height": 150,
+        "tx_hash": "EF56",
+        "time": "2026-10-28T10:00:00Z"
+      }
+    ],
+    "next_cursor": null,
+    "weight_denom": null,
+    "total": 1,
+    "option_counts": {
+      "yes": 1,
+      "no": 0,
+      "abstain": 0
+    }
+  }
+}

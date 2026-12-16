@@ -1,13 +1,10 @@
 import {describe, expect, it} from "vitest";
 import {
-    durationText,
     endsIn,
     formatDateTimeUtc,
     formatDateUtc,
     formatPct,
     fractionPct,
-    parseDurationSeconds,
-    votingPeriodText,
 } from "./format";
 
 describe("percentages", () => {
@@ -42,33 +39,11 @@ describe("dates", () => {
     });
 });
 
-describe("durations", () => {
-    it("uses the two largest units", () => {
-        expect(durationText(2 * 86400 + 22 * 3600 + 15 * 60)).toBe("2 days 22 hours");
-        expect(durationText(3 * 3600 + 5 * 60 + 30)).toBe("3 hours 5 min");
-        expect(durationText(86400)).toBe("1 day");
-        expect(durationText(3600)).toBe("1 hour");
-        expect(durationText(12 * 60)).toBe("12 min");
-    });
-
-    it("says less than a minute under a minute, and once past", () => {
-        expect(durationText(59)).toBe("less than a minute");
-        expect(durationText(-100)).toBe("less than a minute");
-    });
-
+describe("time left", () => {
     it("counts down to the end with the clock it is given", () => {
         const end = "2026-10-20T10:13:59Z";
         expect(endsIn(end, new Date("2026-10-17T12:00:00Z"))).toBe("2 days 22 hours");
         expect(endsIn(end, new Date("2026-10-20T07:08:00Z"))).toBe("3 hours 5 min");
         expect(endsIn(end, new Date("2026-10-20T10:13:30Z"))).toBe("less than a minute");
-    });
-
-    it("reads the voting period of the params", () => {
-        expect(votingPeriodText("432000s")).toBe("5 days");
-        expect(votingPeriodText("7200s")).toBe("2 hours");
-        expect(votingPeriodText("86400s")).toBe("1 day");
-        expect(votingPeriodText(undefined)).toBeNull();
-        expect(parseDurationSeconds("1.5s")).toBe(1.5);
-        expect(parseDurationSeconds("5d")).toBeNull();
     });
 });

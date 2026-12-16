@@ -8,7 +8,7 @@ import {
     useAsset, useAssets, createMarketId, useAssetPrice, prettyAmount, formatUsdAmount, HighlightText, MarketData,
     useAssetsValue, useMarkets, HaltedBadge, useHaltedDenoms,
     PageContainer, HeroGlow, PageHero, Eyebrow, HgCard,
-    VerifiedBadge,
+    VerifiedBadge, Shimmer,
 } from "@bze/bze-ui-kit";
 import {MarketSDKType} from "@bze/bzejs/bze/tradebin/store";
 import BigNumber from "bignumber.js";
@@ -232,19 +232,23 @@ export default function ExchangePage() {
                                 fontSize="15px"
                             />
                         </InputGroup>
-                        <chakra.span
-                            fontSize="13px"
-                            fontWeight="600"
-                            px="12px"
-                            py="6px"
-                            borderRadius="full"
-                            color="hg.text.secondary"
-                            bg="hg.secondaryFill"
-                            borderWidth="1px"
-                            borderColor="hg.lineStrong"
-                        >
-                            {filteredMarkets.length} trading pairs
-                        </chakra.span>
+                        {isLoadingMarkets ? (
+                            <Shimmer w="120px" h="32px" borderRadius="full"/>
+                        ) : (
+                            <chakra.span
+                                fontSize="13px"
+                                fontWeight="600"
+                                px="12px"
+                                py="6px"
+                                borderRadius="full"
+                                color="hg.text.secondary"
+                                bg="hg.secondaryFill"
+                                borderWidth="1px"
+                                borderColor="hg.lineStrong"
+                            >
+                                {filteredMarkets.length} trading pairs
+                            </chakra.span>
+                        )}
                     </Flex>
 
                     <HgCard p="0" overflow="hidden">

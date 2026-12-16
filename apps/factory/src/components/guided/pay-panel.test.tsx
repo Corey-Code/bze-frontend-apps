@@ -93,7 +93,7 @@ describe("PayPanel", () => {
         render(<PayPanel rows={[{ label: "Creation fee", coin: FEE }, { label: "Rewards", coin: { denom: "utok", amount: "1000000" } }]} moduleFee={FEE} txKind="create-market" />, { wrapper });
         const total = within(screen.getByTestId("pay-total"));
         expect(total.getByText("Total")).toBeInTheDocument();
-        expect(total.getByText(/^≈ 25,000\.005\d* BZE$/)).toBeInTheDocument();
+        expect(total.getByText(/^up to 25,000\.005\d* BZE$/)).toBeInTheDocument();
         expect(total.getByText("1 TOK")).toBeInTheDocument();
     });
 
@@ -147,7 +147,7 @@ describe("PayPanel", () => {
         payment.current = pay({ gasFee: { amount: new BigNumber(5000), displayAmount: new BigNumber("0.005"), ticker: "BZE" } });
         renderPanel({ txKind: "create-market" });
         expect(screen.getByText("Network fee")).toBeInTheDocument();
-        expect(screen.getByText("≈ 0.005000 BZE")).toBeInTheDocument();
+        expect(screen.getByText("up to 0.005 BZE")).toBeInTheDocument();
         expect(screen.queryByText("Taken first, from the same balance.")).not.toBeInTheDocument();
         expect(screen.getByText("You hold enough BZE")).toBeInTheDocument();
     });
@@ -164,7 +164,7 @@ describe("PayPanel", () => {
         expect(screen.getByTestId("settings-sidebar")).toHaveTextContent("settings");
     });
 
-    it("asks to connect a wallet to check the balance", () => {
+    it("asks to connect your wallet to check the balance", () => {
         wallet.address = undefined;
         renderPanel();
         expect(screen.getByText("Connect your wallet to check your balance.")).toBeInTheDocument();
@@ -197,19 +197,27 @@ describe("PayPanel", () => {
         expect(screen.getByText("You hold enough BZE")).toBeInTheDocument();
     });
 
-    it("insufficient with an alt token: red line with both balances", () => {
+    it("insufficient with an alt token: the one sentence with what is missing", () => {
         payment.current = pay({
             method: "insufficient", isAltSelected: true, canPayFee: false, altAsset: { ticker: "ATOM" },
-            altBalanceDisplay: new BigNumber(2),
+            altBalanceDisplay: new BigNumber(2), shortMessage: "Not enough BZE: 24,997 BZE short.",
         });
-        renderPanel();
-        expect(screen.getByText("Not enough ATOM or BZE: you hold 2 ATOM and 3 BZE.")).toBeInTheDocument();
+        const { container } = renderPanel();
+        expect(screen.getByText("Not enough BZE: 24,997 BZE short.")).toBeInTheDocument();
+        expect(container.textContent).not.toMatch(/you hold/i);
     });
 
-    it("insufficient native: red line with the balance", () => {
+    it("insufficient native: the one sentence with what is missing", () => {
+        payment.current = pay({ method: "insufficient", canPayFee: false, shortMessage: "Not enough BZE: 24,997 BZE short." });
+        const { container } = renderPanel();
+        expect(screen.getByText("Not enough BZE: 24,997 BZE short.")).toBeInTheDocument();
+        expect(container.textContent).not.toMatch(/you hold/i);
+    });
+
+    it("insufficient without a sentence from the fee check: still says it is not enough", () => {
         payment.current = pay({ method: "insufficient", canPayFee: false });
         renderPanel();
-        expect(screen.getByText("Not enough BZE: you hold 3 BZE.")).toBeInTheDocument();
+        expect(screen.getByText("Not enough BZE.")).toBeInTheDocument();
     });
 
     // Regression: pool creation takes its fee before the starting amounts, so the panel must

@@ -56,7 +56,7 @@ describe("useFactoryTx gas pre-flight", () => {
         await act(async () => { ok = await result.current.tx(MINT as never); });
 
         expect(ok).toBe(false);
-        expect(toastError).toHaveBeenCalledWith("Not enough for the network fee", expect.stringContaining("BZE for gas"));
+        expect(toastError).toHaveBeenCalledWith("Not enough for the network fee", "This transaction needs up to 0.005 BZE for gas.");
         expect(bzeTxMock).not.toHaveBeenCalled();
     });
 

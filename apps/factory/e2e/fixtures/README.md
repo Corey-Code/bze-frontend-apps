@@ -35,6 +35,8 @@ Unless a row says otherwise, every file was recorded on 2026-10-11 (for the comm
 | `lcd/bank.denom_metadata.vidulum.json` | VDL bank metadata (query-string route) | the registry entry `/official` generates (`official.spec.ts`). Recorded 2026-10-14 |
 | `lcd/bank.spendable_balances.burner.json` | burner module balances | |
 | `lcd/burner.params.json` | burner params | |
+| `lcd/circuit.disable_list.json` | x/circuit disable list (the paused-actions guard in `useTx` and the form notices) | synthetic empty list: nothing is paused |
+| `lcd/dao.params.json` | x/dao params (the DAO-support probe) | answers 501, as a v8.2.x node does: the token page and the token directory then keep today's address-only admin (BFE-387). Synthetic, not recorded: testnet runs v8.3.0 and answers 200 here |
 | `lcd/tokenfactory.denom_authority.noadmin.json` | NOAD's admin (`DenomAuthority`) | the token page's live admin check (`token-page.spec.ts`); still its creator on testnet, despite the name. Recorded 2026-10-21 |
 | `lcd/tokenfactory.denom_branding.noadmin.json` | NOAD's brand kit | the token page's Brand kit chip. Recorded 2026-10-21 |
 | `lcd/bank.supply_by_denom.noadmin.json` | NOAD's live total supply | the token page's Supply stat. Recorded 2026-10-21 |
@@ -56,6 +58,6 @@ Unless a row says otherwise, every file was recorded on 2026-10-11 (for the comm
 | `lcd/rewards.denom_reward.noadmin.json` | the `noadmin` denom reward | the schedule form (`denom-reward-schedule.spec.ts`), the stakers flow of `/airdrop` (`airdrop.spec.ts`, which also answers it with nothing staked through `network.use`) and the holder rewards panel (`denom-reward-token.spec.ts`, which also answers a 404 for `testusd` through `network.use`). Recorded 2026-10-14 |
 | `lcd/rewards.denom_reward_prizes.noadmin.json` | prizes of the `noadmin` denom reward | its "Prize tokens" count; the schedule and airdrop forms' new-prize check |
 | `lcd/rewards.denom_reward_schedules.noadmin.json` | schedules of the `noadmin` denom reward, limit 500 | its "Running schedules" count; the schedule form's extend mode (`000000000000`, 200 days) |
-| `lcd/ibc.denom_trace.ulmn.json`, `lcd/ibc.channel-0.json`, `lcd/ibc.connection-0.json`, `lcd/ibc.client_state.07-tendermint-0.json` | IBC trace of the testnet IBC token | the asset list resolves its origin chain |
+| `lcd/ibc.denom.ulmn.json` (ibc-go v10 `/denoms/{hash}` route) and `lcd/ibc.denom_trace.ulmn.json` (old `/denom_traces/{hash}` route, the fallback for v8.2.0 nodes), `lcd/ibc.channel-0.json`, `lcd/ibc.connection-0.json`, `lcd/ibc.client_state.07-tendermint-0.json` | IBC trace of the testnet IBC token | the asset list resolves its origin chain |
 | `agg/dex.tickers.json` | `/api/dex/tickers` | **trimmed** to the first 3 tickers (mainnet markets, unused by testnet denoms) |
 | `agg/prices.json` | `/api/prices` | BZE/USD price |

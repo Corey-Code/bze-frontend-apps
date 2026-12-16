@@ -6,6 +6,7 @@ import {
     TxKindSpec,
     TxOptions,
     canAffordTx,
+    networkFeeText,
     prettyAmount,
     uAmountToBigNumberAmount,
     useAssets,
@@ -24,6 +25,7 @@ const TYPE_URL_KINDS: Record<string, TxKind> = {
     '/bze.tokenfactory.MsgSetDenomMetadata': 'set-denom-metadata',
     '/bze.tokenfactory.MsgChangeAdmin': 'change-admin',
     '/bze.tokenfactory.MsgSetDenomBranding': 'set-denom-branding',
+    '/bze.tokenfactory.MsgSetDenomConfig': 'set-denom-config',
     '/bze.tradebin.MsgCreateMarket': 'create-market',
     '/bze.tradebin.MsgCreateLiquidityPool': 'create-pool',
     '/bze.tradebin.MsgAddLiquidity': 'add-liquidity',
@@ -63,7 +65,7 @@ export function txKindsOf(msgs: ReadonlyArray<{ typeUrl: string; value?: unknown
  * `toasts: false` (the wizard's own transaction panel), the refusal goes to `onFailure` instead.
  */
 export function useFactoryTx() {
-    const { tx: bzeTx, progressTrack } = useBZETx()
+    const { tx: bzeTx, progressTrack, simulateFee } = useBZETx()
     const { estimate: estimateGasFee } = useGasFeeEstimator()
     const { getBalanceByDenom } = useBalances()
     const { denomTicker, denomDecimals } = useAssets()
@@ -85,7 +87,7 @@ export function useFactoryTx() {
                     const feeDisplay = uAmountToBigNumberAmount(gasFee.amount, denomDecimals(gasFee.denom))
                     toast.error(
                         'Not enough for the network fee',
-                        `This transaction needs ≈ ${prettyAmount(feeDisplay)} ${ticker} for gas.`,
+                        `This transaction needs ${networkFeeText({ amount: prettyAmount(feeDisplay), ticker })} for gas.`,
                     )
                     return false
                 }
@@ -95,5 +97,5 @@ export function useFactoryTx() {
         [bzeTx, estimateGasFee, getBalanceByDenom, denomDecimals, denomTicker, toast]
     )
 
-    return useMemo(() => ({ tx, progressTrack }), [tx, progressTrack])
+    return useMemo(() => ({ tx, progressTrack, simulateFee }), [tx, progressTrack, simulateFee])
 }

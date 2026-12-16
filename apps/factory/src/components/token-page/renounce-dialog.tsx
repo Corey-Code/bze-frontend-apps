@@ -5,7 +5,7 @@ import { Box, Button, Field, Grid, HStack, Input, Text, VStack } from '@chakra-u
 import { bze } from '@bze/bzejs'
 import type BigNumber from 'bignumber.js'
 import { LuCheck, LuCircleAlert, LuX } from 'react-icons/lu'
-import { Asset, Shimmer, getChainName, hgVariant, prettyAmount, useGasFeeEstimate, useToast } from '@bze/bze-ui-kit'
+import { Asset, Shimmer, getChainName, hgVariant, networkFeeText, prettyAmount, useGasFeeEstimate, useReviewGasFee, useToast } from '@bze/bze-ui-kit'
 import { useChain } from '@interchain-kit/react'
 import { FactoryDialog } from '@/components/ui/factory-dialog'
 import { TxPanel } from '@/components/guided/tx-panel'
@@ -90,7 +90,7 @@ function RenounceContent({ asset, admin, supply, supplyDisplay, open, onClose, o
     const ticker = asset.ticker
     const { address } = useChain(getChainName())
     const { toast } = useToast()
-    const gasFee = useGasFeeEstimate('change-admin')
+    const tableFee = useGasFeeEstimate('change-admin')
     const keepRef = useRef<HTMLButtonElement>(null)
     const [typed, setTyped] = useState('')
     const armed = renounceArmed(typed, ticker)
@@ -104,11 +104,14 @@ function RenounceContent({ asset, admin, supply, supplyDisplay, open, onClose, o
         onRenounced()
         toast.success(`${ticker} admin renounced`)
     }
-    const { submit, panelProps } = useWizardTx(buildMsgs, {
+    const { submit, panelProps, simulateFee } = useWizardTx(buildMsgs, {
         title: `Renounce admin of ${ticker}`,
         onDone,
         href: adminTxHref(asset.denom, 'renounce'),
     })
+
+    // The real fee, simulated once the review is showing; the table estimate until then.
+    const gasFee = useReviewGasFee({ estimate: tableFee, messages: buildMsgs(), simulateFee })
 
     // Confirmed: close, and the page re-renders as "Admin given up".
     const confirmed = panelProps?.status === 'confirmed'
@@ -132,7 +135,7 @@ function RenounceContent({ asset, admin, supply, supplyDisplay, open, onClose, o
                 <>
                     {gasFee.amount.gt(0) && (
                         <Text fontSize="13px" color="fg.muted" me="auto" data-testid="renounce-network-fee">
-                            {`Network fee ≈ ${prettyAmount(gasFee.displayAmount)} ${gasFee.ticker}`}
+                            {`Network fee: ${networkFeeText({ amount: prettyAmount(gasFee.displayAmount), ticker: gasFee.ticker, simulated: gasFee.isSimulated })}`}
                         </Text>
                     )}
                     <Button ref={keepRef} variant={hgVariant('secondary')} size="lg" onClick={onClose} flex={{ base: '1 1 100%', md: '0 0 auto' }}>

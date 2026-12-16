@@ -1,0 +1,81 @@
+{
+  "source": "hand-written (BZE Scan numbered-pages shape with include=proposals, not recorded)",
+  "recorded": "2026-11-28",
+  "method": "GET",
+  "path": "/api/scan/daos/2/history",
+  "query": {
+    "include": "proposals",
+    "page": "1",
+    "limit": "20"
+  },
+  "status": 200,
+  "body": {
+    "items": [
+      {
+        "height": 300,
+        "tx_index": 0,
+        "msg_index": 0,
+        "seq": 0,
+        "type": "EventDaoMembersUpdated",
+        "attrs": {
+          "id": "2",
+          "added": [
+            "bze1qqq3kg3fxqmnu32v2ddxz6r0we7cfzujuzps7g"
+          ],
+          "removed": []
+        },
+        "tx_hash": "CD34",
+        "time": "2026-11-10T09:00:00Z",
+        "message": {
+          "authority": "bze1qpnpkg3fxqmnu32v2ddxz6r0we7cfzuju9qjws",
+          "dao_id": "2",
+          "add": [
+            "bze1qqq3kg3fxqmnu32v2ddxz6r0we7cfzujuzps7g"
+          ],
+          "remove": []
+        },
+        "proposal_id": null
+      },
+      {
+        "height": 250,
+        "tx_index": 0,
+        "msg_index": 0,
+        "seq": 0,
+        "type": "ProposalSettled",
+        "attrs": {
+          "proposal_id": 8,
+          "status": "executed",
+          "executed": true,
+          "execution_error": null
+        },
+        "tx_hash": "EF56",
+        "time": "2026-11-09T09:00:00Z",
+        "message": {
+          "sender": "bze1qqq3kg3fxqmnu32v2ddxz6r0we7cfzujuzps7g",
+          "proposal_id": "8"
+        },
+        "proposal_id": 8
+      },
+      {
+        "height": 200,
+        "tx_index": 0,
+        "msg_index": 0,
+        "seq": 0,
+        "type": "EventDaoConfigUpdated",
+        "attrs": {
+          "id": "2",
+          "fields": [
+            "min_quorum",
+            "voting_period"
+          ]
+        },
+        "tx_hash": null,
+        "time": "2026-11-08T09:00:00Z",
+        "message": null,
+        "proposal_id": null
+      }
+    ],
+    "next_cursor": null,
+    "total": 21
+  }
+}

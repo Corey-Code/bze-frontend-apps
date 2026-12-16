@@ -56,11 +56,11 @@ export function rewardTargets(query: QueryReader) {
 }
 
 /**
- * The simple reward form with the staked token (`?staking=`) and the reward token (`?prize=`)
- * preselected; the user can still change either.
+ * The simple reward form with the staked token (`?staking=`), the reward token (`?prize=`) and the
+ * unstaking lock in days (`?lock=`) prefilled; the user can still change each of them.
  */
-export const simpleRewardHref = ({ staking, prize }: { staking?: string; prize?: string } = {}) =>
-    withQuery('/reward/new', { staking, prize })
+export const simpleRewardHref = ({ staking, prize, lock }: { staking?: string; prize?: string; lock?: number } = {}) =>
+    withQuery('/reward/new', { staking, prize, lock: lock === undefined ? undefined : String(lock) })
 
 export const GROW_TARGETS = {
     airdrop: AIRDROP_PATH,
@@ -109,6 +109,6 @@ export const STARTING_POINTS: StartingPoint[] = [
     { id: 'market', title: 'Create a DEX market', line: 'Let people swap a pair instantly, or trade it with limit orders.', chips: ['Liquidity pool', 'Order book'], options: 'Liquidity pool · Order book', href: CHOOSE_MARKET_PATH },
     { id: 'rewards', title: 'Create staking rewards', line: 'Reward people who hold a token or LP shares.', chips: ['Simple reward', 'Compounded reward'], options: 'Simple · Compounded', href: CHOOSE_REWARDS_PATH },
     { id: 'grow', title: 'Grow a community', line: 'Airdrop tokens to wallets, stakers or liquidity providers, or run a raffle.', chips: ['Airdrop', 'Raffle'], options: 'Airdrop · Raffle', href: CHOOSE_GROW_PATH },
-    { id: 'dao', title: 'Create a DAO', line: 'Let holders decide together: proposals, votes and a shared treasury.', chips: [], options: '' },
+    { id: 'dao', title: 'Create a DAO', line: 'Let a group or a token\'s stakers decide together: proposals, votes and a treasury.', chips: ['Member list', 'Token stakers'], options: 'Member list · Token stakers', href: '/dao/new' },
     { id: 'contest', title: 'Create a trading contest', line: 'Prizes for the top traders of a market over a set period.', chips: [], options: '' },
 ]

@@ -7,22 +7,25 @@ import {
     Field,
     HStack,
     Input,
+    Link,
     Text,
     Textarea,
     VStack,
 } from '@chakra-ui/react'
 import { bze } from '@bze/bzejs'
 import type { MetadataSDKType } from '@bze/bzejs/cosmos/bank/v1beta1/bank'
-import { LuArrowRight, LuLock, LuWallet } from 'react-icons/lu'
-import { Asset, HgCard, IconTile, Shimmer, getChainName, hgVariant } from '@bze/bze-ui-kit'
+import { LuArrowRight, LuCircleCheck, LuLock, LuWallet } from 'react-icons/lu'
+import { Asset, HgCard, IconTile, Shimmer, getChainName, getExplorerTxURL, hgVariant } from '@bze/bze-ui-kit'
 import { useChain } from '@interchain-kit/react'
 import { useFactoryTx } from '@/hooks/useFactoryTx'
+import { WarningNote } from '@/components/guided/notes'
 import { softButton } from '@/components/ui/soft-button'
 import {
     MAX_DESCRIPTION_LENGTH,
     validateDescription,
     validateName,
 } from '@/components/token-wizard/validation'
+import { useTokenIdentity } from '@/components/token-wizard/useTokenIdentity'
 import { buildUpdatedMetadata, metadataChanges, type MetadataChange, type MetadataForm } from '@/lib/token-metadata'
 import type { AdminState } from '@/lib/workspace'
 
@@ -75,6 +78,8 @@ function DiffRow({ label, oldValue, newValue }: MetadataChange) {
  * "What wallets show": the token's on-chain name and description next to the fixed ticker and
  * token ID. The admin edits the two mutable fields in place, reviews an old → new diff and signs
  * one MsgSetDenomMetadata; everyone else reads, and a renounced token says it's frozen.
+ * `startInEdit` opens the admin's form at once (once the metadata has loaded). After a save the
+ * card says so, with the transaction, until it is closed or edited again.
  */
 export function MetadataCard({
     asset,
@@ -82,12 +87,14 @@ export function MetadataCard({
     isLoading,
     access,
     onSaved,
+    startInEdit = false,
 }: {
     asset: Asset;
     metadata: MetadataSDKType | undefined;
     isLoading: boolean;
     access: AdminState;
     onSaved: () => void;
+    startInEdit?: boolean;
 }) {
     const { address } = useChain(getChainName())
     const { tx } = useFactoryTx()
@@ -96,21 +103,37 @@ export function MetadataCard({
     const [form, setForm] = useState<MetadataForm>({ name: '', description: '' })
     const [touched, setTouched] = useState<{ [K in keyof MetadataForm]?: boolean }>({})
     const [isSubmitting, setIsSubmitting] = useState(false)
+    const [savedTxHash, setSavedTxHash] = useState<string | undefined>(undefined)
 
     const isAdmin = access === 'admin'
     const current: MetadataForm = { name: metadata?.name ?? asset.name, description: metadata?.description ?? '' }
 
+    // The create wizard's identity check on a new name: the native name blocks, a verified
+    // token's or a pool share's warns. Only when the name changes (an untouched name, even an
+    // old "BeeZee", never blocks a description edit); the ticker can't change here, and the
+    // token is never compared with itself.
+    const nameChanged = form.name.trim() !== current.name.trim()
+    const identity = useTokenIdentity(nameChanged ? form.name : '', '', asset.denom)
     const errors = useMemo(() => ({
-        name: validateName(form.name),
+        name: validateName(form.name) || identity.nameError,
         description: validateDescription(form.description),
-    }), [form])
+    }), [form, identity.nameError])
     const isValid = Object.values(errors).every(e => e === '')
     const changes = metadataChanges(current, form)
 
     const startEditing = () => {
         setForm(current)
         setTouched({})
+        setSavedTxHash(undefined)
         setMode('edit')
+    }
+
+    // Opened from the admin's "Edit": go straight to the form, once, with the loaded values
+    // (state adjusted during render, so the first painted frame is already the form).
+    const [autoEditPending, setAutoEditPending] = useState(startInEdit)
+    if (autoEditPending && !isLoading && isAdmin) {
+        setAutoEditPending(false)
+        startEditing()
     }
 
     const submit = async () => {
@@ -124,7 +147,8 @@ export function MetadataCard({
         setIsSubmitting(true)
         try {
             await tx([msg], {
-                onSuccess: () => {
+                onSuccess: (res) => {
+                    setSavedTxHash(res?.txhash || undefined)
                     setMode('view')
                     onSaved()
                 },
@@ -196,6 +220,7 @@ export function MetadataCard({
                         ) : (
                             <MetadataRow label="Name" value={current.name} />
                         )}
+                        {mode === 'edit' && identity.warnings.map(w => <WarningNote key={w}>{w}</WarningNote>)}
 
                         <MetadataRow label="Ticker" value={asset.ticker} />
 
@@ -252,6 +277,18 @@ export function MetadataCard({
                             </VStack>
                         )}
                     </VStack>
+                )}
+
+                {mode === 'view' && savedTxHash && (
+                    <HStack gap="6px" fontSize="14px" color="hg.success.text" flexWrap="wrap" data-testid="metadata-saved">
+                        <LuCircleCheck size={14} />
+                        <Text as="span" fontWeight="600">
+                            {'Saved on-chain · '}
+                            <Link href={getExplorerTxURL(savedTxHash)} target="_blank" rel="noopener noreferrer" color="hg.link">
+                                View transaction
+                            </Link>
+                        </Text>
+                    </HStack>
                 )}
             </VStack>
         </HgCard>

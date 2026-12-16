@@ -110,9 +110,30 @@ describe('prettyAmount', () => {
         expect(prettyAmount('garbage')).toBe('0')
     })
 
-    it('shows 6 decimals for values between 0 and 1', () => {
-        expect(prettyAmount(0.5)).toBe('0.500000')
+    it('keeps 3 significant digits between 0 and 1, without trailing zeros', () => {
+        expect(prettyAmount(0.5)).toBe('0.5')
         expect(prettyAmount('0.000001')).toBe('0.000001')
+        expect(prettyAmount('0.123456')).toBe('0.123')
+        expect(prettyAmount('0.000023112312')).toBe('0.0000231')
+        expect(prettyAmount('0.00000055')).toBe('0.00000055')
+        expect(prettyAmount(new BigNumber('0.10'))).toBe('0.1')
+    })
+
+    // regression: toFixed(6) showed 0.0000005 as "0.000001" and 0.0000004 as "0.000000"
+    it('never rounds a small value up or down to a wrong one', () => {
+        expect(prettyAmount('0.0000005')).toBe('0.0000005')
+        expect(prettyAmount('0.0000004')).toBe('0.0000004')
+    })
+
+    it('cuts extra digits instead of rounding up, so it never reaches 1', () => {
+        expect(prettyAmount('0.999999')).toBe('0.999')
+        expect(prettyAmount('0.0012399')).toBe('0.00123')
+    })
+
+    it('never uses exponent notation below 1e-7', () => {
+        expect(prettyAmount('0.00000000123456')).toBe('0.00000000123')
+        expect(prettyAmount(new BigNumber('5e-12'))).toBe('0.000000000005')
+        expect(prettyAmount(6.006e-7)).toBe('0.0000006')
     })
 
     it('formats values >= 1 with thousand separators', () => {
@@ -137,6 +158,13 @@ describe('price conversions', () => {
     it('uPriceToPrice is the inverse of priceToUPrice', () => {
         const uPrice = priceToUPrice(new BigNumber('0.025'), 6, 8)
         expect(uPriceToPrice(uPrice, 6, 8)).toBe('0.025')
+    })
+
+    // regression: toString() gave "6.006e-7" in the order book and the price fields
+    it('uPriceToPrice gives plain notation for prices below 1e-7', () => {
+        expect(uPriceToPrice('6.006e-7', 6, 6)).toBe('0.0000006006')
+        expect(uPriceToPrice(new BigNumber('0.0006006'), 9, 6)).toBe('0.0000006006')
+        expect(uPriceToPrice('1234.5', 6, 6)).toBe('1234.5')
     })
 
     // regression: the order form sent uPrice.toString(), which gives "5e-8" below 1e-7

@@ -37,6 +37,7 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => {
         ...actual,
         useToast: () => ({ toast: { success: m.toast } }),
         useGasFeeEstimate: () => ({ amount: new BigNumber(20000), displayAmount: new BigNumber("0.02"), ticker: "TBZE", denom: "ubze", isNative: true, isLoading: false }),
+        isDaoModuleSupported: async () => false,
         getExplorerTxURL: (hash: string) => `https://explorer.example/tx/${hash}`,
     };
 });
@@ -149,7 +150,7 @@ describe("Transfer admin dialog", () => {
     it("validates the address: required, bech32, never your own", async () => {
         renderSection(props());
         const dialog = await open();
-        const input = dialog.getByPlaceholderText("bze1…");
+        const input = dialog.getByRole("textbox", { name: "Admin DAO or address" });
 
         await userEvent.click(dialog.getByRole("button", { name: "Continue" }));
         expect(dialog.getByText("Enter the new admin address.")).toBeInTheDocument();
@@ -169,7 +170,7 @@ describe("Transfer admin dialog", () => {
         renderSection(props({ refreshAdmins }));
         const dialog = await open();
 
-        await userEvent.type(dialog.getByPlaceholderText("bze1…"), `  ${OTHER} `);
+        await userEvent.type(dialog.getByRole("textbox", { name: "Admin DAO or address" }), `  ${OTHER} `);
         await userEvent.click(dialog.getByRole("button", { name: "Continue" }));
 
         const rows = dialog.getAllByTestId("transfer-review-row").map(r => r.textContent);
@@ -179,7 +180,7 @@ describe("Transfer admin dialog", () => {
         ]);
         expect(dialog.getByTestId("transfer-new-admin")).toHaveAttribute("title", OTHER);
         expect(dialog.getByText(/Triple-check the address/)).toBeInTheDocument();
-        expect(dialog.getByText("Network fee ≈ 0.020000 TBZE")).toBeInTheDocument();
+        expect(dialog.getByText("Network fee: up to 0.02 TBZE")).toBeInTheDocument();
 
         await userEvent.click(dialog.getByRole("button", { name: "Transfer admin" }));
         expect(sentMsgs()).toEqual([{
@@ -194,10 +195,10 @@ describe("Transfer admin dialog", () => {
     it("Edit goes back to the address", async () => {
         renderSection(props());
         const dialog = await open();
-        await userEvent.type(dialog.getByPlaceholderText("bze1…"), OTHER);
+        await userEvent.type(dialog.getByRole("textbox", { name: "Admin DAO or address" }), OTHER);
         await userEvent.click(dialog.getByRole("button", { name: "Continue" }));
         await userEvent.click(dialog.getByRole("button", { name: /Edit/ }));
-        expect(dialog.getByPlaceholderText("bze1…")).toHaveValue(OTHER);
+        expect(dialog.getByRole("textbox", { name: "Admin DAO or address" })).toHaveValue(OTHER);
     });
 
     it("keeps the TxPanel in the dialog when the wallet declines", async () => {
@@ -208,7 +209,7 @@ describe("Transfer admin dialog", () => {
         const refreshAdmins = vi.fn(async () => {});
         renderSection(props({ refreshAdmins }));
         const dialog = await open();
-        await userEvent.type(dialog.getByPlaceholderText("bze1…"), OTHER);
+        await userEvent.type(dialog.getByRole("textbox", { name: "Admin DAO or address" }), OTHER);
         await userEvent.click(dialog.getByRole("button", { name: "Continue" }));
         await userEvent.click(dialog.getByRole("button", { name: "Transfer admin" }));
 
@@ -229,22 +230,24 @@ describe("Renounce dialog", () => {
 
         expect(dialog.getByText("Permanent.")).toBeInTheDocument();
         expect(within(dialog.getByRole("region", { name: "Gone forever" })).getAllByRole("listitem").map(li => li.textContent)).toEqual([
-            "Minting more HONEY",
+            "Minting more HONEY: renouncing turns minting off for good",
             "Editing name, logo and description",
             "Editing the brand kit",
             "Transferring admin",
+            "Changing the fee settings",
         ]);
         expect(within(dialog.getByRole("region", { name: "Stays the same" })).getAllByRole("listitem").map(li => li.textContent)).toEqual([
             "Everyone keeps their HONEY",
             "Pools, markets and rewards keep running",
             "Anyone can still burn HONEY they hold on Burner",
+            "Fee settings stay as they are",
         ]);
         expect(dialog.getByTestId("renounce-supply")).toHaveTextContent("Supply, fixed from now on1,000,000 HONEY");
         expect(dialog.getByTestId("renounce-hint-description")).toHaveTextContent("Your description is empty. Once you renounce it stays empty.");
         expect(dialog.getByTestId("renounce-hint-description")).toHaveAttribute("data-ok", "false");
         expect(dialog.getByTestId("renounce-hint-brandKit")).toHaveTextContent("Brand kit is set.");
         expect(dialog.getByTestId("renounce-hint-registry")).toHaveTextContent("Listed in the Cosmos Chain Registry (not affected).");
-        expect(dialog.getByTestId("renounce-network-fee")).toHaveTextContent("Network fee ≈ 0.020000 TBZE");
+        expect(dialog.getByTestId("renounce-network-fee")).toHaveTextContent("Network fee: up to 0.02 TBZE");
     });
 
     it("focuses Keep admin, which closes it without sending anything", async () => {

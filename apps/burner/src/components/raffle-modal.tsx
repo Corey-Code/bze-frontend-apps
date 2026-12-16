@@ -10,7 +10,7 @@ import {
 import {LuTicket} from "react-icons/lu";
 import { useState, useMemo, useCallback } from "react";
 import { useChain } from "@interchain-kit/react";
-import { getChainName, useToast, useBZETx, useBalance, useCanAffordTx, toBigNumber, uAmountToBigNumberAmount, sanitizeIntegerInput, useAsset, FeaturedCard, Notice, hgVariant } from "@bze/bze-ui-kit";
+import { getChainName, useToast, useBZETx, useBalance, useCanAffordTx, toBigNumber, uAmountToBigNumberAmount, sanitizeIntegerInput, useAsset, FeaturedCard, Notice, hgVariant, usePausedMessages, PausedActionNotice, raffleEntriesLimitError, RAFFLE_ODDS_NOTE } from "@bze/bze-ui-kit";
 import { bze } from '@bze/bzejs';
 import BigNumber from "bignumber.js";
 import {useRaffleContributions} from "@/hooks/useRaffles";
@@ -46,6 +46,7 @@ export const RaffleModal = ({
     const { address } = useChain(getChainName());
     const { toast } = useToast();
     const { tx } = useBZETx();
+    const { isPaused } = usePausedMessages(["/bze.burner.MsgJoinRaffle"]);
     const { balance } = useBalance(denom);
     const { asset } = useAsset(denom);
     const {addPendingRaffleContribution} = useRaffleContributions()
@@ -91,6 +92,10 @@ export const RaffleModal = ({
         return userBalance.gte(totalCost) && affordability.canAfford;
     }, [userBalance, totalCost, affordability.canAfford]);
 
+    // The chain refuses more entries than this per transaction: said as soon as it is typed.
+    const limitError = raffleEntriesLimitError(numContributions);
+    const fieldError = contributionsError || limitError;
+
     const handleContributionsChange = (value: string) => {
         setNumContributions(value);
         setContributionsError("");
@@ -124,21 +129,22 @@ export const RaffleModal = ({
         });
 
         setIsSubmitting(true);
-        await tx([msg], {
+        const joined = await tx([msg], {
             onSuccess: (submitResult) => {
                 //add 2 to block height, that's when the blockchain checks if the user is a raffle winner.
                 addPendingRaffleContribution(denom, submitResult.height, toBigNumber(numContributions).toNumber(), false)
             }
         });
         setIsSubmitting(false);
-        onClose();
+        // A failed join keeps the dialog open: the toast says why and the entry can be corrected.
+        if (joined) onClose();
 
     }, [address, numContributions, hasEnoughBalance, affordability.shortOnFees, affordability.message, totalCost, ticker, denom, tx, onClose, toast, addPendingRaffleContribution]);
 
     const isFormValid = useMemo(() => {
         const tickets = toBigNumber(numContributions);
-        return address && !tickets.isNaN() && tickets.gt(0) && hasEnoughBalance && !contributionsError;
-    }, [address, numContributions, hasEnoughBalance, contributionsError]);
+        return address && !tickets.isNaN() && tickets.gt(0) && hasEnoughBalance && !fieldError;
+    }, [address, numContributions, hasEnoughBalance, fieldError]);
 
     return (
         <BurnerDialog
@@ -155,7 +161,7 @@ export const RaffleModal = ({
                         flex="1"
                         variant={hgVariant('primary')}
                         onClick={handleJoinRaffle}
-                        disabled={!isFormValid || isSubmitting}
+                        disabled={!isFormValid || isSubmitting || isPaused}
                         loading={isSubmitting}
                         loadingText="Joining..."
                     >
@@ -164,6 +170,7 @@ export const RaffleModal = ({
                 </>
             }
         >
+            {isPaused && <PausedActionNotice />}
             <FeaturedCard textAlign="center" py="20px">
                 <Flex direction="column" align="center" gap="4px">
                     <chakra.span textStyle="eyebrow" color="hg.eyebrow">Current prize</chakra.span>
@@ -176,7 +183,7 @@ export const RaffleModal = ({
                 <InsetRow label="Available Balance:">{userBalance.toFixed(2)} {ticker}</InsetRow>
             )}
 
-            <Field.Root invalid={!!contributionsError}>
+            <Field.Root invalid={!!fieldError}>
                 <Field.Label fontWeight="600">Number of Contributions</Field.Label>
                 <Input
                     size="lg"
@@ -192,13 +199,13 @@ export const RaffleModal = ({
                 <Field.HelperText fontSize="12px" color="hg.text.faint">
                     {contributionPrice} {ticker} per contribution
                 </Field.HelperText>
-                {contributionsError && <Field.ErrorText>{contributionsError}</Field.ErrorText>}
+                {fieldError && <Field.ErrorText>{fieldError}</Field.ErrorText>}
             </Field.Root>
 
             <InsetRow label="Total Cost:">{totalCost.toFixed(2)} {ticker}</InsetRow>
 
             <Notice status="warning">
-                {"Remember: More contributions increase your chances, but don't guarantee you'll win!"}
+                {RAFFLE_ODDS_NOTE}
             </Notice>
         </BurnerDialog>
     );

@@ -1,6 +1,6 @@
 import {getRestClient} from "./client";
 import {LcdPagination, readAllPages} from "./lcd";
-import {getFromLocalStorage, setInLocalStorage} from "../storage/storage";
+import {getFromLocalStorage, removeFromLocalStorage, setInLocalStorage} from "../storage/storage";
 
 /**
  * Denoms halted by governance in tradebin (chain v8.2.0, `MsgHaltDenoms` / `MsgUnhaltDenoms`).
@@ -57,4 +57,9 @@ export const getHaltedDenoms = async (): Promise<string[]> => {
     }
 
     return inFlight;
+}
+
+/** Drops the cached list so the next `getHaltedDenoms()` asks the chain (after a halt). */
+export const invalidateHaltedDenoms = (): void => {
+    removeFromLocalStorage(CACHE_KEY);
 }

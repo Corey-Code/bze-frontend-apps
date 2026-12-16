@@ -9,6 +9,7 @@ import {
     GAS_ESTIMATES,
     SettingsProvider,
     WalletSendForm,
+    prettyAmount,
     setInLocalStorage,
     type Asset,
     type AssetBalance,
@@ -110,14 +111,14 @@ const SEND_GAS_BZE = new BigNumber(GAS_ESTIMATES.send.base)
     .shiftedBy(-6);
 const EXPECTED_MAX_BZE = new BigNumber(10).minus(SEND_GAS_BZE).toFixed();
 
-function renderForm(selectedTicker: string) {
+function renderForm(selectedTicker: string, formBalances: AssetBalance[] = balances, context: AssetsContextType = assetsContext, defaultRecipient?: string) {
     return render(
-        <WalletSendForm balances={balances} onClose={vi.fn()} selectedTicker={selectedTicker} />,
+        <WalletSendForm balances={formBalances} onClose={vi.fn()} selectedTicker={selectedTicker} defaultRecipient={defaultRecipient} />,
         {
             wrapper: ({ children }: { children: ReactNode }) => (
                 <ChakraProvider value={defaultSystem}>
                     <SettingsProvider>
-                        <AssetsContext.Provider value={assetsContext}>{children}</AssetsContext.Provider>
+                        <AssetsContext.Provider value={context}>{children}</AssetsContext.Provider>
                     </SettingsProvider>
                 </ChakraProvider>
             ),
@@ -134,7 +135,7 @@ describe("Wallet send form MAX button", () => {
         fireEvent.click(screen.getByRole("button", { name: "Max" }));
 
         await waitFor(() => expect(amountInput().value).toBe(EXPECTED_MAX_BZE));
-        expect(screen.getByText(/Max keeps ≈ .* BZE for the network fee/)).toBeInTheDocument();
+        expect(screen.getByText(/Max leaves room for the network fee: up to .* BZE\./)).toBeInTheDocument();
     });
 
     it("fills the full balance when sending another token", async () => {
@@ -154,5 +155,50 @@ describe("Wallet send form MAX button", () => {
         await waitFor(() =>
             expect(screen.getByText(/Not enough BZE left for the network fee/)).toBeInTheDocument(),
         );
+    });
+});
+
+describe("Wallet send form Available balance", () => {
+    // A balance whose exact amount reads very differently from its pretty text.
+    const VDL = makeAsset("VDL", "uvdl");
+    const VDL_EXACT = "1234567.891234";
+    const VDL_BALANCE = new BigNumber(VDL_EXACT).shiftedBy(6);
+    const vdlBalances: AssetBalance[] = [{ ...VDL, amount: VDL_BALANCE, USDValue: new BigNumber(0) }];
+    const vdlContext = {
+        ...assetsContext,
+        assetsMap: new Map([...assetsContext.assetsMap, [VDL.denom, VDL]]),
+        balancesMap: new Map([...assetsContext.balancesMap, [VDL.denom, { denom: VDL.denom, amount: VDL_BALANCE }]]),
+    } as AssetsContextType;
+
+    it("shows the balance formatted like the balances list, while MAX still fills the exact amount", async () => {
+        renderForm("VDL", vdlBalances, vdlContext);
+
+        const pretty = prettyAmount(new BigNumber(VDL_EXACT));
+        expect(pretty).not.toBe(VDL_EXACT);
+        expect(await screen.findByText(`${pretty} VDL`)).toBeInTheDocument();
+        expect(screen.queryByText(`${VDL_EXACT} VDL`)).not.toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole("button", { name: "Max" }));
+
+        await waitFor(() => expect(amountInput().value).toBe(VDL_EXACT));
+    });
+});
+
+describe("Wallet send form recipient", () => {
+    const recipientInput = () => screen.getByPlaceholderText("bze...2a1b") as HTMLInputElement;
+    const TREASURY = "bze1treasuryaddressxxxxxxxxxxxxxxxxxxxxxx";
+
+    it("starts empty without a prefilled recipient, as the wallet sidebar opens it", () => {
+        renderForm("BZE");
+        expect(recipientInput().value).toBe("");
+    });
+
+    it("prefills the given recipient, which stays editable", () => {
+        renderForm("BZE", balances, assetsContext, TREASURY);
+        expect(recipientInput().value).toBe(TREASURY);
+        expect(recipientInput()).not.toHaveAttribute("readonly");
+
+        fireEvent.change(recipientInput(), { target: { value: "bze1other" } });
+        expect(recipientInput().value).toBe("bze1other");
     });
 });

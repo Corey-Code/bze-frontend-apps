@@ -9,6 +9,8 @@ import {
     useMaxSpendable,
     useCanAffordTx,
     useSDKTx,
+    usePausedMessages,
+    PausedActionNotice,
     useToast,
     getChainNativeAssetDenom,
     prettyAmount,
@@ -17,6 +19,7 @@ import {
     sanitizeNumberInput,
     hgVariant,
     Notice,
+    networkFeeText,
 } from '@bze/bze-ui-kit';
 import {
     validateDelegationAmount,
@@ -33,6 +36,7 @@ import type {ValidatorSDKType} from '@bze/bzejs/cosmos/staking/v1beta1/staking';
 import {BondStatus, bondStatusFromJSON} from '@bze/bzejs/cosmos/staking/v1beta1/staking';
 import {CopyStakeLinkButton} from './copy-stake-link-button';
 import {AmountField, InsetRow, ProgressLine, QuickAmounts, StakingDialog} from '@/components/ui/staking/dialog';
+import {showTxSuccess} from '@/lib/tx-toast';
 
 interface DelegateModalProps {
     isOpen: boolean;
@@ -51,6 +55,7 @@ export function DelegateModal({isOpen, onClose, validator, onSuccess, onConnectW
     const {address, status, connect} = useChain(getChainName());
     const isConnected = status === WalletState.Connected;
     const {tx, progressTrack} = useSDKTx();
+    const {isPaused} = usePausedMessages(['/cosmos.staking.v1beta1.MsgDelegate']);
     const {toast} = useToast();
     const [amount, setAmount] = useState('');
     const [isSubmitting, setIsSubmitting] = useState(false);
@@ -86,7 +91,7 @@ export function DelegateModal({isOpen, onClose, validator, onSuccess, onConnectW
             if (amountError === 'insufficient-balance') {
                 toast.error('Insufficient balance', 'You do not have enough tokens');
             } else if (amountError === 'no-fee-reserve') {
-                toast.error('Not enough left for fees', `Keep ≈ ${prettyAmount(maxSpendable.gasFee.displayAmount)} ${maxSpendable.gasFee.ticker} for the network fee.`);
+                toast.error('Not enough left for fees', `Leave room for the network fee: ${networkFeeText({amount: prettyAmount(maxSpendable.gasFee.displayAmount), ticker: maxSpendable.gasFee.ticker})}.`);
             } else {
                 toast.error('Invalid amount', 'Please enter a valid amount to stake');
             }
@@ -111,9 +116,12 @@ export function DelegateModal({isOpen, onClose, validator, onSuccess, onConnectW
                 },
             });
 
-            const success = await tx([msg]);
+            const done = `Staked ${amount} ${nativeAsset?.ticker} to ${validator.description?.moniker}`;
+            const success = await tx([msg], {
+                successToast: false,
+                onSuccess: (res) => showTxSuccess(toast, res, 'Staked', done),
+            });
             if (success) {
-                toast.success('Staked', `Staked ${amount} ${nativeAsset?.ticker} to ${validator.description?.moniker}`);
                 onSuccess();
             }
         } catch (e) {
@@ -164,6 +172,8 @@ export function DelegateModal({isOpen, onClose, validator, onSuccess, onConnectW
                 </Notice>
             )}
 
+            {isPaused && <PausedActionNotice />}
+
             <AmountField
                 value={amount}
                 onChange={(value) => setAmount(sanitizeNumberInput(value, decimals))}
@@ -179,7 +189,7 @@ export function DelegateModal({isOpen, onClose, validator, onSuccess, onConnectW
             {amountValid && exceedsSpendable && (
                 <Notice status="warning">
                     This amount leaves less than the network fee
-                    (≈ {prettyAmount(maxSpendable.gasFee.displayAmount)} {maxSpendable.gasFee.ticker}) in your wallet,
+                    ({networkFeeText({amount: prettyAmount(maxSpendable.gasFee.displayAmount), ticker: maxSpendable.gasFee.ticker})}) in your wallet,
                     so the transaction would fail.
                     {maxSpendable.amount.gt(0) && (
                         <Button
@@ -220,7 +230,7 @@ export function DelegateModal({isOpen, onClose, validator, onSuccess, onConnectW
                     size="lg"
                     onClick={handleDelegate}
                     loading={isSubmitting}
-                    disabled={!amountValid || !address || exceedsSpendable || feeCheck.isLoading || !feeCheck.canAfford}
+                    disabled={isPaused || !amountValid || !address || exceedsSpendable || feeCheck.isLoading || !feeCheck.canAfford}
                     w="full"
                 >
                     Stake {amountValid ? `${amount} ${nativeAsset?.ticker}` : ''}

@@ -1,6 +1,7 @@
 import BigNumber from "bignumber.js";
 
 import {formatUnits} from "./format";
+import {exitsOfTx} from "./stake-exits";
 import {type ActivityTag, MSG, tagOf} from "./tags";
 import type {ScanBalance, ScanLabel, ScanTransfer, ScanTx, ScanTxMessage} from "./types";
 
@@ -31,6 +32,14 @@ export interface TxGroup {
     feeRows: ScanTransfer[];
 }
 
+/** A side effect of a row's transaction: the token it paid the actor (`in`) or took (`out`), base units. */
+export interface ActivitySideEffect {
+    direction: "in" | "out";
+    amount: string;
+    /** "rewards paid out", "paid out", "received", "sent". */
+    label: string;
+}
+
 export interface ActivityRow {
     txHash: string;
     height: number;
@@ -42,10 +51,18 @@ export interface ActivityRow {
     /** Who did it: the signer once the transaction is read, else the party the rows show. */
     actor: string | null;
     actorLabel: ScanLabel | null;
-    /** The token moved, in base units (never negative). */
-    amount: string;
+    /**
+     * The token moved by the row's own message, in base units (never negative); null when unknown
+     * (a reward program unstake, a holders pool unstake until its transaction is read, a stake of another token).
+     */
+    amount: string | null;
     /** Whether the actor received the token, sent it, or neither (only moved others'). */
     direction: "in" | "out" | "none";
+    /**
+     * What else the transaction moved for the actor besides the row's own amount, e.g. the rewards
+     * a stake paid out; empty for none (a plain transfer's amount is already its net).
+     */
+    sideEffects: ActivitySideEffect[];
     /** The fee it paid; null until the transaction is read (unless it paid it in the token). */
     fee: ScanBalance[] | null;
     /** A cross-chain row's other chain, when known. */
@@ -239,27 +256,157 @@ function titleOf({typeUrl, message, direction, amountText, chain, tx, token}: Ti
     }
 }
 
+/** The stake messages: their own move goes actor → module; anything paid back in them is rewards. */
+const STAKE_TYPES: ReadonlySet<string> = new Set([MSG.joinStaking, MSG.joinDenomReward]);
+/** The unstake messages: they pay the rewards due, then (with no lock) the stake back. */
+const UNSTAKE_TYPES: ReadonlySet<string> = new Set([MSG.exitStaking, MSG.exitDenomReward]);
+/** The claim messages: their own move is the rewards paid out, module → actor. */
+const CLAIM_TYPES: ReadonlySet<string> = new Set([MSG.claimStakingRewards, MSG.claimDenomRewards]);
+
+/** What the actor got (`in`) and gave (`out`) in some moves; `incoming` holds their incoming moves, in Scan's order. */
+interface ActorFlow {
+    in: BigNumber;
+    out: BigNumber;
+    incoming: ScanTransfer[];
+}
+
+function flowOf(moves: ScanTransfer[], actor: string | null): ActorFlow {
+    const flow: ActorFlow = {in: new BigNumber(0), out: new BigNumber(0), incoming: []};
+    if (!actor) return flow;
+    for (const row of moves) {
+        if (row.recipient === actor) {
+            flow.in = flow.in.plus(row.amount);
+            flow.incoming.push(row);
+        }
+        if (row.sender === actor) flow.out = flow.out.plus(row.amount);
+    }
+
+    return flow;
+}
+
+/** The stake a holders pool exit of the token took out, from its exit event (the transaction read). */
+function poolExitAmount(tx: ScanTx | undefined, denom: string): BigNumber | undefined {
+    const exit = tx ? exitsOfTx(tx).find((e) => e.kind === "pool" && e.denom === denom) : undefined;
+    const amount = exit?.kind === "pool" && exit.amount ? new BigNumber(exit.amount) : undefined;
+
+    return amount?.gt(0) ? amount : undefined;
+}
+
+interface RowAmount {
+    amount: string | null;
+    direction: ActivityRow["direction"];
+    sideEffects: ActivitySideEffect[];
+}
+
+/** The net in − out of the actor in `moves`; the largest move when the actor only moved others' tokens. */
+function netAmount(moves: ScanTransfer[], actor: string | null): Pick<RowAmount, "amount" | "direction"> {
+    const flow = flowOf(moves, actor);
+    const net = flow.in.minus(flow.out);
+    if (!net.isZero()) return {amount: net.abs().toFixed(), direction: net.gt(0) ? "in" : "out"};
+    const largest = moves.reduce((max, row) => BigNumber.max(max, row.amount), new BigNumber(0));
+
+    return {amount: largest.toFixed(), direction: "none"};
+}
+
+const sideEffect = (direction: ActivitySideEffect["direction"], amount: BigNumber, label: string): ActivitySideEffect[] =>
+    amount.gt(0) ? [{direction, amount: amount.toFixed(), label}] : [];
+
+/**
+ * The amount a row shows. A plain transfer (or an untyped message) shows the actor's net in − out.
+ * A typed row shows its message's own amount: the moves of the messages of its tag, a stake its
+ * actor → module move, an unstake the stake it takes out, a claim the rewards paid. What else the
+ * transaction paid the actor or took from them (rewards paid out on a stake, other messages) is
+ * listed apart, as its side effects.
+ */
+function rowAmount(group: TxGroup, tx: ScanTx | undefined, actor: string | null, typeUrl: string | null, tag: ActivityTag, token: ActivityToken): RowAmount {
+    if (tag === "Transfer") return {...netAmount(group.moves, actor), sideEffects: []};
+
+    const first = group.moves.reduce((min, row) => (row.msg_index! < min.msg_index! ? row : min));
+    const ownIndexes = new Set(group.moves
+        .filter((row) => row.msg_index === first.msg_index || tagOf(row.msg_type) === tag)
+        .map((row) => row.msg_index!));
+    const own = group.moves.filter((row) => ownIndexes.has(row.msg_index!));
+    const others = group.moves.filter((row) => !ownIndexes.has(row.msg_index!));
+
+    // The other messages' moves: what they paid the actor, by kind, and what they took.
+    const otherEffects: ActivitySideEffect[] = [];
+    const rewardsIn = flowOf(others.filter((row) => ["Stake", "Unstake", "Claim"].includes(tagOf(row.msg_type))), actor).in;
+    const othersFlow = flowOf(others, actor);
+    otherEffects.push(
+        ...sideEffect("in", rewardsIn, "rewards paid out"),
+        ...sideEffect("in", othersFlow.in.minus(rewardsIn), "received"),
+        ...sideEffect("out", othersFlow.out, "sent"),
+    );
+
+    const ownFlow = flowOf(own, actor);
+    if (ownFlow.in.isZero() && ownFlow.out.isZero()) {
+        // The actor isn't in its own message's moves (a grantee, a relayer): the largest move.
+        return {...netAmount(own, actor), sideEffects: otherEffects};
+    }
+
+    if (typeUrl && STAKE_TYPES.has(typeUrl)) {
+        // Staking another token (a program paying this one): only its rewards move this token.
+        return {
+            amount: ownFlow.out.gt(0) ? ownFlow.out.toFixed() : null,
+            direction: ownFlow.out.gt(0) ? "out" : "none",
+            sideEffects: [...sideEffect("in", ownFlow.in, "rewards paid out"), ...otherEffects],
+        };
+    }
+
+    if (typeUrl && CLAIM_TYPES.has(typeUrl)) {
+        return {
+            amount: ownFlow.in.toFixed(),
+            direction: ownFlow.in.gt(0) ? "in" : "none",
+            sideEffects: [...sideEffect("out", ownFlow.out, "sent"), ...otherEffects],
+        };
+    }
+
+    if (typeUrl && UNSTAKE_TYPES.has(typeUrl)) {
+        // The rewards due are paid first; with no lock the stake comes back last, at its exit amount.
+        // A reward program's exit has no amount on chain, so what it paid can't be told apart.
+        const staked = typeUrl === MSG.exitDenomReward ? poolExitAmount(tx, token.denom) : undefined;
+        if (!staked) {
+            return {amount: null, direction: "none", sideEffects: [...sideEffect("in", ownFlow.in, "paid out"), ...otherEffects]};
+        }
+        // Limit: the transaction doesn't say whether the pool has a lock, so a locked exit whose
+        // rewards happen to equal the stake exactly would read that payout as the stake coming back.
+        const returned = [...ownFlow.incoming].reverse().find((row) => staked.eq(row.amount));
+        const rewards = returned ? ownFlow.in.minus(returned.amount) : ownFlow.in;
+
+        return {
+            amount: staked.toFixed(),
+            direction: returned ? "in" : "none",
+            sideEffects: [...sideEffect("in", rewards, "rewards paid out"), ...otherEffects],
+        };
+    }
+
+    return {...netAmount(own, actor), sideEffects: otherEffects};
+}
+
+/** One line per direction and label: the same kind of side effect from several messages, summed. */
+function mergeEffects(effects: ActivitySideEffect[]): ActivitySideEffect[] {
+    const merged = new Map<string, ActivitySideEffect>();
+    for (const effect of effects) {
+        const key = `${effect.direction}-${effect.label}`;
+        const current = merged.get(key);
+        merged.set(key, current ? {...current, amount: new BigNumber(current.amount).plus(effect.amount).toFixed()} : effect);
+    }
+
+    return [...merged.values()];
+}
+
 /** One transaction's row; `tx` is its `/txs/{hash}` answer once read. */
 export function activityRow(group: TxGroup, tx: ScanTx | undefined, token: ActivityToken): ActivityRow {
     const party = tx?.signer ? {address: tx.signer, label: null} : partyOf(group.moves);
     const actor = party?.address ?? null;
 
-    let net = new BigNumber(0);
-    let largest = new BigNumber(0);
-    for (const row of group.moves) {
-        const amount = new BigNumber(row.amount);
-        if (amount.gt(largest)) largest = amount;
-        if (actor && row.recipient === actor) net = net.plus(amount);
-        if (actor && row.sender === actor) net = net.minus(amount);
-    }
-    const direction = net.gt(0) ? "in" : net.lt(0) ? "out" : "none";
-    const amount = (direction === "none" ? largest : net.abs()).toFixed();
-
     const {typeUrl, message} = rowType(group, tx);
     const tag = tagOf(typeUrl);
+    const {amount, direction, sideEffects: effects} = rowAmount(group, tx, actor, typeUrl, tag, token);
+    const sideEffects = mergeEffects(effects);
     const chain = tag === "Cross-chain" ? chainOf(group, tx) : null;
     const messages = tx ? tx.msg_count : new Set(group.moves.map((row) => row.msg_index)).size;
-    const amountText = `${formatUnits(amount, token.exponent)} ${token.symbol}`;
+    const amountText = `${formatUnits(amount ?? "0", token.exponent)} ${token.symbol}`;
 
     return {
         txHash: group.txHash,
@@ -272,6 +419,7 @@ export function activityRow(group: TxGroup, tx: ScanTx | undefined, token: Activ
         actorLabel: party?.label ?? null,
         amount,
         direction,
+        sideEffects,
         fee: feeOf(group, tx),
         chain,
         detailed: Boolean(tx),

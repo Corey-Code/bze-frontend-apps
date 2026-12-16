@@ -9,7 +9,9 @@ import type { ValidatorSDKType } from "@bze/bzejs/cosmos/staking/v1beta1/staking
 
 // Wallet, balance, fee and tx hooks are stubbed; the rest of ui-kit stays real. useCanAffordTx runs
 // ui-kit's real canAffordTx against `gas` (the network fee in the Settings fee token) and `wallet`.
-const { gas, wallet } = vi.hoisted(() => ({
+const { gas, wallet, txMock, clickableSuccessMock } = vi.hoisted(() => ({
+    txMock: vi.fn(),
+    clickableSuccessMock: vi.fn(),
     gas: { denom: "ubze", amount: "100000" },
     wallet: { current: {} as Record<string, string> },
 }));
@@ -41,8 +43,8 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => {
             inputValue: "9",
             gasFee: { displayAmount: new BigNumber("0.1"), ticker: "BZE" },
         }),
-        useSDKTx: () => ({ tx: vi.fn(), progressTrack: "" }),
-        useToast: () => ({ toast: { success: vi.fn(), error: vi.fn() } }),
+        useSDKTx: () => ({ tx: txMock, progressTrack: "" }),
+        useToast: () => ({ toast: { success: vi.fn(), error: vi.fn(), clickableSuccess: clickableSuccessMock } }),
     };
 });
 const { chainMock } = vi.hoisted(() => ({ chainMock: { current: {} as Record<string, unknown> } }));
@@ -68,6 +70,8 @@ beforeEach(() => {
     gas.denom = "ubze";
     gas.amount = "100000";
     wallet.current = { ubze: "10000000" };
+    txMock.mockReset();
+    clickableSuccessMock.mockReset();
 });
 
 function renderModal(v: ValidatorSDKType, props: Partial<Parameters<typeof DelegateModal>[0]> = {}) {
@@ -135,6 +139,16 @@ describe("DelegateModal amount validation", () => {
 
         expect(screen.getByRole("button", { name: /^Stake/ })).toBeDisabled();
         expect(screen.queryByText(/leaves less than the network fee/)).not.toBeInTheDocument();
+    });
+
+    it("names the network fee as a ceiling when the amount leaves too little for it", async () => {
+        const user = userEvent.setup();
+        renderModal(validator({}));
+
+        // 9.5 of 10 BZE is more than the 9 BZE Max leaves after the 0.1 BZE gas-table fee.
+        await user.type(await screen.findByPlaceholderText("0.00"), "9.5");
+
+        expect(screen.getByText(/leaves less than the network fee/)).toHaveTextContent("leaves less than the network fee (up to 0.1 BZE) in your wallet");
     });
 
     it("enables Stake for a positive amount", async () => {
@@ -216,5 +230,27 @@ describe("DelegateModal initial focus", () => {
         const dialog = await screen.findByRole("dialog");
         await waitFor(() => expect(dialog).toHaveFocus());
         expect(screen.getByRole("button", { name: /Copy stake link/ })).not.toHaveFocus();
+    });
+});
+
+// One toast per action: the generic "Transaction Successful" is off, the dialog's own toast links the tx.
+describe("DelegateModal success toast", () => {
+    it("turns the generic toast off and shows one toast with the stake and the explorer link", async () => {
+        txMock.mockImplementation(async (_msgs: unknown, options: { onSuccess: (res: unknown) => void }) => {
+            options.onSuccess({ txhash: "ABC123", height: 3, code: 0 });
+            return true;
+        });
+        const onSuccess = vi.fn();
+        const user = userEvent.setup();
+        renderModal(validator({}), { onSuccess });
+
+        await user.type(await screen.findByPlaceholderText("0.00"), "1");
+        await user.click(screen.getByRole("button", { name: "Stake 1 BZE" }));
+
+        expect(txMock).toHaveBeenCalledTimes(1);
+        expect(txMock.mock.calls[0][1]).toMatchObject({ successToast: false });
+        expect(clickableSuccessMock).toHaveBeenCalledTimes(1);
+        expect(clickableSuccessMock).toHaveBeenCalledWith("Staked", expect.any(Function), "View on Explorer", "Staked 1 BZE to Alice Node");
+        expect(onSuccess).toHaveBeenCalledTimes(1);
     });
 });

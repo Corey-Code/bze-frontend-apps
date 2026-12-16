@@ -6,15 +6,12 @@ import {
     Box,
     Button,
     chakra,
-    createListCollection,
     Field,
     Flex,
     HStack,
     IconButton,
     Image,
     Input,
-    Portal,
-    Select,
     Text,
     Textarea,
     VStack,
@@ -24,16 +21,17 @@ import {useCallback, useEffect, useMemo, useState} from 'react'
 import {getChainName, getExplorerAccountURL} from "../../constants/chain";
 import {AppLink} from "../app-identity/app-button";
 import {WalletState} from "@interchain-kit/core";
-import {stringTruncateFromCenter} from "../../utils/strings";
 import {useBalances} from "../../hooks/useBalances";
 import type {AssetBalance} from "../../hooks/useBalances";
+import {useAssetPrice} from "../../hooks/usePrices";
 import {useAsset} from "../../hooks/useAssets";
 import {isIbcDenom, isLpDenom} from "../../utils/denom";
 
-import {amountToUAmount, prettyAmount, uAmountToAmount, uAmountToBigNumberAmount} from "../../utils/amount";
+import {amountToUAmount, prettyAmount, uAmountToBigNumberAmount} from "../../utils/amount";
+import {networkFeeText} from "../../utils/network_fee";
 import {getChainNativeAssetDenom} from "../../constants/assets";
 import {sanitizeNumberInput} from "../../utils/number";
-import {validateBZEBech32Address} from "../../utils/address";
+import {truncateAddress, validateBZEBech32Address} from "../../utils/address";
 import BigNumber from "bignumber.js";
 import {useToast} from "../../hooks/useToast";
 import {useSDKTx} from "../../hooks/useTx";
@@ -54,6 +52,8 @@ import {isCrossChainEnabled, isSkipEnabled} from '../../constants/cross_chain';
 import {useBridgeAvailability} from '../../hooks/useBridgeAvailability';
 import {MaxInputGroup} from '../max-input-group';
 import {isBeePocketWallet, walletNameOf} from '../../utils/wallet_sign_mode';
+import {CoinPicker} from '../coin-picker';
+import {coinOptionFromAsset} from '../../utils/coin-options';
 
 type ViewState = 'balances' | 'send' | 'transfer' | 'buy' | 'txDetails'
 
@@ -92,9 +92,11 @@ const BalanceItem = ({asset, onClick}: BalanceItemProps) => {
         return prettyAmount(uAmountToBigNumberAmount(asset.amount, asset.decimals ?? 0))
     }, [asset.amount, asset.decimals])
 
+    // No price → "—", not "$0". A priced token with a zero balance still shows "$0".
+    const {hasPrice} = useAssetPrice(asset.denom)
     const formattedBalanceUSDValue = useMemo(() => {
-        return shortNumberFormat(asset.USDValue)
-    }, [asset.USDValue])
+        return hasPrice ? `$${shortNumberFormat(asset.USDValue)}` : '—'
+    }, [asset.USDValue, hasPrice])
 
     return (
         <Flex
@@ -156,8 +158,8 @@ const BalanceItem = ({asset, onClick}: BalanceItemProps) => {
                 <HighlightText fontSize="14px" fontFamily="mono">
                     {formattedBalanceAmount}
                 </HighlightText>
-                <HighlightText fontSize="13px" color="hg.text.faint">
-                    ${formattedBalanceUSDValue}
+                <HighlightText fontSize="13px" color="hg.text.faint" data-testid="balance-row-usd">
+                    {formattedBalanceUSDValue}
                 </HighlightText>
             </HStack>
         </Flex>
@@ -171,13 +173,18 @@ export interface WalletSendFormProps {
     onClose: () => void;
     /** Ticker to preselect ('' = none). */
     selectedTicker: string;
+    /**
+     * Recipient to prefill (e.g. a DAO's treasury address); it can still be edited and Cancel
+     * brings it back. Omitted, the field starts empty as in the sidebar.
+     */
+    defaultRecipient?: string;
 }
 
 /**
  * The wallet sidebar's "Send Coins" form. Exported on its own so it can be rendered (and
  * tested) outside the sidebar; the sidebar mounts it as `SendForm`.
  */
-export const WalletSendForm = ({balances, onClose, selectedTicker}: WalletSendFormProps) => {
+export const WalletSendForm = ({balances, onClose, selectedTicker, defaultRecipient = ''}: WalletSendFormProps) => {
     // Send form state
     const [isLoading, setIsLoading] = useState(false)
     const [selectedCoin, setSelectedCoin] = useState<AssetBalance|undefined>()
@@ -185,7 +192,7 @@ export const WalletSendForm = ({balances, onClose, selectedTicker}: WalletSendFo
     const [sendAmount, setSendAmount] = useState('')
     const [sendAmountError, setSendAmountError] = useState('')
 
-    const [recipient, setRecipient] = useState('')
+    const [recipient, setRecipient] = useState(defaultRecipient)
     const [recipientError, setRecipientError] = useState('')
 
     const [memo, setMemo] = useState('')
@@ -206,14 +213,11 @@ export const WalletSendForm = ({balances, onClose, selectedTicker}: WalletSendFo
     });
     const amountErrorText = sendAmountError !== '' ? sendAmountError : (sendAmount !== '' ? affordability.message : '');
 
-    // Create collections for selects
-    const coinsCollection = createListCollection({
-        items: balances.map(item => ({
-            label: `${item.ticker} - ${shortNumberFormat(uAmountToBigNumberAmount(item.amount, item?.decimals ?? 0))}`,
-            value: item.ticker,
-            logo: item.logo
-        }))
-    })
+    // The coin picker's rows, in the order the balances come in: balance on the right, USD value under the name.
+    const coinOptions = useMemo(() => balances.map(item => coinOptionFromAsset(item, {
+        balance: shortNumberFormat(uAmountToBigNumberAmount(item.amount, item?.decimals ?? 0)),
+        note: item.USDValue.gt(0) ? `≈ $${shortNumberFormat(item.USDValue)}` : undefined,
+    })), [balances])
 
     const isValidForm = useMemo(() => {
         return selectedCoin &&
@@ -228,9 +232,9 @@ export const WalletSendForm = ({balances, onClose, selectedTicker}: WalletSendFo
     const resetSendForm = useCallback(() => {
         setSelectedCoin(undefined)
         setSendAmount('')
-        setRecipient('')
+        setRecipient(defaultRecipient)
         setMemo('')
-    }, [])
+    }, [defaultRecipient])
 
     const handleSend = useCallback(async () => {
         if (!isValidForm) {
@@ -289,15 +293,22 @@ export const WalletSendForm = ({balances, onClose, selectedTicker}: WalletSendFo
         setSendAmountError('')
     }, [selectedCoin?.decimals])
 
+    const selectCoin = useCallback((coin: AssetBalance | undefined) => {
+        if (!coin) return
+
+        setSelectedCoin(coin)
+        validateAmount(sendAmount, coin, setSendAmountError)
+    }, [sendAmount])
+
     const onCoinSelectChange = useCallback((ticker: string) => {
         if (ticker === "") return
 
-        const selectedCoin = balances.find(item => item.ticker === ticker)
-        if (selectedCoin) {
-            setSelectedCoin(selectedCoin)
-            validateAmount(sendAmount, selectedCoin, setSendAmountError)
-        }
-    }, [sendAmount, balances])
+        selectCoin(balances.find(item => item.ticker === ticker))
+    }, [balances, selectCoin])
+
+    const onCoinPick = useCallback((denom: string) => {
+        selectCoin(balances.find(item => item.denom === denom))
+    }, [balances, selectCoin])
 
     const setMaxAmount = useCallback(() => {
         if (!selectedCoin) return
@@ -326,44 +337,19 @@ export const WalletSendForm = ({balances, onClose, selectedTicker}: WalletSendFo
             <DrawerViewHeader title="Send Coins" onClose={handleCancel} disabled={isLoading}/>
 
             <Box>
-                <Select.Root
-                    collection={coinsCollection}
+                <CoinPicker
+                    label="Coin"
+                    value={selectedCoin?.denom ?? ''}
+                    onChange={onCoinPick}
+                    options={coinOptions}
+                    compare={null}
+                    search={true}
+                    showBalance={true}
+                    showType={false}
                     size="sm"
-                    value={selectedCoin?.ticker ? [selectedCoin.ticker] : []}
-                    onValueChange={(details) => onCoinSelectChange(details.value[0] || '')}
-                >
-                    <Select.Label>Coin</Select.Label>
-                    <Select.HiddenSelect />
-                    <Select.Control>
-                        <Select.Trigger>
-                            <Select.ValueText placeholder="Select coin" />
-                        </Select.Trigger>
-                        <Select.IndicatorGroup>
-                            <Select.Indicator />
-                        </Select.IndicatorGroup>
-                    </Select.Control>
-                    <Portal>
-                        <Select.Positioner>
-                            <Select.Content>
-                                {coinsCollection.items.map((item) => (
-                                    <Select.Item key={item.value} item={item}>
-                                        <HStack gap="2">
-                                            <Image
-                                                src={item.logo}
-                                                alt={item.value}
-                                                width="16px"
-                                                height="16px"
-                                                borderRadius="full"
-                                            />
-                                            <Text>{item.label}</Text>
-                                        </HStack>
-                                        <Select.ItemIndicator />
-                                    </Select.Item>
-                                ))}
-                            </Select.Content>
-                        </Select.Positioner>
-                    </Portal>
-                </Select.Root>
+                    placeholder="Select coin"
+                    testId="send-coin-picker"
+                />
 
                 {selectedCoin && (
                     <DrawerInset mt="6px" px="12px" py="10px">
@@ -373,7 +359,7 @@ export const WalletSendForm = ({balances, onClose, selectedTicker}: WalletSendFo
                             </Text>
                             <VStack gap="2px" align="end">
                                 <DrawerMono size={14}>
-                                    {uAmountToAmount(selectedCoin.amount, selectedCoin.decimals)} {selectedCoin.ticker}
+                                    {prettyAmount(uAmountToBigNumberAmount(selectedCoin.amount, selectedCoin.decimals))} {selectedCoin.ticker}
                                 </DrawerMono>
                                 {selectedCoin.USDValue.gt(0) && (
                                     <Text fontSize="12px" color="hg.text.faint">
@@ -402,7 +388,7 @@ export const WalletSendForm = ({balances, onClose, selectedTicker}: WalletSendFo
                     <Field.ErrorText>{amountErrorText}</Field.ErrorText>
                     {maxSpendable.isReserving && amountErrorText === "" && (
                         <Field.HelperText>
-                            Max keeps ≈ {prettyAmount(maxSpendable.gasFee.displayAmount)} {maxSpendable.gasFee.ticker} for the network fee.
+                            Max leaves room for the network fee: {networkFeeText({amount: prettyAmount(maxSpendable.gasFee.displayAmount), ticker: maxSpendable.gasFee.ticker})}.
                         </Field.HelperText>
                     )}
                 </Field.Root>
@@ -571,7 +557,7 @@ export const WalletSidebarContent = ({ featuredDenom }: WalletSidebarContentProp
         return sortedBalances;
     }, [featuredBalance, sortedBalances])
 
-    const walletAddress = useMemo(() => stringTruncateFromCenter(address ?? "", 16), [address])
+    const walletAddress = useMemo(() => truncateAddress(address ?? ""), [address])
 
     // A finished Latest Buy leaves after a minute; if its details are open, go back to the balances.
     const selectedTxGone = viewState === 'txDetails' && !txTracker.transactions.some(t => t.id === selectedTxId)

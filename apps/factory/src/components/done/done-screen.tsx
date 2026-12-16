@@ -17,22 +17,28 @@ import {
     LuFlame,
     LuGift,
     LuHandshake,
+    LuLandmark,
     LuListOrdered,
     LuMedal,
     LuPalette,
+    LuPiggyBank,
     LuRefreshCw,
     LuSend,
     LuShare2,
     LuTrophy,
     LuUsers,
+    LuVote,
 } from 'react-icons/lu'
 import { AppLink, GradientText, HeroGlow, Shimmer, TokenLogo, hgVariant, useToast, type AppKey } from '@bze/bze-ui-kit'
 import { useNavigation } from '@/hooks/useNavigation'
+import { TokenDisc } from '@/components/ui/token-disc'
 import type { NextAction, NextIcon, NextTarget } from '@/lib/next-actions'
 
 export interface DoneAvatar {
     ticker: string;
     logo?: string;
+    /** Drawn instead of the token logo, for a subject that is not a token (a member-list DAO). */
+    icon?: React.ReactNode;
 }
 
 export interface DoneLink {
@@ -89,6 +95,9 @@ const ICONS: Record<NextIcon, React.ReactNode> = {
     send: <LuSend />,
     contest: <LuMedal />,
     raffle: <LuFlame />,
+    dao: <LuLandmark />,
+    treasury: <LuPiggyBank />,
+    proposal: <LuVote />,
 }
 
 const REDUCED_MOTION = '(prefers-reduced-motion: reduce)'
@@ -159,7 +168,9 @@ function Avatar({ avatar }: { avatar: DoneScreenProps['avatar'] }) {
                     borderRadius="full"
                     boxShadow="0 0 0 8px {colors.app.subtle}, 0 24px 60px -16px {colors.app.border}"
                 >
-                    <TokenLogo src={t.logo} symbol={t.ticker} size="80px" />
+                    {t.icon
+                        ? <Circle size="80px" bg="app.subtle" color="app.fg" data-testid="done-avatar-icon">{t.icon}</Circle>
+                        : <TokenLogo src={t.logo} symbol={t.ticker} size="80px" customFallback={<TokenDisc ticker={t.ticker} size={80} />} />}
                 </Box>
             ))}
             <Circle

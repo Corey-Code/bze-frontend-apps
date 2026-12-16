@@ -1,5 +1,5 @@
 import {Box, Button, chakra, Flex, type FlexProps} from "@chakra-ui/react";
-import {HighlightText, sanitizeNumberInput} from "@bze/bze-ui-kit";
+import {HighlightText, sanitizeNumberInput, Shimmer} from "@bze/bze-ui-kit";
 import {LuInfo} from "react-icons/lu";
 import BigNumber from "bignumber.js";
 import {type ComponentProps, type ReactNode, useId} from "react";
@@ -29,11 +29,13 @@ export const Panel = ({label, children, ...props}: FlexProps & { label: string }
 );
 
 /** One of the 24h figures in the market header. */
-export const MarketStat = ({label, color, usd, last, children}: {
+export const MarketStat = ({label, color, usd, last, loading, children}: {
     label: string;
     color?: string;
     usd?: string;
     last?: boolean;
+    /** Until the market's data has loaded: a shimmer instead of the figure. */
+    loading?: boolean;
     children: ReactNode;
 }) => (
     <Flex
@@ -45,8 +47,10 @@ export const MarketStat = ({label, color, usd, last, children}: {
         borderColor="hg.hairline"
     >
         <chakra.span fontSize="12px" color="hg.text.faint">{label}</chakra.span>
-        <HighlightText fontSize="16px" fontWeight="700" color={color}>{children}</HighlightText>
-        {usd !== undefined && (
+        {loading ? <Shimmer w="72px" h="20px" aria-busy="true"/> : (
+            <HighlightText fontSize="16px" fontWeight="700" color={color}>{children}</HighlightText>
+        )}
+        {!loading && usd !== undefined && (
             <HighlightText fontSize="12px" color="hg.text.faint">${usd}</HighlightText>
         )}
     </Flex>
@@ -99,6 +103,30 @@ export const OrderBookRow = ({side, price, amount, depth, onClick}: {
     </chakra.button>
 );
 
+/** Order book rows until the book has loaded. */
+export const OrderBookLoading = () => (
+    <Flex direction="column" gap="6px" py="8px" px="8px" aria-busy="true" data-testid="order-book-loading">
+        {[0, 1, 2].map((i) => (
+            <Flex key={i} justify="space-between">
+                <Shimmer w="72px" h="14px"/>
+                <Shimmer w="56px" h="14px"/>
+            </Flex>
+        ))}
+    </Flex>
+);
+
+/** Table rows until a list has loaded. */
+export const LoadingTableRow = ({colSpan}: { colSpan: number }) => (
+    <chakra.tr>
+        <chakra.td colSpan={colSpan} py="10px">
+            <Flex direction="column" gap="8px" aria-busy="true" data-testid="table-loading">
+                <Shimmer h="14px"/>
+                <Shimmer h="14px"/>
+            </Flex>
+        </chakra.td>
+    </chakra.tr>
+);
+
 /** The centred grey line of an empty list. */
 export const EmptyState = ({children}: { children: ReactNode }) => (
     <chakra.p m="0" py="18px" textAlign="center" fontSize="13px" color="hg.text.faint">{children}</chakra.p>
@@ -139,10 +167,12 @@ export const EmptyTableRow = ({colSpan, message}: { colSpan: number; message: st
 );
 
 /** A Buy or Sell form: its title and button in the side colour, the fields, the multi-fill hint. */
-export const OrderForm = ({side, title, fillMessage, disabled, onSubmit, children}: {
+export const OrderForm = ({side, title, fillMessage, mergeHint, disabled, onSubmit, children}: {
     side: TradeSide;
     title: string;
     fillMessage?: string;
+    /** Shown when the user already rests an order at the typed price (it merges into it). */
+    mergeHint?: string;
     disabled?: boolean;
     onSubmit: () => void;
     children: ReactNode;
@@ -153,6 +183,12 @@ export const OrderForm = ({side, title, fillMessage, disabled, onSubmit, childre
         <Panel label={title} p="16px" gap="12px" role="group">
             <chakra.strong fontSize="15px" fontWeight="700" color={color}>{title}</chakra.strong>
             {children}
+            {mergeHint && (
+                <Flex gap="8px" align="flex-start" px="12px" py="10px" borderRadius="12px" bg="hg.inset" fontSize="12px" color="hg.text.muted">
+                    <Box as="span" flex="none" mt="1px" color="hg.text.faint"><LuInfo size={14} aria-hidden="true"/></Box>
+                    {mergeHint}
+                </Flex>
+            )}
             {fillMessage && (
                 <Flex gap="8px" align="flex-start" px="12px" py="10px" borderRadius="12px" bg="hg.inset" fontSize="12px" color="hg.text.muted">
                     <Box as="span" flex="none" mt="1px" color="hg.text.faint"><LuInfo size={14} aria-hidden="true"/></Box>

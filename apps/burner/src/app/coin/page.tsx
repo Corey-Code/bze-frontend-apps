@@ -9,10 +9,11 @@ import {
     Table,
 } from "@chakra-ui/react";
 import {LuArrowLeft, LuClock, LuFlame, LuInfo, LuLock, LuTicket} from "react-icons/lu";
+import NextLink from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {useCallback, useMemo, useState, Suspense, type ReactNode} from "react";
 import { useChain } from "@interchain-kit/react";
-import { getChainName, prettyAmount, uAmountToBigNumberAmount, toBigNumber, truncateDenom, isLpDenom, isIbcDenom, formatTimeRemainingFromEpochs, truncateAddress, useAssetsValue, useEpochs, useAssets, FeaturedCard, HeroGlow, Notice, PageContainer, PageState, Shimmer, hgVariant, VerifiedBadge } from "@bze/bze-ui-kit";
+import { getChainName, prettyAmount, uAmountToBigNumberAmount, toBigNumber, truncateDenom, isLpDenom, isIbcDenom, formatTimeRemainingFromEpochs, truncateAddress, useAssetsValue, useEpochs, useAssets, FeaturedCard, HeroGlow, Notice, NotFoundCard, PageContainer, PageState, Shimmer, hgVariant, VerifiedBadge } from "@bze/bze-ui-kit";
 import { useBurnerContext } from "@/hooks/useBurnerContext";
 import { BurnModal } from "@/components/burn-modal";
 import { RaffleModal } from "@/components/raffle-modal";
@@ -20,12 +21,15 @@ import { RaffleInfoModal } from "@/components/raffle-info-modal";
 import { RaffleResultAnimation } from "@/components/raffle-result-animation";
 import { useBurningHistory } from "@/hooks/useBurningHistory";
 import { useNextBurning } from "@/hooks/useNextBurning";
+import { useAutomationPaused } from "@/hooks/useAutomationPaused";
 import {useRaffle, useRaffleContributions} from "@/hooks/useRaffles";
 import BigNumber from "bignumber.js";
 import {AssetLogo} from "@/components/ui/asset_logo";
+import {burnAction} from "@/lib/burn-action";
 import {AppPill, BodyCell, BurnStat, emberAmount, HeaderCell, SectionHeader, TableCard} from "@/components/ui/burner/parts";
 
 const WINNERS_LIST_MAX_LEN = 20;
+const PAUSED_TOOLTIP = "Burning is paused for now. Coins wait in the burner and are burned right after it resumes. Raffles keep running.";
 
 /** A raffle figure on the inset: label, number, a muted line. */
 const RaffleFigure = ({label, value, foot, tone}: { label: string; value: string; foot: string; tone?: 'ember' | 'success' }) => (
@@ -92,6 +96,7 @@ function CoinDetailContent() {
 
     // Fetch next burning data
     const { nextBurn, isLoading: isLoadingNextBurn } = useNextBurning();
+    const automationPaused = useAutomationPaused();
 
     // Fetch raffle winners if there's a raffle for this coin
     const { winners, raffle: coinRaffle, isLoading: isLoadingRaffles } = useRaffle(denom || '');
@@ -115,8 +120,7 @@ function CoinDetailContent() {
             usdValue,
             date: nextBurn.date,
         };
-        //eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [nextBurn, denom]);
+    }, [nextBurn, denom, denomDecimals, totalUsdValue]);
 
     // Calculate total burned for this coin
     const totalBurned = useMemo(() => {
@@ -129,8 +133,7 @@ function CoinDetailContent() {
     const totalBurnedUsdValue = useMemo(() => {
         if (!asset || totalBurned.isZero()) return BigNumber(0);
         return totalUsdValue([{ denom: asset.denom, amount: totalBurned }]);
-        //eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [totalBurned, asset?.denom]);
+    }, [totalBurned, asset, totalUsdValue]);
 
     // Calculate locked balance for this coin
     const lockedAmount = useMemo(() => {
@@ -309,28 +312,30 @@ function CoinDetailContent() {
     if (!asset) {
         return (
             <CoinFrame>
-                <Box bg="hg.card" borderWidth="1px" borderColor="hg.hairline" borderRadius="hg.lg">
-                    <PageState
-                        kind="not-found"
-                        title="Coin not found"
-                        description={`The coin "${denom}" does not exist.`}
-                        action={<Button variant={hgVariant('primary')} onClick={() => router.push('/')}>Go Home</Button>}
-                    />
-                </Box>
+                <NotFoundCard
+                    title="Coin not found"
+                    description="We couldn't find one for this link. It may be on mainnet or testnet only."
+                    actionLabel="Browse all coins"
+                    href="/"
+                    linkAs={NextLink}
+                />
             </CoinFrame>
         );
     }
 
-    const actionVerb = isLP ? 'Lock' : 'Burn';
-    const ActionIcon = isLP ? LuLock : LuFlame;
+    // The chain burns only the native coin and factory tokens; LP shares, IBC coins and any other
+    // kind are locked forever. Same helper as the burn dialog, so the two always agree.
+    const actionVerb = burnAction(denom);
+    const isLockedCoin = actionVerb === 'Lock';
+    const ActionIcon = isLockedCoin ? LuLock : LuFlame;
     const nextBurnDate = nextCoinBurn?.date.toLocaleString('en-US', {
         month: 'short',
         day: 'numeric',
         hour: '2-digit',
         minute: '2-digit',
     });
-    const showLocked = !isIBC && (isLP || (raffleData && lockedAmount && lockedAmount.amount.gt(0)));
-    const showBurned = !isLP && !isIBC;
+    const showLocked = isLockedCoin || (raffleData && lockedAmount && lockedAmount.amount.gt(0));
+    const showBurned = !isLockedCoin;
     const showNext = !isLoadingNextBurn && !!nextCoinBurn;
 
     return (
@@ -370,8 +375,8 @@ function CoinDetailContent() {
             )}
 
             {isIBC && (
-                <Notice status="info" title="About burning IBC coins">
-                    IBC coins cannot be directly burned since their origin is from another blockchain. Instead, the BeeZee blockchain will exchange these coins to BZE and burn the resulting BZE, but only if the IBC coin has enough liquidity paired directly with BZE.
+                <Notice status="info" title="About IBC coins">
+                    IBC coins come from other blockchains, so BeeZee cannot burn them. Locked forever: no one can take them back. If the coin has a BZE pool, small parts can be added to it as liquidity, which stays locked too.
                 </Notice>
             )}
 
@@ -447,7 +452,7 @@ function CoinDetailContent() {
                             label="Forever locked"
                             value={lockedAmount ? prettyAmount(lockedAmount.amount) : '0'}
                             foot={lockedAmount && lockedAmount.usdValue.gt(0) ? `≈ $${prettyAmount(lockedAmount.usdValue)}` : undefined}
-                            tag={<AppPill>Never coming back</AppPill>}
+                            tag={<AppPill>Locked forever</AppPill>}
                         />
                     )}
                     {showBurned && (
@@ -460,10 +465,12 @@ function CoinDetailContent() {
                     )}
                     {showNext && nextCoinBurn && (
                         <BurnStat
-                            label={isLP ? 'Next locking' : 'Next burning'}
+                            label={isLockedCoin ? 'Next locking' : 'Next burning'}
                             value={prettyAmount(nextCoinBurn.amount)}
                             foot={nextCoinBurn.usdValue.gt(0) ? `≈ $${prettyAmount(nextCoinBurn.usdValue)}` : undefined}
-                            tag={<AppPill>{nextBurnDate}</AppPill>}
+                            tag={automationPaused
+                                ? <span title={PAUSED_TOOLTIP}><AppPill>Paused</AppPill></span>
+                                : <AppPill>{nextBurnDate}</AppPill>}
                         />
                     )}
                 </Grid>

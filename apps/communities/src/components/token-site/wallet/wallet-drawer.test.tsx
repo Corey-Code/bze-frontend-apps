@@ -37,8 +37,14 @@ const ASSETS: Record<string, { ticker: string; decimals: number }> = {
 };
 const USD: Record<string, number> = {ubze: 0.001, uusdc: 1, uatom: 5};
 
+// Message type URLs on the x/circuit disable list (empty unless a test sets it).
+let pausedUrls: string[] = [];
 vi.mock("@bze/bze-ui-kit", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@bze/bze-ui-kit")>()),
+    usePausedMessages: (urls: string[]) => {
+        const paused = urls.filter((url) => pausedUrls.includes(url));
+        return {paused, isPaused: paused.length > 0};
+    },
     useBalance: (denom: string) => ({balance: {denom, amount: balances[denom] ?? new BigNumber(0)}, isLoading: false}),
     useBalances: () => ({
         assetsBalances: Object.entries(balances).map(([denom, amount]) => ({
@@ -62,7 +68,7 @@ vi.mock("@bze/bze-ui-kit", async (importOriginal) => ({
         gasFee: {displayAmount: new BigNumber("0.5"), ticker: "PAGE"},
     }),
     useLiquidityPools: () => ({pools, isLoading: false}),
-    useGasFeeEstimate: () => ({displayAmount: new BigNumber("0.02"), ticker: "BZE", isLoading: false}),
+    useGasFeeEstimate: () => ({estimate: {denom: "ubze", amount: new BigNumber("20000")}, displayAmount: new BigNumber("0.02"), ticker: "BZE", isLoading: false}),
     useTokenDenomReward: () => ({item: holdersPool, prizeDenoms: [], isLoading: false, hasError: false, reload: reloadHoldersPool}),
 }));
 
@@ -142,6 +148,7 @@ const pool = (amount: string, pending: { denom: string; amount: string }[]): Den
 
 beforeEach(() => {
     vi.clearAllMocks();
+    pausedUrls = [];
     walletStatus = WalletState.Connected;
     balances = {[T]: new BigNumber("12480000000")};
     holdersPool = undefined;
@@ -204,7 +211,7 @@ describe("WalletDrawer", () => {
             expect(within(drawer).getByTestId("wallet-unlocking")).toHaveTextContent("1,000 PAGE");
             expect(within(drawer).queryByText("Programs")).not.toBeInTheDocument();
             expect(within(drawer).queryByText("Holders pool")).not.toBeInTheDocument();
-            expect(within(drawer).getByRole("button", {name: "Copy address"})).toHaveTextContent("bze1z3m…wg3l · Copy");
+            expect(within(drawer).getByRole("button", {name: "Copy address"})).toHaveTextContent("bze1z3…qwg3l · Copy");
         });
 
         it("hides the USD value without a price", async () => {
@@ -221,6 +228,18 @@ describe("WalletDrawer", () => {
             const {drawer} = await renderDrawer();
 
             expect(within(drawer).queryByRole("button", {name: "Claim all"})).not.toBeInTheDocument();
+        });
+
+        it("shows the paused notice and disables Claim all when a claim message is paused", async () => {
+            pausedUrls = ["/bze.rewards.MsgClaimStakingRewards"];
+            holdersPool = pool("5000000000", [{denom: T, amount: "34200000"}]);
+            programs = [program("1", "uusdc")];
+            programStakes = new Map([["1", {address: ME, reward_id: "1", amount: "80000", joined_at: "0"}]]);
+
+            const {drawer} = await renderDrawer();
+
+            expect(within(drawer).getByText("This action is paused on BeeZee for now.")).toBeInTheDocument();
+            expect(within(drawer).getByRole("button", {name: "Claim all"})).toBeDisabled();
         });
 
         it("groups the pending rewards and claims them all in one transaction", async () => {
@@ -270,7 +289,7 @@ describe("WalletDrawer", () => {
         });
 
         it("refuses an amount that leaves nothing for the network fee", async () => {
-            feeMessage = "Not enough PAGE left for the network fee (≈ 0.5 PAGE)";
+            feeMessage = "Not enough PAGE left for the network fee (up to 0.5 PAGE)";
             const {user, drawer} = await renderDrawer();
 
             await user.type(within(drawer).getByLabelText("Amount"), "12480");
@@ -293,6 +312,50 @@ describe("WalletDrawer", () => {
             expect(msg.typeUrl).toBe("/cosmos.bank.v1beta1.MsgSend");
             expect(msg.value).toEqual({fromAddress: ME, toAddress: FRIEND, amount: [{denom: T, amount: "12479500000"}]});
             await waitFor(() => expect(within(drawer).getByLabelText("Amount")).toHaveValue(""));
+        });
+
+        it("sends no memo when the field is left empty", async () => {
+            const {user, drawer} = await renderDrawer();
+
+            await user.click(within(drawer).getByLabelText("Recipient"));
+            await user.paste(FRIEND);
+            await user.type(within(drawer).getByLabelText("Amount"), "10");
+            await user.click(within(drawer).getByRole("button", {name: "Send PAGE"}));
+
+            expect(sdkTx).toHaveBeenCalledTimes(1);
+            expect(sdkTx.mock.calls[0][1]?.memo).toBeUndefined();
+        });
+
+        it("sends the memo with the transfer and clears it after success", async () => {
+            const {user, drawer} = await renderDrawer();
+
+            await user.click(within(drawer).getByLabelText("Recipient"));
+            await user.paste(FRIEND);
+            await user.type(within(drawer).getByLabelText("Amount"), "10");
+            await user.type(within(drawer).getByLabelText("Memo (optional)"), "exchange deposit 42");
+            await user.click(within(drawer).getByRole("button", {name: "Send PAGE"}));
+
+            expect(sdkTx).toHaveBeenCalledTimes(1);
+            expect(sdkTx.mock.calls[0][1]).toEqual({memo: "exchange deposit 42"});
+            await waitFor(() => expect(within(drawer).getByLabelText("Memo (optional)")).toHaveValue(""));
+        });
+
+        it("refuses a memo over 256 characters with the sidebar's message, and takes one of exactly 256", async () => {
+            const {user, drawer} = await renderDrawer();
+
+            await user.click(within(drawer).getByLabelText("Recipient"));
+            await user.paste(FRIEND);
+            await user.type(within(drawer).getByLabelText("Amount"), "10");
+            const memo = within(drawer).getByLabelText("Memo (optional)");
+
+            await user.click(memo);
+            await user.paste("m".repeat(257));
+            expect(within(drawer).getByRole("alert")).toHaveTextContent("Memo must be less than or equal to 256 characters");
+            expect(within(drawer).getByRole("button", {name: "Send PAGE"})).toBeDisabled();
+
+            await user.type(memo, "{Backspace}");
+            expect(within(drawer).queryByRole("alert")).not.toBeInTheDocument();
+            expect(within(drawer).getByRole("button", {name: "Send PAGE"})).toBeEnabled();
         });
     });
 

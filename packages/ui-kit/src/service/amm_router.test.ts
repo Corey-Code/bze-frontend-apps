@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import BigNumber from "bignumber.js";
 import type { LiquidityPoolSDKType } from "@bze/bzejs/bze/tradebin/store";
 import { createAmmRouter } from "./amm_router";
+import { swapFeeInPayToken } from "../utils/swap_fee_summary";
 
 function pool(id: string, base: string, quote: string, reserveBase: string, reserveQuote: string, fee = "0.003"): LiquidityPoolSDKType {
     return {
@@ -114,5 +115,44 @@ describe("AmmRouter routes each amount on its own", () => {
         router.findOptimalRoute("ubze", "uusdc", TEN_THOUSAND_BZE, 3);
 
         expect(router.findOptimalRoute("ubze", "uusdc", ONE_BZE, 3)!.path).toEqual(THROUGH_CTL);
+    });
+});
+
+
+// The whole route's fee in the token paid with = totalFees / outputWithoutFees * amountIn.
+describe("AmmRouter total swap fee in the pay token", () => {
+    const amountIn = new BigNumber("1000000000");
+    const atomOsmo = pool("3", "uatom", "uosmo", "100000000", "400000000");
+
+    it("is exactly the pool's fee on a one-pool swap", () => {
+        const route = createAmmRouter([bzeUsdc]).findOptimalRoute("ubze", "uusdc", amountIn, 3)!;
+
+        // 0.3 % of 1,000 BZE, less the sliver the output-side ratio loses to the pool's price impact.
+        const fee = swapFeeInPayToken(route, amountIn)!;
+        expect(fee.gt(new BigNumber("2990000"))).toBe(true);
+        expect(fee.lte(new BigNumber("3000000"))).toBe(true);
+    });
+
+    it("adds the second hop's fee, scaled back to the pay token, on two pools", () => {
+        const route = createAmmRouter([bzeUsdc, usdcAtom]).findOptimalRoute("ubze", "uatom", amountIn, 3)!;
+
+        const fee = swapFeeInPayToken(route, amountIn)!;
+        // Both pools charge 0.3 %: the combined loss is just under 0.6 % of the input.
+        expect(fee.gt(new BigNumber("5900000"))).toBe(true);
+        expect(fee.lt(new BigNumber("6000000"))).toBe(true);
+    });
+
+    it("adds all three hops' fees on three pools", () => {
+        const route = createAmmRouter([bzeUsdc, usdcAtom, atomOsmo]).findOptimalRoute("ubze", "uosmo", amountIn, 3)!;
+
+        expect(route.route).toHaveLength(3);
+        const fee = swapFeeInPayToken(route, amountIn)!;
+        // Three 0.3 % pools: just under 0.9 % of the input, and more than the two-pool total.
+        expect(fee.gt(new BigNumber("8800000"))).toBe(true);
+        expect(fee.lt(new BigNumber("9000000"))).toBe(true);
+    });
+
+    it("is unknown when the route has no fee-free output", () => {
+        expect(swapFeeInPayToken({ totalFees: new BigNumber(1) }, amountIn)).toBeUndefined();
     });
 });

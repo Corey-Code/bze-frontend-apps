@@ -14,6 +14,7 @@ import {useCanAffordTx} from '../hooks/useCanAffordTx';
 import {useMaxSpendable} from '../hooks/useMaxSpendable';
 import {DenomRewardCoin} from '../types/denom_rewards';
 import {amountToBigNumberUAmount, prettyAmount, uAmountToBigNumberAmount} from '../utils/amount';
+import {networkFeeText} from '../utils/network_fee';
 import {sanitizeNumberInput} from '../utils/number';
 import {hgVariant} from '../theme/variants';
 import {Notice} from './hive-glow/status';
@@ -26,6 +27,8 @@ import {
     validateDenomRewardStake,
 } from '../utils/denom_rewards';
 import {MaxInputGroup} from './max-input-group';
+import {DaoSourceNotice} from './dao-source-notice';
+import {daoDenomRewardSource} from '../query/dao';
 
 /**
  * The bodies of the holder actions on a denom reward — stake / add, claim, claim all, exit. Each
@@ -73,7 +76,7 @@ const Note = ({children}: { children: ReactNode }) => (
 
 const NetworkFee = ({fee}: { fee: { displayAmount: BigNumber; ticker: string; isLoading: boolean } }) => (
     <Text fontSize="12px" color="hg.text.faint" w="full">
-        Network fee: {fee.isLoading ? '…' : <chakra.span fontFamily="mono">≈ {prettyAmount(fee.displayAmount)} {fee.ticker}</chakra.span>}
+        Network fee: {fee.isLoading ? '…' : <chakra.span fontFamily="mono">{networkFeeText({amount: prettyAmount(fee.displayAmount), ticker: fee.ticker})}</chakra.span>}
     </Text>
 );
 
@@ -89,6 +92,8 @@ export interface DenomRewardPanelProps {
     item: DenomRewardHolderItem;
     /** Called after the transaction succeeded (refresh the data, close the modal). */
     onDone?: () => void;
+    /** What the DAO notice calls the reward ("This <noun>'s stake…"); the notice's own default when omitted. */
+    noun?: string;
 }
 
 export interface DenomRewardStakePanelProps extends DenomRewardPanelProps {
@@ -97,7 +102,7 @@ export interface DenomRewardStakePanelProps extends DenomRewardPanelProps {
 }
 
 /** Stake into a DR, or add to an existing position (which pays out the pending prizes first). */
-export const DenomRewardStakePanel = ({item, initialAmount, onDone}: DenomRewardStakePanelProps) => {
+export const DenomRewardStakePanel = ({item, initialAmount, onDone, noun}: DenomRewardStakePanelProps) => {
     const {denomReward, position} = item;
     const denom = denomReward.staking_denom;
     const [input, setInput] = useState(() => sanitizeNumberInput(initialAmount ?? ''));
@@ -189,6 +194,7 @@ export const DenomRewardStakePanel = ({item, initialAmount, onDone}: DenomReward
                 </Panel>
             )}
 
+            <DaoSourceNotice source={daoDenomRewardSource(denom)} action="stake" noun={noun}/>
             {isTopUp && (
                 <Note>
                     Adding pays out your pending prizes first, in the same transaction
@@ -301,7 +307,7 @@ const formatUnlockDate = (date: Date) =>
     date.toLocaleString(undefined, {dateStyle: 'medium', timeStyle: 'short'});
 
 /** Exit a DR: pays the pending prizes, then releases the whole stake (after the lock, if any). */
-export const DenomRewardExitPanel = ({item, onDone}: DenomRewardPanelProps) => {
+export const DenomRewardExitPanel = ({item, onDone, noun}: DenomRewardPanelProps) => {
     const {denomReward, position} = item;
     const denom = denomReward.staking_denom;
     const coins = claimableCoins(position);
@@ -349,6 +355,7 @@ export const DenomRewardExitPanel = ({item, onDone}: DenomRewardPanelProps) => {
                     </Notice>
                 </Box>
             )}
+            <DaoSourceNotice source={daoDenomRewardSource(denom)} action="exit" noun={noun}/>
             <Note>Exiting is all or nothing: your whole stake leaves this compounded reward.</Note>
             {!afford.isLoading && !afford.canAfford && afford.message && <FeeError>{afford.message}</FeeError>}
             <NetworkFee fee={afford.gasFee}/>

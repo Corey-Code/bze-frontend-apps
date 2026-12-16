@@ -68,10 +68,16 @@ export const useCoinText = () => {
     };
 };
 
+const aprFormat = new Intl.NumberFormat('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+
+// One APR form: 4 decimals below 1, thousands separators with 2 decimals up to
+// 1 million, the short form (1.2M) from 1 million. The range is picked on the
+// rounded value so 999,999.999 does not print as "1,000,000.00".
 export const formatApr = (apr?: number) => {
-    if (apr === undefined) return '—';
-    if (apr >= 10_000) return `≈${shortNumberFormat(new BigNumber(apr))}%`;
-    return `≈${apr < 1 ? apr.toFixed(4) : apr.toFixed(2)}%`;
+    if (apr === undefined || !Number.isFinite(apr)) return '—';
+    if (Number(apr.toFixed(4)) < 1) return `≈${apr.toFixed(4)}%`;
+    if (Number(apr.toFixed(2)) < 1_000_000) return `≈${aprFormat.format(apr)}%`;
+    return `≈${shortNumberFormat(new BigNumber(apr.toFixed(2)))}%`;
 };
 
 export const statusText = (row: StakingRow) => {
@@ -85,7 +91,7 @@ export const statusText = (row: StakingRow) => {
     }
 };
 
-/** "Unlock 7d · Min 100 BZE · Running" — the same facts for every reward, under its name (no minimum, no "Min"). */
+/** "Unlock 7 days · Min 100 BZE · Running" — the same facts for every reward, under its name (no minimum, no "Min"). */
 const SpecLine = ({row, staked}: { row: StakingRow; staked?: boolean }) => {
     const {short} = useCoinText();
     const parts = [

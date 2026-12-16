@@ -1,11 +1,12 @@
 import BigNumber from "bignumber.js";
+import {DEFAULT_MAX_SLIPPAGE} from "@bze/bze-ui-kit";
 
 /** Longest route a swap may take (Business Logic R8). */
 export const MAX_SWAP_HOPS = 3;
 
 /** The slippage chips, in percent; 1 % is preselected. */
 export const SLIPPAGE_OPTIONS = [0.5, 1, 2] as const;
-export const DEFAULT_SLIPPAGE = 1;
+export const DEFAULT_SLIPPAGE = DEFAULT_MAX_SLIPPAGE;
 
 /** A pool as the routing needs it: its two denoms. */
 export interface PoolPair {

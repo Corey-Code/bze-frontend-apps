@@ -1,5 +1,6 @@
-import {formatUnits, shortAddress} from "./format";
+import {formatUnits} from "./format";
 import type {ScanTokenEvent} from "./types";
+import {truncateAddress} from "@bze/bze-ui-kit";
 
 /** The part of a Scan token event (`/token/events`) the History tab reads. */
 export type TokenHistoryEvent = Pick<ScanTokenEvent, "height" | "tx_index" | "seq" | "tx_hash" | "kind" | "actor" | "amount" | "details" | "time">;
@@ -46,7 +47,7 @@ const otherSide = (details: Record<string, unknown> | null, denom: string | unde
 export function describeTokenEvent(event: TokenHistoryEvent, ctx: TokenEventContext, denom?: string): TokenEventText {
     const {ticker} = ctx;
     const amount = event.amount ? `${formatUnits(event.amount, ctx.decimals)} ${ticker}` : ticker;
-    const short = (address: string) => (address ? shortAddress(address) : "");
+    const short = (address: string) => (address ? truncateAddress(address) : "");
 
     switch (event.kind) {
         case "created":

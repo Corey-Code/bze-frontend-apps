@@ -3,10 +3,11 @@
 import React from 'react'
 import { Box, chakra, HStack, Text, VStack } from '@chakra-ui/react'
 import { LuCircleAlert, LuTriangleAlert } from 'react-icons/lu'
-import { FeeCoin, TxSpec, prettyAmount } from '@bze/bze-ui-kit'
+import { FeeCoin, type SimulateFee, TxSpec, networkFeeText, prettyAmount, useReviewGasFee } from '@bze/bze-ui-kit'
 import { useFeePayment } from '@/hooks/useFeePayment'
-import { CoinRow, PayRow, TextRow, spentBesidesFee } from './pay-panel'
+import { CoinRow, PayRow, TextRow, networkFeeTip, spentBesidesFee } from './pay-panel'
 import { Question } from './question'
+import { usePublishReviewFee } from './review-fee'
 import type { StepDirection, StepState } from './use-guided-steps'
 
 /** A plain labelled row of the review: "You get", "Admin", … */
@@ -33,12 +34,23 @@ interface ReviewStepProps {
     leaves: PayRow[];
     moduleFee?: FeeCoin;
     txKind?: TxSpec;
+    /**
+     * Builds the messages the wallet will sign. When given with `simulateFee`, the Network fee row
+     * shows the real fee, simulated once while this step is the active one, instead of the table
+     * estimate ("up to", a ceiling); a failed simulation keeps the estimate. Inside a GuidedForm the
+     * PayPanel shows the same simulated fee. Only the displayed fee changes: the balance check keeps
+     * the estimate.
+     */
+    buildMessages?: () => Parameters<SimulateFee>[0] | undefined;
+    simulateFee?: SimulateFee;
     /** Fees still loading (useCreationFees). */
     isLoading?: boolean;
     /** The fee params query failed: the action stays disabled. */
     feeUnknown?: boolean;
     /** You get. */
     gets: ReviewItem[];
+    /** The heading of `gets`. Default "You get"; "They get" when others receive it (airdrops). */
+    getsLabel?: string;
     /** Free rows after "You get" (e.g. "Admin"). */
     extra?: ReviewItem[];
     /** What can't be undone, shown in amber. */
@@ -74,11 +86,18 @@ function Group({ label, children }: { label: string; children: React.ReactNode }
  */
 export function ReviewStep({
     number, total, state, direction, title = 'Review', question = 'Everything right?',
-    leaves, moduleFee, txKind, isLoading, feeUnknown, gets, extra = [], permanent = [],
-    submitLabel, onSubmit, disabled, onBack, blocker, children, feeFirst,
+    leaves, moduleFee, txKind, isLoading, feeUnknown, gets, getsLabel = 'You get', extra = [], permanent = [],
+    submitLabel, onSubmit, disabled, onBack, blocker, children, feeFirst, buildMessages, simulateFee,
 }: ReviewStepProps) {
     const payment = useFeePayment(moduleFee, txKind, spentBesidesFee(leaves, moduleFee), { feeFirst })
     const cantPay = Boolean(moduleFee) && !payment.isLoading && payment.method === 'insufficient'
+    const reviewFee = useReviewGasFee({
+        estimate: payment.gasFee,
+        messages: state === 'active' && txKind && !feeUnknown ? buildMessages?.() : undefined,
+        simulateFee,
+    })
+    // The "You will pay" panel beside this step shows the same simulated fee (one fee per screen).
+    usePublishReviewFee(txKind, reviewFee)
     const hasGas = Boolean(txKind) && payment.gasFee.amount.gt(0)
 
     return (
@@ -108,14 +127,18 @@ export function ReviewStep({
                                 : <TextRow key={`${row.label}-${i}`} label={row.label} value={row.text ?? ''} info={row.info} />
                             )}
                             {hasGas && (
-                                <TextRow label="Network fee" value={`≈ ${prettyAmount(payment.gasFee.displayAmount)} ${payment.gasFee.ticker}`} />
+                                <TextRow
+                                    label="Network fee"
+                                    value={networkFeeText({ amount: prettyAmount(reviewFee.displayAmount), ticker: reviewFee.ticker, simulated: reviewFee.isSimulated })}
+                                    tip={networkFeeTip(reviewFee.isSimulated)}
+                                />
                             )}
                         </>
                     )}
                 </Group>
 
                 {gets.length > 0 && (
-                    <Group label="You get">
+                    <Group label={getsLabel}>
                         {gets.map((item, i) => <TextRow key={`${item.label}-${i}`} label={item.label} value={item.value} info={item.info} />)}
                     </Group>
                 )}

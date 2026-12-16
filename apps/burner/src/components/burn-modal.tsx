@@ -10,13 +10,14 @@ import {
     Select,
 } from "@chakra-ui/react";
 import {useState, useMemo, useCallback} from "react";
-import {LuFlame, LuWallet} from "react-icons/lu";
-import { useAssets, useBalances, useBalance, useMaxSpendable, useCanAffordTx, amountToUAmount, prettyAmount, toBigNumber, uAmountToAmount, uAmountToBigNumberAmount, Asset, getChainName, useToast, useBZETx, sanitizeNumberInput, Notice, hgVariant } from "@bze/bze-ui-kit";
+import {LuFlame, LuLock, LuWallet} from "react-icons/lu";
+import { useAssets, useBalances, useBalance, useMaxSpendable, useCanAffordTx, amountToUAmount, prettyAmount, toBigNumber, uAmountToBigNumberAmount, Asset, getChainName, useToast, useBZETx, sanitizeNumberInput, Notice, hgVariant, usePausedMessages, PausedActionNotice, getExplorerTxURL, openExternalLink } from "@bze/bze-ui-kit";
 import BigNumber from "bignumber.js";
 import {useChain} from "@interchain-kit/react";
 import {bze} from '@bze/bzejs'
 import {AssetLogo} from "@/components/ui/asset_logo";
 import {BurnerDialog, CoinRow, InsetRow} from "@/components/ui/burner/dialog";
+import {burnAction, burnActionDone} from "@/lib/burn-action";
 
 interface BurnModalProps {
     isOpen: boolean;
@@ -48,6 +49,7 @@ export const BurnModal = ({ isOpen, onClose, preselectedCoin }: BurnModalProps) 
     const { address } = useChain(getChainName());
     const { toast } = useToast()
     const { tx } = useBZETx()
+    const { isPaused } = usePausedMessages(["/bze.burner.MsgFundBurner"]);
     // Shared gas engine: MAX keeps the gas fee back when burning the fee coin, and the form
     // refuses amounts that would leave no room for it.
     const maxSpendable = useMaxSpendable(selectedCoin, 'fund-burner');
@@ -97,7 +99,7 @@ export const BurnModal = ({ isOpen, onClose, preselectedCoin }: BurnModalProps) 
     const prettyBalance = useMemo(() => {
         if (!selectedAsset) return "0";
         const decimals = denomDecimals(selectedAsset.denom);
-        return uAmountToAmount(selectedBalance, decimals);
+        return prettyAmount(uAmountToBigNumberAmount(selectedBalance, decimals));
     }, [selectedAsset, selectedBalance, denomDecimals]);
 
     const handleAmountChange = (value: string) => {
@@ -149,14 +151,27 @@ export const BurnModal = ({ isOpen, onClose, preselectedCoin }: BurnModalProps) 
             amount: `${uAmount}${selectedCoin}`
         })
 
+        // One toast that says what happened ("Burned 1 BZE" / "Locked 10 ATOM") and links the tx,
+        // instead of the generic "Transaction Successful".
+        const ticker = getAsset(selectedCoin)?.ticker ?? selectedCoin;
+        const done = burnActionDone(selectedCoin);
+        const description = `${done} ${prettyAmount(burnAmount)} ${ticker}`;
+
         setIsSubmitting(true);
-        const success = await tx([msg]);
+        const success = await tx([msg], {
+            successToast: false,
+            onSuccess: (res) => toast.clickableSuccess(done, () => openExternalLink(getExplorerTxURL(res.txhash)), 'View on Explorer', description),
+        });
 
         setIsSubmitting(false);
         if (success) onClose();
 
-    }, [address, selectedCoin, amount, denomDecimals, selectedBalance, affordability.canAfford, affordability.message, onClose, tx, toast]);
+    }, [address, selectedCoin, amount, denomDecimals, selectedBalance, affordability.canAfford, affordability.message, onClose, tx, toast, getAsset]);
 
+    // The chain burns only the native coin and factory tokens; every other coin is locked forever.
+    // With no coin picked yet the dialog speaks of burning.
+    const verb = selectedCoin ? burnAction(selectedCoin) : 'Burn';
+    const isLocking = verb === 'Lock';
     const isConnected = !!address;
     const hasBalance = useMemo(() => address && selectedCoin && !selectedBalance.isZero(), [address, selectedCoin, selectedBalance]);
     const isFormValid = useMemo(() => selectedCoin && amount && toBigNumber(amount).gt(0) && !amountError && hasBalance && affordability.canAfford, [selectedCoin, amount, amountError, hasBalance, affordability.canAfford]);
@@ -188,11 +203,11 @@ export const BurnModal = ({ isOpen, onClose, preselectedCoin }: BurnModalProps) 
                 flex="1"
                 variant={hgVariant('primary')}
                 onClick={handleBurn}
-                disabled={!isFormValid || isSubmitting}
+                disabled={!isFormValid || isSubmitting || isPaused}
                 loading={isSubmitting}
-                loadingText="Burning..."
+                loadingText={isLocking ? "Locking..." : "Burning..."}
             >
-                <LuFlame /> Burn it!
+                {isLocking ? <><LuLock /> Lock it!</> : <><LuFlame /> Burn it!</>}
             </Button>
         </>
     );
@@ -202,17 +217,24 @@ export const BurnModal = ({ isOpen, onClose, preselectedCoin }: BurnModalProps) 
             isOpen={isOpen}
             onClose={onClose}
             busy={isSubmitting}
-            title={preselectedCoin && selectedAsset ? `Burn ${selectedAsset.ticker}` : 'Burn your tokens'}
+            title={preselectedCoin && selectedAsset ? `${verb} ${selectedAsset.ticker}` : `${verb} your tokens`}
             footer={footer}
         >
-            <Notice status="warning" title="Warning: No Take-Backs!">
-                {"Once you burn your tokens, they're gone forever! Like throwing money into a volcano. Make sure you really want to do this!"}
-            </Notice>
+            {isPaused && <PausedActionNotice />}
+            {isLocking ? (
+                <Notice status="warning" title="Warning: locked forever">
+                    {"Locked forever: no one can take them back. If the coin has a BZE pool, small parts can be added to it as liquidity, which stays locked too."}
+                </Notice>
+            ) : (
+                <Notice status="warning" title="Warning: No Take-Backs!">
+                    {"Once you burn your tokens, they're gone forever! Like throwing money into a volcano. Make sure you really want to do this!"}
+                </Notice>
+            )}
 
             {/* Coin selection when no coin is preselected */}
             {!preselectedCoin && (
                 <Field.Root>
-                    <Field.Label fontWeight="600">Select Token to Burn</Field.Label>
+                    <Field.Label fontWeight="600">Select Token to {verb}</Field.Label>
                     <Select.Root
                         collection={tokensCollection}
                         size="lg"
@@ -261,7 +283,7 @@ export const BurnModal = ({ isOpen, onClose, preselectedCoin }: BurnModalProps) 
 
             <Field.Root invalid={!!amountError}>
                 <Field.Label fontWeight="600">
-                    {selectedAsset ? `Amount of ${selectedAsset.ticker} to Burn` : 'Amount to Burn'}
+                    {selectedAsset ? `Amount of ${selectedAsset.ticker} to ${verb}` : `Amount to ${verb}`}
                 </Field.Label>
                 <Flex gap="8px" w="100%">
                     <Input
@@ -291,11 +313,11 @@ export const BurnModal = ({ isOpen, onClose, preselectedCoin }: BurnModalProps) 
 
             {isFormValid && selectedAsset && (
                 <Flex direction="column" align="center" gap="4px" px="16px" py="14px" borderRadius="hg.md" bg="app.subtle" borderWidth="1px" borderColor="app.border" textAlign="center">
-                    <chakra.span fontSize="13px" fontWeight="600" color="hg.text.secondary">{"You're about to burn:"}</chakra.span>
+                    <chakra.span fontSize="13px" fontWeight="600" color="hg.text.secondary">{`You're about to ${verb.toLowerCase()}:`}</chakra.span>
                     <chakra.span fontSize="24px" fontWeight="800" overflowWrap="anywhere">
                         <chakra.span color="hg.link">{amount}</chakra.span> {selectedAsset.ticker}
                     </chakra.span>
-                    <chakra.span fontSize="12px" color="hg.text.faint">Into the fire it goes!</chakra.span>
+                    <chakra.span fontSize="12px" color="hg.text.faint">{isLocking ? "Locked forever." : "Into the fire it goes!"}</chakra.span>
                 </Flex>
             )}
         </BurnerDialog>

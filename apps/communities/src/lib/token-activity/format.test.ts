@@ -1,6 +1,6 @@
 import {describe, expect, it} from "vitest";
 
-import {formatCoin, formatCoins, formatUnits, formatWhen, shortAddress, shortHash} from "./format";
+import {formatCoin, formatCoins, formatUnits, formatWhen, shortHash} from "./format";
 
 describe("formatUnits", () => {
     it("shows every significant decimal, grouped, without padding zeros", () => {
@@ -24,10 +24,8 @@ describe("formatCoin", () => {
 });
 
 describe("short forms", () => {
-    it("shortens addresses and hashes as the canvas does", () => {
-        expect(shortAddress("bze1fkj4ngtlqcxs83q360fl6f8jn8phzh4y6y3y5k")).toBe("bze1fk…y3y5k");
+    it("shortens hashes as the canvas does", () => {
         expect(shortHash("8e56e5c0ac8a84ff0f0d6175ecc6784aaa74e2e285c4f644ee156100dbaef595")).toBe("8E56…F595");
-        expect(shortAddress("bze1short")).toBe("bze1short");
     });
 });
 

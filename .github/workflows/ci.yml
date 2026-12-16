@@ -2,13 +2,19 @@ name: CI
 
 # Merge gate: runs on every PR targeting develop or main.
 # A green run here is what branch protection requires before a merge is allowed.
+# docker-publish.yml also calls it (workflow_call) on every push and manual run,
+# and builds and deploys nothing unless it passes.
 on:
   pull_request:
     branches: [develop, main]
+  workflow_call:
 
+# A newer push to a pull request cancels its run in progress; runs called by
+# docker-publish always finish. The group is spelled out: when called,
+# github.workflow would name the caller.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -110,10 +116,23 @@ jobs:
       # Lint ONLY the JS/TS files changed in this PR, per app (each app has its own flat
       # config, so eslint must run from that app's directory). Pre-existing lint debt in
       # untouched files never blocks a PR — you clean the files you touch (boy-scout rule).
+      # Called by docker-publish there is no base branch: a push lints what it
+      # brought (since the commit the branch was on before it), a manual run or
+      # a push without that commit lints the last commit.
       - name: ESLint changed files
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          BEFORE: ${{ github.event.before }}
         run: |
-          git fetch --no-tags origin "${{ github.base_ref }}"
-          CHANGED=$(git diff --name-only --diff-filter=ACMR "origin/${{ github.base_ref }}...HEAD" -- '*.ts' '*.tsx' '*.js' '*.jsx' '*.mjs' || true)
+          if [ -n "$BASE_REF" ]; then
+            git fetch --no-tags origin "$BASE_REF"
+            BASE="origin/$BASE_REF"
+          elif [ -n "$BEFORE" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            BASE="$BEFORE"
+          else
+            BASE="HEAD^1"
+          fi
+          CHANGED=$(git diff --name-only --diff-filter=ACMR "$BASE...HEAD" -- '*.ts' '*.tsx' '*.js' '*.jsx' '*.mjs' || true)
           if [ -z "$CHANGED" ]; then echo "No JS/TS files changed — nothing to lint."; exit 0; fi
           echo "Changed JS/TS files:"; echo "$CHANGED"
           status=0

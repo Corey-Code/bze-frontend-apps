@@ -32,18 +32,25 @@ interface MyValidatorsProps {
     allValidators: ValidatorSDKType[];
     onActionComplete: () => void;
     logos: Record<string, string>;
-    unbondingDays?: string;
+    unbondingSeconds?: number;
     /** Buttons before Rewards address and Claim All (Refresh). */
     actions?: ReactNode;
 }
 
 type ModalType = 'delegate' | 'undelegate' | 'redelegate' | 'claim' | 'withdraw-address' | null;
 
+// Three to a row: on phones a smaller button with tight padding and gap keeps "Unstake" off its
+// edges; from md up the recipe's sm padding and gap.
+const actionButton = {
+    px: {base: '8px', md: '3.5'},
+    gap: {base: '4px', md: '2'},
+};
+
 function isValidatorActive(validator: ValidatorSDKType): boolean {
     return bondStatusFromJSON(validator.status) === BondStatus.BOND_STATUS_BONDED;
 }
 
-export function MyValidators({myValidators, allValidators, onActionComplete, logos, unbondingDays, actions}: MyValidatorsProps) {
+export function MyValidators({myValidators, allValidators, onActionComplete, logos, unbondingSeconds, actions}: MyValidatorsProps) {
     const {nativeAsset} = useAssets();
     const {price: bzePrice} = useAssetPrice(nativeAsset?.denom ?? '');
     const decimals = nativeAsset?.decimals ?? 6;
@@ -181,13 +188,13 @@ export function MyValidators({myValidators, allValidators, onActionComplete, log
                             </Flex>
 
                             <Grid templateColumns="repeat(3, minmax(0, 1fr))" gap="8px">
-                                <Button size={{base: 'lg', md: 'sm'}} {...softButton} onClick={() => openModal('delegate', item)}>
+                                <Button size={{base: 'md', md: 'sm'}} {...actionButton} {...softButton} onClick={() => openModal('delegate', item)}>
                                     <LuArrowUpRight /> Stake
                                 </Button>
-                                <Button size={{base: 'lg', md: 'sm'}} {...neutralButton} onClick={() => openModal('undelegate', item)}>
+                                <Button size={{base: 'md', md: 'sm'}} {...actionButton} {...neutralButton} onClick={() => openModal('undelegate', item)}>
                                     <LuArrowDownRight /> Unstake
                                 </Button>
-                                <Button size={{base: 'lg', md: 'sm'}} {...neutralButton} onClick={() => openModal('redelegate', item)}>
+                                <Button size={{base: 'md', md: 'sm'}} {...actionButton} {...neutralButton} onClick={() => openModal('redelegate', item)}>
                                     <LuShuffle /> Move
                                 </Button>
                             </Grid>
@@ -211,7 +218,7 @@ export function MyValidators({myValidators, allValidators, onActionComplete, log
                 validator={selectedValidator?.validator ?? null}
                 delegatedAmount={new BigNumber(selectedValidator?.delegation?.balance?.amount ?? '0')}
                 onSuccess={handleActionComplete}
-                unbondingDays={unbondingDays}
+                unbondingSeconds={unbondingSeconds}
             />
             <RedelegateModal
                 key={`redelegate-${modalNonce}`}

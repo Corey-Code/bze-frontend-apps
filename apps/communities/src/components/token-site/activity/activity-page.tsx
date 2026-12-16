@@ -2,9 +2,11 @@
 
 import React, {Suspense, useMemo, useState} from "react";
 import {chakra, Flex} from "@chakra-ui/react";
-import {type Asset, DEFAULT_DENOM_BRANDING, isIbcDenom, useAssets} from "@bze/bze-ui-kit";
+import BigNumber from "bignumber.js";
+import {type Asset, DEFAULT_DENOM_BRANDING, isIbcDenom, plural, shortNumberFormat, useAssets} from "@bze/bze-ui-kit";
 
 import {useScanToken, useScanTokenEvents, useScanTokenHolders, useTokenActivity} from "@/hooks/token-activity";
+import {type DenomAuthority, useDenomAuthority} from "@/hooks/token-site/useDenomAuthority";
 import {useSupplySplit} from "@/hooks/token-site/useSupplySplit";
 import {tokenPagePath, useDenomParam} from "@/hooks/useNavigation";
 import {formatUnits, type ScanToken, tokenHolderPath, tokenTxPath} from "@/lib/token-activity";
@@ -34,11 +36,34 @@ const createdDate = (time: string | null): string | undefined => {
 };
 
 /**
+ * The note under a factory token's supply, from the chain's authority. None while it is loading, so
+ * no wrong note flashes. When the node didn't answer, the admin BZE Scan indexed stands in.
+ */
+const supplyNote = (token: ScanToken, authority?: DenomAuthority): string | undefined => {
+    if (!authority) return undefined;
+    if (authority.admin === undefined) return token.admin ? "admin can still mint" : "fixed: no admin";
+    if (authority.admin === "") return "fixed: no admin";
+
+    return authority.mintable === false ? "minting off" : "admin can still mint";
+};
+
+/** Digits a tile shows in full: a longer number no longer fits a tile at 1280 px, so it gets the short form. */
+const FULL_DIGITS = 11;
+
+/** An amount of T for a tile: the full number, or the short form ("1.001M") with the full one on hover. */
+const amountStat = (amount: string, exponent: number, ticker: string): Pick<InnerStat, "value" | "unit" | "title"> => {
+    const full = formatUnits(amount, exponent);
+    if (full.replace(/\D/g, "").length <= FULL_DIGITS) return {value: full, unit: ticker};
+
+    return {value: shortNumberFormat(new BigNumber(amount).shiftedBy(-exponent)), unit: ticker, title: `${full} ${ticker}`};
+};
+
+/**
  * The header's five numbers: holders, transfers and amount moved in 24 hours, then the supply and
  * the creation date of a factory token, or what came over and where from for an IBC token.
  */
-export function activityStats(token: ScanToken, ticker: string, exponent: number, ibc: boolean): InnerStat[] {
-    const supply = token.supply ? `${formatUnits(token.supply, exponent)} ${ticker}` : "—";
+export function activityStats(token: ScanToken, ticker: string, exponent: number, ibc: boolean, authority?: DenomAuthority): InnerStat[] {
+    const supply = token.supply ? amountStat(token.supply, exponent, ticker) : {value: "—"};
     const stats: InnerStat[] = [
         {
             id: "holders",
@@ -47,22 +72,22 @@ export function activityStats(token: ScanToken, ticker: string, exponent: number
             note: token.holders_count === null ? "after the next snapshot" : `own 1 ${ticker} or more`,
         },
         {id: "transfers", label: "Transfers · 24h", value: count(token.transfers_24h.count), note: "token moves"},
-        {id: "moved", label: "Moved · 24h", value: `${formatUnits(token.transfers_24h.amount, exponent)} ${ticker}`, note: "summed over those moves"},
+        {id: "moved", label: "Moved · 24h", ...amountStat(token.transfers_24h.amount, exponent, ticker), note: "summed over those moves"},
     ];
     if (ibc) {
         const chain = token.origin_chain?.name ?? token.origin_chain?.chain_id ?? "Another chain";
         return [
             ...stats,
-            {id: "supply", label: "On BeeZee", value: supply, note: "brought over so far"},
-            {id: "origin", label: "Comes from", value: chain, note: "cross-chain token"},
+            {id: "supply", label: "On BeeZee", ...supply, note: "brought over so far"},
+            {id: "origin", label: "Comes from", value: chain, wraps: true, note: "cross-chain token"},
         ];
     }
 
     const created = createdDate(token.created_time);
     return [
         ...stats,
-        {id: "supply", label: "Supply", value: supply, note: token.admin ? "admin can still mint" : "fixed: no admin"},
-        {id: "created", label: "Created", value: created ?? "—", note: created ? "on BeeZee" : "not indexed yet"},
+        {id: "supply", label: "Supply", ...supply, note: supplyNote(token, authority)},
+        {id: "created", label: "Created", value: created ?? "—", wraps: true, note: created ? "on BeeZee" : "not indexed yet"},
     ];
 }
 
@@ -147,7 +172,7 @@ function HoldersTabPanel({asset, token}: { asset: Asset; token: ScanToken }) {
                     />
                     {!holders.hasNextPage && (
                         <chakra.span fontSize="13px" color={ts.muted}>
-                            {`All ${count(rows.length)} accounts of the snapshot shown. “Holders” counts owners of 1 ${asset.ticker} or more (${count(token.holders_count)}).`}
+                            {`${plural(rows.length, "The only account of the snapshot is shown.", `All ${count(rows.length)} accounts of the snapshot shown.`)} “Holders” counts owners of 1 ${asset.ticker} or more (${count(token.holders_count)}).`}
                         </chakra.span>
                     )}
                 </>
@@ -160,6 +185,8 @@ function HistoryTabPanel({asset}: { asset: Asset }) {
     const events = useScanTokenEvents(asset.denom);
     const {denomTicker} = useAssets();
     const list = useMemo(() => (events.data?.pages ?? []).flatMap((page) => page.items), [events.data]);
+    // Once the token's creation is listed there is no earlier history to miss.
+    const reachedCreation = list.some((event) => event.kind === "created");
     const context = useMemo(() => ({
         ticker: asset.ticker,
         decimals: asset.decimals,
@@ -184,7 +211,7 @@ function HistoryTabPanel({asset}: { asset: Asset }) {
                         <Flex direction="column" pl="30px">
                             <LoadMore hasMore={events.hasNextPage} isLoading={events.isFetchingNextPage} hasError={events.isFetchNextPageError} onLoadMore={() => void events.fetchNextPage()}/>
                         </Flex>
-                    ) : (
+                    ) : reachedCreation ? null : (
                         <chakra.span fontSize="14px" color={ts.muted} pl="30px">Earlier history isn&apos;t indexed yet.</chakra.span>
                     )}
                 />
@@ -196,6 +223,7 @@ function HistoryTabPanel({asset}: { asset: Asset }) {
 function ActivityContent({asset}: { asset: Asset }) {
     const ibc = isIbcDenom(asset.denom);
     const stats = useScanToken(asset.denom);
+    const authority = useDenomAuthority(ibc ? "" : asset.denom);
     const [picked, setPicked] = useState<ActivityTab>("activity");
     // IBC tokens have no History (their events live on their own chain).
     const tab = ibc && picked === "history" ? "activity" : picked;
@@ -226,7 +254,7 @@ function ActivityContent({asset}: { asset: Asset }) {
             {stats.isError ? (
                 <ErrorCard onRetry={() => void stats.refetch()}>Couldn&apos;t load the {asset.ticker} numbers. BZE Scan didn&apos;t answer.</ErrorCard>
             ) : stats.data ? (
-                <StatGrid stats={activityStats(stats.data, asset.ticker, asset.decimals, ibc)}/>
+                <StatGrid stats={activityStats(stats.data, asset.ticker, asset.decimals, ibc, authority)}/>
             ) : (
                 <StatsSkeleton/>
             )}

@@ -23,7 +23,7 @@ const HASH = "8E56E5C0AC8A84FF0F0D6175ECC6784AAA74E2E285C4F644EE156100DBAEF595";
 
 const ROW: Row = {
     txHash: HASH, height: 1, time: "2026-11-05T21:09:16Z", tag: "Burn", more: 0, title: "Sent to the burner",
-    actor: ACTOR, actorLabel: null, amount: "1000000000", direction: "out",
+    actor: ACTOR, actorLabel: null, amount: "1000000000", direction: "out", sideEffects: [],
     fee: [{denom: "ubze", amount: "930", symbol: "BZE", exponent: 6}], chain: null, detailed: true,
 };
 
@@ -53,6 +53,14 @@ describe("ActivityRow", () => {
         expect(screen.getByLabelText("Loading the fee")).toBeInTheDocument();
     });
 
+    it("shows no amount for a reward program unstake, only its fee", () => {
+        renderRow({row: {...ROW, tag: "Unstake", title: "Unstaked from reward program #7", amount: null, direction: "none"}});
+
+        expect(screen.getByText("Unstaked from reward program #7")).toBeInTheDocument();
+        expect(screen.queryByText(/NOAD/)).not.toBeInTheDocument();
+        expect(screen.getByText("Fee 0.00093 BZE")).toBeInTheDocument();
+    });
+
     it("signs the amount from the actor's side when asked", () => {
         const {unmount} = renderRow({signed: true});
         expect(screen.getByText("−1,000 NOAD")).toBeInTheDocument();
@@ -66,6 +74,25 @@ describe("ActivityRow", () => {
         renderRow({signed: true, row: {...ROW, direction: "none"}});
 
         expect(screen.getByText("1,000 NOAD")).toBeInTheDocument();
+    });
+
+    it("puts the transaction's side effects on a short line under the amount", () => {
+        renderRow({row: {...ROW, tag: "Stake", title: "Staked in the holders pool", amount: "10000", direction: "out", sideEffects: [
+            {direction: "in", amount: "5120186", label: "rewards paid out"},
+            {direction: "out", amount: "2000000", label: "sent"},
+        ]}});
+
+        expect(screen.getByText("0.01 NOAD")).toBeInTheDocument();
+        expect(screen.getAllByTestId("activity-row-side-effect").map((line) => line.textContent)).toEqual([
+            "+5.120186 NOAD rewards paid out",
+            "−2 NOAD sent",
+        ]);
+    });
+
+    it("has no side effect line for a row without any", () => {
+        renderRow();
+
+        expect(screen.queryByTestId("activity-row-side-effect")).not.toBeInTheDocument();
     });
 
     it("hides the actor when asked", () => {

@@ -19,17 +19,17 @@ const impact = (percent: string) => {
 };
 
 describe("PriceImpactBadge", () => {
-    it("is green up to 0.5 % included", () => {
+    it("is green up to 0.5% included", () => {
         expect(impact("0")).toEqual({ text: "0.00%", tone: "success" });
         expect(impact("0.5")).toEqual({ text: "0.50%", tone: "success" });
     });
 
-    it("turns amber above 0.5 %, up to 1 % included", () => {
+    it("turns amber above 0.5%, up to 1% included", () => {
         expect(impact("0.51").tone).toBe("warning");
         expect(impact("1").tone).toBe("warning");
     });
 
-    it("turns red above 1 %", () => {
+    it("turns red above 1%", () => {
         expect(impact("1.01")).toEqual({ text: "1.01%", tone: "danger" });
         expect(impact("37.5").tone).toBe("danger");
     });

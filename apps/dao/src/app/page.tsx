@@ -1,5 +1,5 @@
-import {ComingSoon} from "@/components/coming-soon/coming-soon";
+import {Home} from "@/components/dao/home";
 
-export default function Home() {
-    return <ComingSoon/>;
+export default function Page() {
+    return <Home />;
 }

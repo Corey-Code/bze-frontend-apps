@@ -96,6 +96,47 @@ describe("useWizardTx", () => {
         expect(result.current.panelProps).toBeUndefined();
     });
 
+    it("locked once sent or Confirmed; open during the wallet prompt, on Not sent and Failed", async () => {
+        const { result } = setup();
+        expect(result.current.locked).toBe(false);
+
+        act(() => result.current.submit({ ticker: "HONEY" }));
+        expect(result.current.panelProps?.status).toBe("confirm");
+        expect(result.current.locked).toBe(false);
+        act(() => last().opts.onBroadcast?.("HASH1"));
+        expect(result.current.panelProps?.status).toBe("submitted");
+        expect(result.current.locked).toBe(true);
+        await act(async () => {
+            last().opts.onSuccess?.({ txhash: "HASH1", height: 1234, code: 0 });
+            last().resolve(true);
+        });
+        expect(result.current.panelProps?.status).toBe("confirmed");
+        expect(result.current.locked).toBe(true);
+        act(() => result.current.panelProps?.onContinue());
+        expect(result.current.locked).toBe(false);
+
+        // Not sent: the wallet declined.
+        act(() => result.current.submit({ ticker: "HONEY" }));
+        await act(async () => {
+            last().opts.onFailure?.("Request rejected", { stage: "sign" });
+            last().resolve(false);
+        });
+        expect(result.current.panelProps?.status).toBe("declined");
+        expect(result.current.locked).toBe(false);
+
+        // Failed on chain.
+        act(() => result.current.panelProps?.onRetry());
+        expect(result.current.locked).toBe(false);
+        act(() => last().opts.onBroadcast?.("HASH2"));
+        expect(result.current.locked).toBe(true);
+        await act(async () => {
+            last().opts.onFailure?.("Out of gas", { stage: "chain", txHash: "HASH2", rawLog: "out of gas", code: 11 });
+            last().resolve(false);
+        });
+        expect(result.current.panelProps?.status).toBe("failed");
+        expect(result.current.locked).toBe(false);
+    });
+
     it("declined in the wallet: Try again signs again, Edit answers goes back to Review", async () => {
         const { result } = setup();
         act(() => result.current.submit({ ticker: "HONEY" }));
@@ -104,6 +145,8 @@ describe("useWizardTx", () => {
             last().resolve(false);
         });
         expect(result.current.panelProps?.status).toBe("declined");
+        // the error text reaches the panel: a failure without a hash is "Not sent", whatever the cause
+        expect(result.current.panelProps?.error).toEqual({ reason: "Request rejected" });
         expect(store.getSnapshot()).toEqual([]);
 
         act(() => result.current.panelProps?.onRetry());
@@ -135,6 +178,24 @@ describe("useWizardTx", () => {
         });
     });
 
+    it("a broadcast the node refused: failed with the reason and the log, no hash and no fee spent", async () => {
+        const { result } = setup();
+        act(() => result.current.submit());
+        // no onBroadcast: the refused tx is never followed
+        await act(async () => {
+            last().opts.onFailure?.("Sent too soon", { stage: "chain", txHash: "HASH1", rawLog: "account sequence mismatch", code: 32 });
+            last().resolve(false);
+        });
+
+        expect(store.getSnapshot()).toEqual([]);
+        expect(result.current.panelProps).toEqual(expect.objectContaining({
+            status: "failed",
+            error: { reason: "Sent too soon", details: "account sequence mismatch" },
+        }));
+        expect(result.current.panelProps?.hash).toBeUndefined();
+        expect(result.current.panelProps?.error?.feeSpent).toBeUndefined();
+    });
+
     it("a gas pre-flight refusal shows as failed with its reason and nothing spent", async () => {
         const { result } = setup();
         act(() => result.current.submit());
@@ -146,6 +207,19 @@ describe("useWizardTx", () => {
         expect(result.current.panelProps).toMatchObject({ status: "failed", error: { reason: "Not enough BZE for the network fee" } });
         expect(result.current.panelProps?.error?.feeSpent).toBeFalsy();
         expect(result.current.panelProps?.hash).toBeUndefined();
+    });
+
+    it("a connection failure with no hash: Not sent with the error and Try again, no warning that it may have landed", async () => {
+        const { result } = setup();
+        act(() => result.current.submit());
+        await act(async () => {
+            last().opts.onFailure?.("The connection to the network dropped. Check your connection and try again.", { stage: "sign", rawLog: "Failed to fetch" });
+            last().resolve(false);
+        });
+        expect(result.current.panelProps?.status).toBe("declined");
+        expect(result.current.panelProps?.error?.reason).not.toMatch(/gone through|check your transactions/i);
+        expect(result.current.panelProps?.onRetry).toBeTypeOf("function");
+        expect(store.getSnapshot()).toEqual([]);
     });
 
     it("60 s after broadcast with no result: Taking longer (the wait's own timeout keeps watching)", async () => {
@@ -198,11 +272,25 @@ describe("useWizardTx", () => {
 
         it("found and refused: Failed with the chain's log", async () => {
             const { result } = await slow();
+            getTx.mockResolvedValue({ txhash: "HASH1", code: 32, height: 77, rawLog: "account sequence mismatch", messages: [] });
+            await act(async () => { await result.current.panelProps?.onCheckStatus?.(); });
+            expect(result.current.panelProps).toMatchObject({
+                status: "failed",
+                error: { reason: "This was sent too soon after another transaction, while the wallet was still counting it. Wait a few seconds and try again.", details: "account sequence mismatch", feeSpent: true },
+            });
+        });
+
+        it("found and refused for lack of balance: the reason is the plain message, the details the chain's log", async () => {
+            const { result } = await slow();
             getTx.mockResolvedValue({ txhash: "HASH1", code: 5, height: 77, rawLog: "insufficient funds", messages: [] });
             await act(async () => { await result.current.panelProps?.onCheckStatus?.(); });
             expect(result.current.panelProps).toMatchObject({
                 status: "failed",
-                error: { reason: "insufficient funds", details: "insufficient funds", feeSpent: true },
+                error: {
+                    reason: "You don't have enough balance for this transaction (including fees).",
+                    details: "insufficient funds",
+                    feeSpent: true,
+                },
             });
         });
     });

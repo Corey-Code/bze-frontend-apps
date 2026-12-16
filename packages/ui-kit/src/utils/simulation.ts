@@ -39,3 +39,41 @@ export function buildSimulationTxBytes(
 
     return Tx.encode(tx).finish();
 }
+
+/** The part of the interchainjs query client {@link refusalAwareRpc} needs. */
+export interface AbciQuerier {
+    queryAbci(params: { path: string; data: Uint8Array }): Promise<{ code?: number; log?: string; value: Uint8Array }>;
+}
+
+// The node ends a refusal with its source location and the gas used, of no use to a reader.
+const ERROR_LOCATION = /\s*\[[^\[\]\s]+:\d+\](?:\s*with gas used: '\d+')?\s*$/;
+const MAX_LOG_LENGTH = 500;
+const ABCI_PREFIX = /^ABCI query failed \(code \d+\): /;
+
+const shortLog = (log: string): string => {
+    const text = log.replace(ERROR_LOCATION, '');
+    return text.length > MAX_LOG_LENGTH ? `${text.slice(0, MAX_LOG_LENGTH)}…` : text;
+};
+
+/** A simulation error as a person should read it: the chain's words without the query wrapper. */
+export const simulationReason = (message: string): string => message.replace(ABCI_PREFIX, '');
+
+/**
+ * An rpc for the generated query helpers that throws when the node answers with an error.
+ *
+ * The interchainjs query client's own `request` returns the response value without looking at
+ * its code, so a refused simulation decodes as an empty answer and the chain's reason is lost.
+ * The message keeps interchainjs' "ABCI query failed (code N): <log>" form, with the log shortened.
+ */
+export function refusalAwareRpc(client: AbciQuerier) {
+    return {
+        async request(service: string, method: string, data: Uint8Array): Promise<Uint8Array> {
+            const {code, log, value} = await client.queryAbci({path: `/${service}/${method}`, data});
+            if (code) {
+                throw new Error(`ABCI query failed (code ${code}): ${shortLog(log ?? '')}`);
+            }
+
+            return value;
+        },
+    };
+}

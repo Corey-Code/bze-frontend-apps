@@ -42,7 +42,7 @@ vi.mock("@bze/bze-ui-kit", async (importOriginal) => {
         useAssets: () => ({denomDecimals: () => 6, denomTicker: (denom: string) => TICKERS[denom] ?? denom}),
         useBZETx: () => ({tx, progressTrack: ""}),
         useMaxSpendable: (denom: string, spec: unknown, options?: unknown) => useMaxSpendable(denom, spec, options),
-        useGasFeeEstimate: () => ({estimate: GAS_FEE, displayAmount: new BigNumber("0.02"), ticker: "BZE", isLoading: false}),
+        useGasFeeEstimate: () => ({estimate: {...GAS_FEE, amount: new BigNumber(GAS_FEE.amount)}, displayAmount: new BigNumber("0.02"), ticker: "BZE", isLoading: false}),
         useTradingFees: () => ({fees: {takerFee: TAKER_FEE}, isLoading: false}),
         useFeeEstimate: (fee: unknown, options: unknown) => useFeeEstimate(fee, options),
         // The real balance check (kit.canAffordTx) over the mocked balances and fees.
@@ -144,7 +144,8 @@ describe("GetTab", () => {
         expect(findOptimalRoute).toHaveBeenLastCalledWith("uusdc", T, new BigNumber("10000000"), 3);
         expect(screen.getByTestId("get-quote")).toHaveTextContent("1.23 PAGE");
         expect(screen.getByTestId("get-quote")).toHaveTextContent("Price impact0.42%");
-        expect(screen.getByTestId("get-quote")).toHaveTextContent("Network fee≈ 0.02 BZE");
+        expect(screen.getByTestId("get-quote")).toHaveTextContent("Network feeup to 0.02 BZE");
+        expect(screen.getByTestId("get-quote")).toHaveTextContent("DEX fee≈ 0.1 BZE");
 
         await user.click(getButton());
 
@@ -158,6 +159,48 @@ describe("GetTab", () => {
             minOutput: {denom: T, amount: "1222222"},
         });
         await waitFor(() => expect(amountField()).toHaveValue(""));
+    });
+
+    it("shows the DEX fee in the community token when it can pay the fee", async () => {
+        useFeeEstimate.mockImplementation(() => ({resolvedFee: {denom: T, amount: "250000"}, maxSpendReserve: () => undefined, isLoading: false}));
+        const user = renderTab();
+
+        await user.type(amountField(), "10");
+
+        expect(screen.getByTestId("get-quote")).toHaveTextContent("DEX fee≈ 0.25 PAGE");
+    });
+
+    it("shows the whole route's swap fee in the token paid with, with the pool count", async () => {
+        // Fees are 0.6 % of the output taken without fees: 0.6 % of the 10 USDC sold over two pools.
+        findOptimalRoute.mockReturnValue({
+            ...route(["pool-usdc-bze", "pool-bze-page"], "1234567.9"),
+            totalFees: new BigNumber("6000"), outputWithoutFees: new BigNumber("1000000"), feesPerHop: [new BigNumber(3000), new BigNumber(3000)],
+        });
+        const user = renderTab();
+
+        await user.type(amountField(), "10");
+
+        expect(screen.getByTestId("get-quote")).toHaveTextContent("Swap Fee≈ 0.06 USDC (2 pools)");
+    });
+
+    it("falls back to BZE for the DEX fee when the wallet lacks the community token", async () => {
+        // The chain takes the fee in PAGE only when the wallet holds enough of it, else in BZE.
+        useFeeEstimate.mockImplementation(() => ({
+            resolvedFee: (balances[T] ?? new BigNumber(0)).gte(250000) ? {denom: T, amount: "250000"} : {denom: "ubze", amount: "100000"},
+            maxSpendReserve: () => undefined, isLoading: false,
+        }));
+        balances[T] = new BigNumber(100);
+        const user = renderTab();
+
+        await user.type(amountField(), "10");
+
+        expect(screen.getByTestId("get-quote")).toHaveTextContent("DEX fee≈ 0.1 BZE");
+    });
+
+    it("starts at 1% max slippage", () => {
+        renderTab();
+
+        expect(screen.getByRole("button", {name: "1%"})).toHaveAttribute("aria-pressed", "true");
     });
 
     it("swaps BZE into T with the slippage picked", async () => {
@@ -199,7 +242,8 @@ describe("GetTab", () => {
 
         // Resolved the chain's way: after the input has left and the minimum output has landed.
         expect(useFeeEstimate).toHaveBeenLastCalledWith(TAKER_FEE, {
-            gasFee: GAS_FEE,
+            // The estimator hands the fee over with a BigNumber amount.
+            gasFee: {...GAS_FEE, amount: new BigNumber(GAS_FEE.amount)},
             reserved: [{denom: "ubze", amount: "4999980000"}],
             received: [expect.objectContaining({denom: T})],
         });
@@ -240,7 +284,7 @@ describe("GetTab", () => {
     });
 
     it("refuses an amount that leaves nothing for the network fee", async () => {
-        feeMessage = "Not enough BZE left for the network fee (≈ 0.02 BZE)";
+        feeMessage = "Not enough BZE left for the network fee (up to 0.02 BZE)";
         const user = renderTab();
 
         await user.type(amountField(), "10");

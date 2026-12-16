@@ -1,5 +1,5 @@
 import {beforeEach, describe, expect, it, vi} from "vitest";
-import type {ReactNode} from "react";
+import {type ReactNode, useEffect} from "react";
 import {render, screen, waitFor} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {ChakraProvider, defaultSystem} from "@chakra-ui/react";
@@ -11,16 +11,29 @@ import {forbidNetwork} from "@bze/vitest-preset/no-network";
 // The page's data comes from ui-kit hooks and queries; each is mocked.
 const useAsset = vi.fn();
 const getDenomBranding = vi.fn();
-const getFactoryDenomAdmin = vi.fn();
+const getFactoryDenomAuthority = vi.fn();
+const useDenomConfig = vi.fn();
+const PRICED_WITH_MARKET = {price: new BigNumber("0.0412"), change: -1.5, hasChange: true, hasPrice: true};
+const useAssetPrice = vi.fn();
 let pools: { base: string; quote: string }[] = [];
 const preferredFeeDenom = "ubze";
 const updatePreferredFeeDenom = vi.fn();
+const setPageFeeDenom = vi.fn();
 vi.mock("@bze/bze-ui-kit", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@bze/bze-ui-kit")>()),
+    // the page's fee override: set while mounted, cleared on leaving (like the real hook)
+    usePageFeeDenom: (denom?: string) => {
+        useEffect(() => {
+            if (!denom) return;
+            setPageFeeDenom(denom);
+            return () => setPageFeeDenom(undefined);
+        }, [denom]);
+    },
     useAsset: (denom: string) => useAsset(denom),
     getDenomBranding: (denom: string) => getDenomBranding(denom),
-    getFactoryDenomAdmin: (denom: string) => getFactoryDenomAdmin(denom),
-    useAssetPrice: () => ({price: new BigNumber("0.0412"), change: -1.5, hasPrice: true}),
+    getFactoryDenomAuthority: (denom: string) => getFactoryDenomAuthority(denom),
+    useDenomConfig: (denom: string) => useDenomConfig(denom),
+    useAssetPrice: (denom: string) => useAssetPrice(denom),
     useBalance: (denom: string) => ({balance: {denom, amount: new BigNumber(0)}}),
     useFeeTokens: () => ({isLoading: false, nativeDenom: "ubze", isValidFeeDenom: () => true}),
     useSettings: () => ({feeDenom: preferredFeeDenom, updatePreferredFeeDenom}),
@@ -45,7 +58,15 @@ vi.mock("@/components/ui/color-mode", () => ({
 
 // Sections with data of their own, covered by their own tests.
 vi.mock("@/components/token-site/key-numbers", () => ({KeyNumbers: () => <div data-testid="key-numbers"/>}));
-vi.mock("@/components/token-site/stake/holders-pool", () => ({HoldersPool: () => <div data-testid="holders-pool"/>}));
+// The token has a holders pool, so the hero and the phone bar offer Stake.
+vi.mock("@/components/token-site/stake/holders-pool", () => ({
+    HoldersPool: ({onPoolKnown}: { onPoolKnown?: (hasPool: boolean) => void }) => {
+        useEffect(() => {
+            onPoolKnown?.(true);
+        }, [onPoolKnown]);
+        return <div data-testid="holders-pool"/>;
+    },
+}));
 vi.mock("@/components/token-site/stake/fixed-term-programs", () => ({FixedTermPrograms: () => <div data-testid="fixed-term-programs"/>}));
 vi.mock("@/components/token-site/burn/burn-section", () => ({BurnSection: () => <div data-testid="burn-section"/>}));
 vi.mock("@/components/token-site/trade/trade-section", () => ({TradeSection: () => <div data-testid="trade-section"/>}));
@@ -53,6 +74,7 @@ vi.mock("@/components/token-site/activity/activity-snippet", () => ({ActivitySni
 vi.mock("@/components/token-site/earn/earn-section", () => ({
     EarnSection: ({opportunities}: { opportunities: unknown[] }) => (opportunities.length > 0 ? <div data-testid="earn-section"/> : null),
 }));
+vi.mock("@/components/ui/navigation/navbar", () => ({TopNavBar: () => <nav aria-label="BeeZee top bar"/>}));
 let opportunities: unknown[] = [];
 vi.mock("@/hooks/token-site/useEarnOpportunities", () => ({
     useEarnOpportunities: () => ({opportunities, isLoading: false}),
@@ -94,9 +116,12 @@ beforeEach(() => {
     opportunities = [];
     useAsset.mockReset();
     getDenomBranding.mockReset();
-    getFactoryDenomAdmin.mockReset().mockResolvedValue("");
+    useDenomConfig.mockReset().mockReturnValue(undefined);
+    getFactoryDenomAuthority.mockReset().mockResolvedValue({admin: "", mintable: false});
     useDenomParam.mockReset();
     updatePreferredFeeDenom.mockReset();
+    setPageFeeDenom.mockReset();
+    useAssetPrice.mockReset().mockReturnValue(PRICED_WITH_MARKET);
 });
 
 // Kits are cached per denom for a few minutes, so every test uses its own denom.
@@ -150,7 +175,7 @@ describe("Communities token page", () => {
         expect(screen.getByTestId("token-site-change")).toHaveTextContent("−1.50% today");
         expect(screen.getAllByRole("button", {name: "Get BRAND"}).length).toBeGreaterThan(0);
         // Hero and phone bar both scroll to the Stake section.
-        for (const link of screen.getAllByRole("link", {name: "Stake BRAND"})) {
+        for (const link of await screen.findAllByRole("link", {name: "Stake BRAND"})) {
             expect(link).toHaveAttribute("href", "#stake");
         }
         expect(screen.getByTestId("key-numbers")).toBeInTheDocument();
@@ -167,15 +192,28 @@ describe("Communities token page", () => {
         expect(screen.queryByText("Runs on BeeZee")).not.toBeInTheDocument();
     });
 
-    it("pays network fees in an eligible token on its page and in BZE again once the page is left", async () => {
+    it("shows the price but no 24h change when no order-book market has the token", async () => {
+        useAssetPrice.mockReturnValue({price: new BigNumber("0.0412"), change: 0, hasChange: false, hasPrice: true});
+        getDenomBranding.mockResolvedValue(KIT);
+        renderPage("factory/bze1owner/unomarket");
+
+        await screen.findByRole("heading", {level: 1, name: "Brand Token"});
+        expect(screen.getByText("$0.0412")).toBeInTheDocument();
+        expect(screen.queryByTestId("token-site-change")).not.toBeInTheDocument();
+        expect(screen.queryByText(/today/)).not.toBeInTheDocument();
+    });
+
+    it("pays network fees in an eligible token on its page, without touching the saved fee token, and drops it once the page is left", async () => {
         getDenomBranding.mockResolvedValue(KIT);
         const {unmount} = renderPage("factory/bze1owner/ufees");
 
         await screen.findByRole("heading", {level: 1, name: "Brand Token"});
-        expect(updatePreferredFeeDenom).toHaveBeenLastCalledWith("factory/bze1owner/ufees");
+        // the fee mode is set from an effect after the page commits: wait for it
+        await waitFor(() => expect(setPageFeeDenom).toHaveBeenLastCalledWith("factory/bze1owner/ufees"));
 
         unmount();
-        expect(updatePreferredFeeDenom).toHaveBeenLastCalledWith(undefined);
+        expect(setPageFeeDenom).toHaveBeenLastCalledWith(undefined);
+        expect(updatePreferredFeeDenom).not.toHaveBeenCalled();
     });
 
     it("links the Activity snippet from the header and shows it right before the token details", async () => {
@@ -249,24 +287,38 @@ describe("Communities token page", () => {
 
     it("shows the admin of a token that still has one", async () => {
         getDenomBranding.mockResolvedValue(KIT);
-        getFactoryDenomAdmin.mockResolvedValue("bze1z3mkcr2jz424w6m49frgjmy9uhlrx69phqwg3l");
+        getFactoryDenomAuthority.mockResolvedValue({admin: "bze1z3mkcr2jz424w6m49frgjmy9uhlrx69phqwg3l", mintable: true});
         renderPage("factory/bze1owner/uadmin");
 
         await waitFor(() => expect(screen.getByTestId("supply-control")).toHaveTextContent(/^Admin bze1z3/));
     });
 
+    it("says minting is off when the admin stays but disabled minting", async () => {
+        getDenomBranding.mockResolvedValue(KIT);
+        getFactoryDenomAuthority.mockResolvedValue({admin: "bze1z3mkcr2jz424w6m49frgjmy9uhlrx69phqwg3l", mintable: false});
+        renderPage("factory/bze1owner/uadmin");
+
+        await waitFor(() => expect(screen.getByTestId("supply-control")).toHaveTextContent(/^Minting off, admin bze1z3/));
+    });
+
     it("shows not found for a denom that isn't a factory token", () => {
         renderPage("ubze", makeAsset("ubze", {type: "native"}));
 
-        expect(screen.getByRole("heading", {name: "Token not found"})).toBeInTheDocument();
-        expect(screen.getByRole("button", {name: "Browse all tokens"})).toBeInTheDocument();
+        expect(screen.getByTestId("not-found-card")).toBeInTheDocument();
+        expect(screen.getByText("Token not found")).toBeInTheDocument();
+        expect(screen.getByRole("link", {name: /Browse all tokens/})).toHaveAttribute("href", "/");
         expect(getDenomBranding).not.toHaveBeenCalled();
     });
 
     it("shows not found for an unknown denom", () => {
         renderPage("factory/bze1owner/umissing", null);
 
-        expect(screen.getByRole("heading", {name: "Token not found"})).toBeInTheDocument();
+        expect(screen.getByRole("navigation", {name: "BeeZee top bar"})).toBeInTheDocument();
+        expect(screen.getByTestId("not-found-card")).toBeInTheDocument();
+        expect(screen.getByText("Token not found")).toBeInTheDocument();
+        expect(screen.getByText("We couldn't find one for this link. It may be on mainnet or testnet only.")).toBeInTheDocument();
+        expect(screen.getByRole("link", {name: /Browse all tokens/})).toHaveAttribute("href", "/");
+        expect(screen.queryByTestId("token-site")).not.toBeInTheDocument();
     });
 
     it("keeps showing a known token while the wallet balances reload", async () => {
@@ -286,6 +338,8 @@ describe("Communities token page", () => {
         render(<ChakraProvider value={defaultSystem}><TokenPage/></ChakraProvider>);
 
         expect(screen.getByTestId("token-site-loading")).toBeInTheDocument();
+        expect(screen.queryByTestId("not-found-card")).not.toBeInTheDocument();
         expect(screen.queryByText("Token not found")).not.toBeInTheDocument();
+        expect(screen.queryByRole("navigation", {name: "BeeZee top bar"})).not.toBeInTheDocument();
     });
 });

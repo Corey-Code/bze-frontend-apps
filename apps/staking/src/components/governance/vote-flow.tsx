@@ -7,8 +7,9 @@ import {useChain} from '@interchain-kit/react';
 import BigNumber from 'bignumber.js';
 import {cosmos} from '@bze/bzejs';
 import {
-    getChainName, hgVariant, Notice, useGasFeeEstimate, useSDKTx, useToast,
+    getChainName, hgVariant, Notice, useGasFeeEstimate, useReviewGasFee, useSDKTx, useToast,
     type GovParams, type GovProposal, type GovVote,
+    networkFeeText,
 } from '@bze/bze-ui-kit';
 import {useIsPhone} from '@/hooks/useIsPhone';
 import {invalidateOpenProposalsSummary} from '@/hooks/useOpenProposalsSummary';
@@ -72,9 +73,9 @@ function Row({label, children}: {label: string; children: ReactNode}) {
 export function VoteFlow({proposal, params, power, currentVote, initialChoice, resolve, onClose, onVoted, onEnded}: VoteFlowProps) {
     const isPhone = useIsPhone();
     const {address} = useChain(getChainName());
-    const {tx, progressTrack} = useSDKTx();
+    const {tx, progressTrack, simulateFee} = useSDKTx();
     const {toast} = useToast();
-    const fee = useGasFeeEstimate('vote');
+    const tableFee = useGasFeeEstimate('vote');
     const [step, setStep] = useState<Step>(initialChoice ? 'confirm' : 'choose');
     const [choice, setChoice] = useState<TallyOption | null>(initialChoice ?? null);
     const [error, setError] = useState('');
@@ -86,6 +87,18 @@ export function VoteFlow({proposal, params, power, currentVote, initialChoice, r
         ? `Your current vote: ${current.label}`
         : isSplit(currentVote) ? 'Your split vote' : 'Your validators’ votes for your stake';
 
+    const buildVoteMsg = () => (chosen && address)
+        ? cosmos.gov.v1.MessageComposer.withTypeUrl.vote({
+            proposalId: BigInt(proposal.id),
+            voter: address,
+            option: chosen.option,
+            metadata: '',
+        })
+        : undefined;
+    // The confirm step shows the real fee, simulated once for this vote; the table estimate until then.
+    const voteMsg = step === 'confirm' ? buildVoteMsg() : undefined;
+    const fee = useReviewGasFee({estimate: tableFee, messages: voteMsg ? [voteMsg] : undefined, simulateFee});
+
     const sign = async () => {
         if (!chosen || !address) return;
         setStep('signing');
@@ -93,12 +106,7 @@ export function VoteFlow({proposal, params, power, currentVote, initialChoice, r
         let failure: string | null = null;
         let sent = false;
         try {
-            const msg = cosmos.gov.v1.MessageComposer.withTypeUrl.vote({
-                proposalId: BigInt(proposal.id),
-                voter: address,
-                option: chosen.option,
-                metadata: '',
-            });
+            const msg = buildVoteMsg()!;
             sent = await tx([msg], {onFailure: (e) => { failure = e; }});
         } catch (e) {
             console.error('vote failed', e);
@@ -213,7 +221,7 @@ export function VoteFlow({proposal, params, power, currentVote, initialChoice, r
             <Box as="dl" display="grid" gridTemplateColumns="auto minmax(0, 1fr)" gap="8px 16px" fontSize="13px" m="0" data-testid="vote-confirm">
                 <Row label="Voting power"><chakra.span fontWeight="600">{powerText}</chakra.span></Row>
                 <Row label="Replaces">{replaces}</Row>
-                <Row label="Network fee">{`≈ ${fee.displayAmount.decimalPlaces(6, BigNumber.ROUND_UP).toFormat()} ${fee.ticker}`}</Row>
+                <Row label="Network fee">{networkFeeText({amount: fee.displayAmount.decimalPlaces(6, BigNumber.ROUND_UP).toFormat(), ticker: fee.ticker, simulated: fee.isSimulated})}</Row>
             </Box>
             {chosen.key === 'no_with_veto' && (
                 <Box data-testid="veto-warning">

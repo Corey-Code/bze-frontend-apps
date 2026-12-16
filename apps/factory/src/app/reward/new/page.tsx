@@ -9,6 +9,7 @@ import {
     amountToUAmount,
     getChainName,
     isLpDenom,
+    plural,
     prettyAmount,
     uAmountToBigNumberAmount,
     useAsset,
@@ -19,6 +20,7 @@ import { useChain } from '@interchain-kit/react'
 import { AssetPicker } from '@/components/ui/asset-picker'
 import { SimpleRewardDone, type SimpleRewardDoneInput } from '@/components/reward-wizard/simple-reward-done'
 import { validateAmount } from '@/components/token-wizard/validation'
+import { useDaoParams } from '@/hooks/useDaoParams'
 import { useFeePayment } from '@/hooks/useFeePayment'
 import { useNavigationWithParams } from '@/hooks/useNavigation'
 import { type WizardTxDone, useWizardTx, useWizardTxBroadcast } from '@/hooks/useWizardTx'
@@ -49,7 +51,7 @@ import {
     validateDays,
     validateMinStake,
 } from '@/lib/reward-new'
-import { minMaxHint, notEnoughText, youHoldText } from '@/lib/format'
+import { minMaxHint, notEnoughShortText, notEnoughText, youHoldText } from '@/lib/format'
 
 const { createStakingReward } = bze.rewards.MessageComposer.withTypeUrl
 
@@ -59,6 +61,43 @@ const STEP_KEYS = [...FORM_STEPS, 'review'] as const
 
 const TX_KIND = 'create-staking-reward'
 
+/**
+ * The `?lock=` a link hands over (the DAO pages pass the chain's minimum), else no lock. The value
+ * is kept as handed over, even when it is no valid lock: the field then shows why, instead of
+ * silently starting at 0.
+ */
+function initialLock(query: string | null): string {
+    const value = query?.trim() ?? ''
+    if (!value) return '0'
+    // "007" → "7"; a digit string too long for a safe integer stays as typed (never "1e+23").
+    return /^\d+$/.test(value) && Number.isSafeInteger(Number(value)) ? String(Number(value)) : value
+}
+
+/**
+ * The note under the lock field: the lock can't be changed later, and a DAO votes only with rewards
+ * locked for at least the chain's `min_electorate_lock_days` (`minLock`, unknown while loading or on a
+ * node without the DAO module). It never blocks.
+ */
+function LockNote({ lockDays, minLock }: { lockDays?: number; minLock?: number }) {
+    // Without a valid lock or a known minimum only the "can't be changed" line applies.
+    if (minLock === undefined || lockDays === undefined) {
+        return <Text fontSize="13px" color="hg.text.muted" data-testid="lock-note">The lock can&apos;t be changed later.</Text>
+    }
+    const min = `${minLock.toLocaleString('en-US')} ${plural(minLock, 'day', 'days')}`
+    if (lockDays < minLock) {
+        return (
+            <Text fontSize="13px" color="hg.warning.text" fontWeight="600" role="status" data-testid="lock-note">
+                {`With a lock under ${min}, stakers of this reward won't be able to vote in a DAO. The lock can't be changed later.`}
+            </Text>
+        )
+    }
+    return (
+        <Text fontSize="13px" color="hg.text.muted" data-testid="lock-note">
+            {`Stakers of this reward can vote in a DAO: it needs a lock of at least ${min}. The lock can't be changed later.`}
+        </Text>
+    )
+}
+
 function FieldWithError({
     label,
     helper,
@@ -67,6 +106,7 @@ function FieldWithError({
     onChange,
     placeholder,
     inputMode = 'decimal',
+    showErrorAtOnce = false,
 }: {
     label: string;
     helper?: string;
@@ -75,8 +115,10 @@ function FieldWithError({
     onChange: (value: string) => void;
     placeholder?: string;
     inputMode?: 'decimal' | 'numeric';
+    /** Show the error before the first blur: for a value a link prefilled, not one the user is typing. */
+    showErrorAtOnce?: boolean;
 }) {
-    const [touched, setTouched] = useState(false)
+    const [touched, setTouched] = useState(showErrorAtOnce)
 
     return (
         <Field.Root invalid={touched && error !== ''}>
@@ -98,6 +140,9 @@ function RewardNewContent() {
     const { getQueryParam } = useNavigationWithParams()
     const { address } = useChain(getChainName())
     const { fees, isLoading: isFeeLoading } = useCreationFees()
+    const daoParams = useDaoParams()
+    const chainMinLock = daoParams.status === 'ready' ? Number(daoParams.params.min_electorate_lock_days) : NaN
+    const minLock = Number.isFinite(chainMinLock) ? chainMinLock : undefined
 
     // The pool Done screen and the Choose screen chain here with the staked token preselected: step 1 is answered.
     const [stakingDenom, setStakingDenom] = useState(() => getQueryParam('staking') ?? '')
@@ -108,7 +153,9 @@ function RewardNewContent() {
     })
     const [prizePerDay, setPrizePerDay] = useState('')
     const [duration, setDuration] = useState('')
-    const [lock, setLock] = useState('0')
+    // The DAO pages' link prefills the chain's minimum lock; the user can still change it.
+    const [lock, setLock] = useState(() => initialLock(getQueryParam('lock')))
+    const lockFromLink = Boolean(getQueryParam('lock')?.trim())
     const [minStake, setMinStake] = useState('')
     const [answered, setAnswered] = useState<FormStep[]>(() => (getQueryParam('staking') ? ['stake'] : []))
     const [done, setDone] = useState<{ input: SimpleRewardDoneInput; hash: string } | undefined>(undefined)
@@ -194,7 +241,7 @@ function RewardNewContent() {
     const onDone = useCallback(({ input, hash }: WizardTxDone<SimpleRewardDoneInput>) => {
         if (input) setDone({ input, hash })
     }, [])
-    const { submit, panelProps } = useWizardTx<SimpleRewardDoneInput>(buildMsgs, {
+    const { submit, panelProps, locked, simulateFee } = useWizardTx<SimpleRewardDoneInput>(buildMsgs, {
         title: stakeTicker ? `Create simple reward for ${stakeTicker}` : 'Create simple reward',
         onDone,
     })
@@ -212,8 +259,6 @@ function RewardNewContent() {
     const prizeBalanceText = prizeAsset
         ? prettyAmount(uAmountToBigNumberAmount(prizeBalance.amount, prizeAsset.decimals))
         : ''
-    const feeTicker = feeAsset?.ticker ?? fee?.denom ?? ''
-    const feeBalanceText = prettyAmount(uAmountToBigNumberAmount(feeBalance.amount, feeAsset?.decimals ?? 6))
     // The same rows, in the same order, in the pay panel and in Review.
     const payRows = [
         ...(escrow && prizeDenom ? [{ label: 'Rewards', coin: { denom: prizeDenom, amount: escrow.toFixed() } }] : []),
@@ -240,6 +285,7 @@ function RewardNewContent() {
             }
             subtitle="Pay stakers a daily reward for a set number of days."
             aside={aside}
+            locked={locked}
         >
             <Question
                 title="Stake"
@@ -324,7 +370,9 @@ function RewardNewContent() {
                         value={lock}
                         onChange={setLock}
                         inputMode="numeric"
+                        showErrorAtOnce={lockFromLink}
                     />
+                    <LockNote lockDays={lockError === '' ? Number(lock.trim()) : undefined} minLock={minLock} />
                     <FieldWithError
                         label={`Minimum stake (optional${stakeTicker ? `, ${stakeTicker}` : ''})`}
                         error={minStakeError}
@@ -339,6 +387,8 @@ function RewardNewContent() {
                 <TxPanel {...panelProps} />
             ) : (
                 <ReviewStep
+                    buildMessages={buildMsgs}
+                    simulateFee={simulateFee}
                     {...steps.step('review')}
                     question="Everything right?"
                     leaves={payRows}
@@ -363,7 +413,7 @@ function RewardNewContent() {
                     {!address ? (
                         <SubmitNote>Connect your wallet.</SubmitNote>
                     ) : isComplete && !isFeeBalanceLoading && !canPayFee && (
-                        <SubmitNote tone="error">{notEnoughText(feeTicker, feeBalanceText)}</SubmitNote>
+                        <SubmitNote tone="error">{feePayment.shortMessage ?? notEnoughShortText(feeAsset?.ticker ?? fee?.denom ?? '')}</SubmitNote>
                     )}
                 </ReviewStep>
             )}

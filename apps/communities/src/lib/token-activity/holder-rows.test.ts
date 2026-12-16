@@ -49,6 +49,15 @@ describe("holderActivityRow", () => {
         expect(row).toMatchObject({amount: "56000000", direction: "in"});
     });
 
+    it("keeps the holder's own change on a stake that also paid rewards (an activity item has no moves to split)", () => {
+        const row = holderActivityRow(item({
+            msg_types: ["/bze.rewards.MsgJoinDenomReward"],
+            deltas: [{denom: NOAD, amount: "5110186", symbol: "NOAD", exponent: 6}],
+        }), token, HOLDER);
+
+        expect(row).toMatchObject({tag: "Stake", amount: "5110186", direction: "in", sideEffects: []});
+    });
+
     it("shows no fee when the holder didn't pay it", () => {
         expect(holderActivityRow(item({fee: null}), token, HOLDER)?.fee).toEqual([]);
     });

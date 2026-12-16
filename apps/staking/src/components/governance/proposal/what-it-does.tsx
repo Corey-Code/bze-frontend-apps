@@ -2,10 +2,11 @@
 
 import {useState} from 'react';
 import {Box, Button, Grid, HStack, Link, Stack, Text} from '@chakra-ui/react';
-import {LuChevronDown, LuChevronUp, LuCoins, LuFileText, LuRefreshCw, LuSlidersHorizontal, LuCable, LuNewspaper, LuPuzzle} from 'react-icons/lu';
-import {AppLink, getExplorerAccountURL, getExplorerProposalURL, IconTile, truncateAddress, type GovProposal} from '@bze/bze-ui-kit';
-import {describeProposal, humanise, type Action, type Entry} from '@/lib/governance/describe';
-import {coinsText, isOpen, type DenomResolver} from '@/lib/governance/details';
+import {LuChevronDown, LuChevronUp, LuCoins, LuFileText, LuRefreshCw, LuSlidersHorizontal, LuCable, LuNewspaper, LuPuzzle, LuTriangleAlert, LuMessageSquareText} from 'react-icons/lu';
+import {AppLink, getExplorerAccountURL, getExplorerProposalURL, IconTile, plural, truncateAddress, type GovCoin, type GovProposal} from '@bze/bze-ui-kit';
+import {describeProposal, humanise, type Action, type Entry, type Part} from '@/lib/governance/describe';
+import {moduleName} from '@/lib/governance/describe/modules';
+import {coinText, coinsText, isOpen, type DenomResolver} from '@/lib/governance/details';
 import {Panel} from './panel';
 
 // One box per proposal message, in plain words (the describers are BZE
@@ -19,6 +20,7 @@ const LABELS: Record<Action['type'], string> = {
     publisher: 'CoinTrunk publisher',
     domain: 'CoinTrunk domain',
     ibc_client: 'Cross-chain repair',
+    sentence: 'Chain change',
     text: 'Text proposal',
     other: 'Other',
 };
@@ -31,6 +33,7 @@ const ICONS: Record<Action['type'], React.ComponentType<{size?: number}>> = {
     publisher: LuNewspaper,
     domain: LuNewspaper,
     ibc_client: LuCable,
+    sentence: LuMessageSquareText,
     text: LuFileText,
     other: LuPuzzle,
 };
@@ -41,37 +44,85 @@ const Mono = ({children}: {children: React.ReactNode}) => (
     <Text as="span" fontFamily="mono" color="fg" wordBreak="break-all">{children}</Text>
 );
 
+const BECH32 = /^bze1[02-9ac-hj-np-z]{38,58}$/;
+
+/** An explorer link for a bze1 address; anything else (the body is untrusted) as plain text. */
 function Address({address}: {address: string}) {
+    if (!BECH32.test(address)) return <Mono>{address}</Mono>;
     return (
-        <Link href={getExplorerAccountURL(address)} target="_blank" rel="noopener noreferrer" fontFamily="mono" color="hg.link" title={address}>
+        <Link href={getExplorerAccountURL(encodeURIComponent(address))} target="_blank" rel="noopener noreferrer" fontFamily="mono" color="hg.link" title={address}>
             {truncateAddress(address)}
         </Link>
     );
 }
 
-/** A raw value: a legacy param's JSON-encoded string decoded, text as is, anything else as JSON. */
-function valueText(value: unknown): string {
+/** An object of exactly `{denom, amount}`, a whole-number amount, as a coin; else null. */
+function asCoin(value: unknown): GovCoin | null {
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
+    const keys = Object.keys(value);
+    if (keys.length !== 2 || !keys.includes('denom') || !keys.includes('amount')) return null;
+    const {denom, amount} = value as Record<string, unknown>;
+    if (typeof denom !== 'string' || denom === '' || (typeof amount !== 'string' && typeof amount !== 'number')) return null;
+    const text = String(amount);
+    return /^\d+$/.test(text) ? {denom, amount: text} : null;
+}
+
+/** An object or a list: a coin or a non-empty list of coins as `50,000 BZE`, anything else as JSON. */
+function objectText(value: object, resolve?: DenomResolver): string {
+    const coin = asCoin(value);
+    if (coin) return coinText(coin, resolve);
+    if (Array.isArray(value) && value.length > 0) {
+        const list = value.map(asCoin);
+        if (list.every((c): c is GovCoin => c !== null)) return coinsText(list, resolve);
+    }
+    return JSON.stringify(value);
+}
+
+/** A raw value: a legacy param's JSON-encoded string decoded, text as is, coins in words, anything else as JSON. */
+function valueText(value: unknown, resolve?: DenomResolver): string {
     if (typeof value === 'string') {
         try {
             const parsed: unknown = JSON.parse(value);
-            return typeof parsed === 'string' ? parsed : typeof parsed === 'object' && parsed !== null ? JSON.stringify(parsed) : String(parsed);
+            return typeof parsed === 'string' ? parsed : typeof parsed === 'object' && parsed !== null ? objectText(parsed, resolve) : String(parsed);
         } catch {
             return value;
         }
     }
-    return typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value);
+    return typeof value === 'object' && value !== null ? objectText(value, resolve) : String(value);
 }
 
-function EntryTable({entries}: {entries: Entry[]}) {
+/** `Sets the DAO module's parameter:`, `Sets all 5 parameters of the DAO module:`, `Changes 2 parameters of the staking module:`. */
+function paramsText(module: string, count: number, whole: boolean): string {
+    const name = moduleName(module);
+    if (count === 1) return whole ? `Sets the ${name} module's parameter:` : `Changes a parameter of the ${name} module:`;
+    return `${whole ? 'Sets all' : 'Changes'} ${count} ${plural(count, 'parameter', 'parameters')} of the ${name} module:`;
+}
+
+function EntryTable({entries, resolve}: {entries: Entry[]; resolve?: DenomResolver}) {
     return (
         <Grid templateColumns={{base: 'minmax(0, 1fr)', md: 'minmax(0, 220px) minmax(0, 1fr)'}} columnGap="4" rowGap={{base: '0.5', md: '1.5'}} fontSize="sm">
             {entries.map((e) => (
                 <Box key={e.key} display="contents">
                     <Text color="fg.muted" mt={{base: '1.5', md: '0'}}>{humanise(e.key)}</Text>
-                    <Text fontFamily="mono" fontSize="xs" color="fg" wordBreak="break-all" alignSelf="center">{valueText(e.value)}</Text>
+                    <Text fontFamily="mono" fontSize="xs" color="fg" wordBreak="break-all" alignSelf="center">{valueText(e.value, resolve)}</Text>
                 </Box>
             ))}
         </Grid>
+    );
+}
+
+/** A sentence's parts: tokens by ticker (raw denom when unknown), accounts as explorer links. */
+function Parts({parts, resolve}: {parts: Part[]; resolve?: DenomResolver}) {
+    return (
+        <>
+            {parts.map((part, i) =>
+                typeof part === 'string'
+                    ? <span key={i}>{part}</span>
+                    : 'denom' in part
+                        ? <Strong key={i}>{resolve?.(part.denom)?.ticker ?? part.denom}</Strong>
+                        : <Address key={i} address={part.address} />,
+            )}
+        </>
     );
 }
 
@@ -105,10 +156,8 @@ function ActionText({action, proposal, resolve}: {action: Action; proposal: GovP
         case 'params':
             return (
                 <>
-                    <Text fontSize="sm" color="fg.muted">
-                        {`${action.whole ? 'Sets all' : 'Changes'} ${action.entries.length} ${action.module} ${action.entries.length === 1 ? 'parameter' : 'parameters'}${action.whole ? ', to these values:' : ':'}`}
-                    </Text>
-                    <EntryTable entries={action.entries} />
+                    <Text fontSize="sm" color="fg.muted">{paramsText(action.module, action.entries.length, action.whole)}</Text>
+                    <EntryTable entries={action.entries} resolve={resolve} />
                 </>
             );
         case 'publisher':
@@ -134,6 +183,15 @@ function ActionText({action, proposal, resolve}: {action: Action; proposal: GovP
                     {'. Transfers over it work again once the proposal passes.'}
                 </Text>
             );
+        case 'sentence':
+            return (
+                <>
+                    <Text fontSize="sm" color="fg.muted"><Parts parts={action.title} resolve={resolve} />{'.'}</Text>
+                    {action.details.map((line, i) => (
+                        <Text key={i} fontSize="sm" color="fg.muted" data-testid="action-detail"><Parts parts={line} resolve={resolve} /></Text>
+                    ))}
+                </>
+            );
         case 'text':
             return (
                 <Text fontSize="sm" color="fg.muted">
@@ -142,13 +200,14 @@ function ActionText({action, proposal, resolve}: {action: Action; proposal: GovP
             );
         case 'other':
             return action.entries.length > 0
-                ? <EntryTable entries={action.entries} />
+                ? <EntryTable entries={action.entries} resolve={resolve} />
                 : <Text fontSize="sm" color="fg.muted">No details.</Text>;
     }
 }
 
 function ActionBox({action, proposal, resolve}: {action: Action; proposal: GovProposal; resolve?: DenomResolver}) {
-    const Icon = ICONS[action.type];
+    const emergency = action.type === 'sentence' && action.emergency;
+    const Icon = emergency ? LuTriangleAlert : ICONS[action.type];
     return (
         <HStack
             align="flex-start"
@@ -160,10 +219,11 @@ function ActionBox({action, proposal, resolve}: {action: Action; proposal: GovPr
             p="16px"
             data-testid="action"
             data-action={action.type}
+            data-emergency={emergency || undefined}
         >
             <Box hideBelow="md"><IconTile icon={<Icon />} size={36} /></Box>
             <Stack gap="1" minW="0" flex="1">
-                <Text fontSize="15px" fontWeight="bold">{action.type === 'other' ? action.title : LABELS[action.type]}</Text>
+                <Text fontSize="15px" fontWeight="bold">{action.type === 'other' ? action.title : emergency ? 'Emergency action' : LABELS[action.type]}</Text>
                 <ActionText action={action} proposal={proposal} resolve={resolve} />
             </Stack>
         </HStack>

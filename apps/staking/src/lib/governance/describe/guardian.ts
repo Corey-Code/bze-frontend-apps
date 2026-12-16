@@ -1,0 +1,52 @@
+import {denomList, token, strings, text, type Action, type Part, type Reader} from "./actions";
+import {actionList} from "./modules";
+
+const channelOf = (body: Parameters<Reader>[1]) => text(body, "channel_id") ?? "a channel";
+
+/**
+ * The guardian module's messages (the ones governance undoes with, and the
+ * emergency ones governance can sign too) and the circuit breaker's reset.
+ */
+export const readGuardian: Reader = (type, body) => {
+    const denom = text(body, "denom");
+    const plain = (title: Part[], details: Part[][] = []): Action => ({type: "sentence", emergency: false, title, details});
+    const emergency = (title: Part[], details: Part[][] = []): Action => ({type: "sentence", emergency: true, title, details});
+    switch (type) {
+        case "/bze.guardian.v1.MsgUnblockDenom":
+            return plain(["Allow ", ...token(denom), " to cross chains again"]);
+        case "/bze.guardian.v1.MsgReopenChannel":
+            return plain([`Reopen transfers on ${channelOf(body)}`]);
+        case "/bze.guardian.v1.MsgResumeAutomation":
+            return plain(["Resume fee conversion and burning"]);
+        case "/bze.guardian.v1.MsgBlockDenom":
+            return emergency(["Stop ", ...token(denom), " from crossing chains"]);
+        case "/bze.guardian.v1.MsgCloseChannel":
+            return emergency([`Close transfers on ${channelOf(body)}`]);
+        case "/bze.guardian.v1.MsgPauseAutomation":
+            return emergency(["Pause fee conversion and burning"]);
+        case "/bze.guardian.v1.MsgTightenRateLimit": {
+            const send = text(body, "max_percent_send");
+            const recv = text(body, "max_percent_recv");
+            return emergency([
+                "Lower the IBC limit of ", ...token(denom), ` on ${channelOf(body)}`,
+                ...(send && recv ? [` to ${send}% out / ${recv}% in`] : []),
+            ]);
+        }
+        case "/bze.guardian.v1.MsgDisableMessages": {
+            const urls = strings(body.msg_type_urls);
+            return emergency(["Switch off these actions: " + (urls.length > 0 ? actionList(urls) : "none listed")]);
+        }
+        case "/bze.guardian.v1.MsgHaltTradingDenoms":
+            return emergency(["Halt trading of ", ...denomList(strings(body.denoms))]);
+        case "/bze.guardian.v1.MsgHaltChain": {
+            const reason = text(body, "reason");
+            return emergency(["Stop the chain at the next block"], reason ? [[`Reason given: ${reason}`]] : []);
+        }
+        case "/cosmos.circuit.v1.MsgResetCircuitBreaker": {
+            const urls = strings(body.msg_type_urls);
+            return plain([urls.length === 0 ? "Switch every paused action back on" : `Switch these actions back on: ${actionList(urls)}`]);
+        }
+        default:
+            return null;
+    }
+};

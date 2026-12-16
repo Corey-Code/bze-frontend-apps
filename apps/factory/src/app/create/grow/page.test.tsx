@@ -19,6 +19,9 @@ describe("Choose how to grow a community", () => {
         expect(screen.getAllByTestId("option-card")).toHaveLength(2);
         expect(within(screen.getByRole("region", { name: "Airdrop tokens" })).getByRole("link", { name: /^Airdrop$/ })).toHaveAttribute("href", "/airdrop");
         expect(within(screen.getByRole("region", { name: "Burning raffle" })).getByRole("link", { name: /Start raffle/ })).toHaveAttribute("href", "/raffle/new");
+        // Contribution wording, as in every app: no tickets.
+        expect(screen.getByRole("region", { name: "Burning raffle" })).toHaveTextContent("People contribute to a prize pot you fund");
+        expect(screen.getByRole("region", { name: "Burning raffle" })).not.toHaveTextContent(/ticket/i);
     });
 
     it("never promises a free airdrop: a new prize coin may pay the prize fee", () => {

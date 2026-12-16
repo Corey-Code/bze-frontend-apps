@@ -10,7 +10,14 @@ import {TsButton, TsCard, TsChip, TsInset, TsNotice, ts, tsLabel, tsMix} from ".
 export interface InnerStat {
     id: string;
     label: string;
+    /** The number (or text); a number stays on one line. */
     value: React.ReactNode;
+    /** The ticker after the number; it may wrap under it. */
+    unit?: string;
+    /** The full value when `value` is the short form ("1.001M"), shown on hover. */
+    title?: string;
+    /** Text that may wrap between its words (a chain's name), unlike a number. */
+    wraps?: boolean;
     note?: React.ReactNode;
 }
 
@@ -21,8 +28,9 @@ export function StatGrid({stats, label = "Key numbers"}: { stats: InnerStat[]; l
             {stats.map((stat) => (
                 <TsCard key={stat.id} data-testid={`activity-stat-${stat.id}`} px="20px" py="18px" display="flex" flexDirection="column" gap="6px" minW="0">
                     <chakra.span {...tsLabel}>{stat.label}</chakra.span>
-                    <chakra.span fontSize={{base: "18px", md: "22px"}} fontWeight={700} fontVariantNumeric="tabular-nums" overflowWrap="anywhere">
-                        {stat.value}
+                    <chakra.span fontSize={{base: "18px", md: "22px"}} fontWeight={700} fontVariantNumeric="tabular-nums" title={stat.title}>
+                        <chakra.span whiteSpace={stat.wraps ? undefined : "nowrap"}>{stat.value}</chakra.span>
+                        {stat.unit && <> <chakra.span>{stat.unit}</chakra.span></>}
                     </chakra.span>
                     {stat.note && <chakra.span fontSize="13px" color={ts.muted}>{stat.note}</chakra.span>}
                 </TsCard>

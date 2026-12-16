@@ -29,6 +29,12 @@ src/
     useVoter.ts                # Connected wallet: voting power (bonded validators only), its vote + its validators' votes per open proposal
     useIsPhone.ts              # Below `md`, for markup that differs by width (dialog vs bottom sheet)
     useOpenProposalsSummary.ts # Open proposals + the wallet's own votes and power for the nav badge / dashboard banner; module-wide store, one load per 60 s shared by all consumers, invalidated by the vote flow
+  components/guardian/ + lib/guardian/ + query/guardian.ts
+                    # Unlisted /guardian page (noindex, no nav link): one form per x/guardian emergency message, pure builders
+                    # mirroring the chain's checks, review step, direct signing via useBZETx; locks forms only on a confirmed guardian mismatch.
+                    # Its last section (gov-undo-form.tsx + lib/guardian/undo.ts) builds one x/gov v1 MsgSubmitProposal undoing what is in
+                    # effect (circuit reset first, unblock, reopen, resume, tradebin unhalt, ratelimit update), signed by the gov module
+                    # account; any wallet may submit it, deposit rules from the gov params, proposal id from the submit_proposal event
   lib/
     scan-proxy.ts   # Server side of /api/scan: forwards Scan's proposal list + pages, keeps decided ones forever
     governance/     # Pure gov helpers: scan (Scan's proposal API mapped onto the chain's shapes), tally + checks, kind/title, dates, describe/ (Scan's message describers), details (deposit, final checks, timeline), voter (power, votes, vote choices), summary (badge count, banner copy), safeUrl

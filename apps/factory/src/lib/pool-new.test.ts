@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import BigNumber from "bignumber.js";
 import type { Asset } from "@bze/bze-ui-kit";
-import { createPoolMsgValue, maxReserveAmount, pairProblem, sortPairForChain, startingPrice, swapFeeSummary, swapFeeToChain, validateSwapFee } from "./pool-new";
+import { createPoolMsgValue, maxReserveAmount, pairProblem, sortPairForChain, startingPrice, startingPriceText, swapFeeSummary, swapFeeToChain, validateSwapFee } from "./pool-new";
 
 describe("validateSwapFee", () => {
     it.each([
@@ -55,7 +55,7 @@ describe("swapFeeSummary", () => {
         expect(swapFeeSummary(" 0.2 ", { providers: 50, burner: 25, treasury: 25 })).toBe("0.2% · 50% to providers, 25% burned, 25% treasury");
     });
 
-    it("leaves out the shares at 0 %", () => {
+    it("leaves out the shares at 0%", () => {
         expect(swapFeeSummary("1", { providers: 100, burner: 0, treasury: 0 })).toBe("1% · 100% to providers");
         expect(swapFeeSummary("0.3", { providers: 0, burner: 60, treasury: 40 })).toBe("0.3% · 60% burned, 40% treasury");
     });
@@ -100,6 +100,20 @@ describe("startingPrice", () => {
 
     it.each([["", "1"], ["1", ""], ["0", "1"], ["1", "0"], ["abc", "1"], ["-1", "1"]])("is undefined for %j and %j", (base, quote) => {
         expect(startingPrice(base, quote)).toBeUndefined();
+    });
+});
+
+describe("startingPriceText", () => {
+    it("shows the price exact, in plain notation", () => {
+        expect(startingPriceText(startingPrice("21", "5")!)).toBe("0.23809523809523");
+        expect(startingPriceText(new BigNumber("0.238095"))).toBe("0.238095");
+        expect(startingPriceText(new BigNumber("6.006e-8"))).toBe("0.00000006006");
+        expect(startingPriceText(new BigNumber("2.5"))).toBe("2.5");
+    });
+
+    it("cuts a repeating division to the chain's 14 price decimals, never rounding up", () => {
+        expect(startingPriceText(startingPrice("3", "2")!)).toBe("0.66666666666666");
+        expect(startingPriceText(startingPrice("3", "1")!)).toBe("0.33333333333333");
     });
 });
 

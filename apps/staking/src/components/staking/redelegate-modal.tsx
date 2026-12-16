@@ -1,10 +1,12 @@
 'use client';
 
-import {useState, useMemo} from 'react';
+import {useEffect, useState, useMemo} from 'react';
 import {Box, Button, chakra, Flex, Input, InputGroup} from '@chakra-ui/react';
 import {
     useAssets,
     useSDKTx,
+    usePausedMessages,
+    PausedActionNotice,
     useCanAffordTx,
     useToast,
     getChainNativeAssetDenom,
@@ -15,6 +17,8 @@ import {
     getChainName,
     truncateAddress,
     hgVariant,
+    dateTimeText,
+    Notice,
 } from '@bze/bze-ui-kit';
 import {useChain} from '@interchain-kit/react';
 import {WalletState} from '@interchain-kit/core';
@@ -25,6 +29,8 @@ import {LuSearch, LuWallet} from 'react-icons/lu';
 import {isPositiveAmount} from '@/lib/delegate-amount';
 import {AmountField, ProgressLine, QuickAmounts, StakingDialog} from '@/components/ui/staking/dialog';
 import {ValidatorAvatar} from './validator-avatar';
+import {redelegationLockedUntil, restRedelegationsReader, type RedelegationsReader} from '@/lib/redelegation-lock';
+import {showTxSuccess} from '@/lib/tx-toast';
 
 interface RedelegateModalProps {
     isOpen: boolean;
@@ -34,18 +40,40 @@ interface RedelegateModalProps {
     delegatedAmount: BigNumber;
     onSuccess: () => void;
     logos?: Record<string, string>;
+    /** Reads the wallet's pending redelegations; the chain's REST by default. */
+    redelegationsReader?: RedelegationsReader;
 }
 
-export function RedelegateModal({isOpen, onClose, sourceValidator, allValidators, delegatedAmount, onSuccess, logos = {}}: RedelegateModalProps) {
+export function RedelegateModal({isOpen, onClose, sourceValidator, allValidators, delegatedAmount, onSuccess, logos = {}, redelegationsReader = restRedelegationsReader}: RedelegateModalProps) {
     const {nativeAsset} = useAssets();
     const {address, status, connect} = useChain(getChainName());
     const isConnected = status === WalletState.Connected;
     const {tx, progressTrack} = useSDKTx();
+    const {isPaused} = usePausedMessages(['/cosmos.staking.v1beta1.MsgBeginRedelegate']);
     const {toast} = useToast();
     const [amount, setAmount] = useState('');
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [destValidator, setDestValidator] = useState<ValidatorSDKType | null>(null);
     const [search, setSearch] = useState('');
+    // Stake moved into the source validator can't move again until that move completes: the chain
+    // refuses it. Read up front so Move is disabled; until the read answers (or if it fails) Move
+    // stays enabled and the fee simulation stops the transaction instead.
+    const [lock, setLock] = useState<{key: string; until: Date | null} | null>(null);
+    const sourceAddress = sourceValidator?.operator_address;
+    const lockKey = `${address ?? ''}|${sourceAddress ?? ''}`;
+
+    useEffect(() => {
+        if (!isOpen || !address || !sourceAddress) return;
+        let cancelled = false;
+        redelegationsReader.delegatorRedelegations(address, sourceAddress)
+            .then(entries => {
+                if (!cancelled) setLock({key: lockKey, until: redelegationLockedUntil(entries, sourceAddress, new Date())});
+            })
+            .catch(e => console.error('Failed to read the pending redelegations', e));
+        return () => { cancelled = true; };
+    }, [isOpen, address, sourceAddress, lockKey, redelegationsReader]);
+
+    const lockedUntil = lock?.key === lockKey ? lock.until : null;
 
     const decimals = nativeAsset?.decimals ?? 6;
     const delegatedHuman = uAmountToBigNumberAmount(delegatedAmount, decimals);
@@ -93,9 +121,15 @@ export function RedelegateModal({isOpen, onClose, sourceValidator, allValidators
                 },
             });
 
-            const success = await tx([msg]);
+            const done = `Moved ${amount} ${nativeAsset?.ticker} to ${destValidator.description?.moniker}`;
+            // A failing simulation means the chain refuses the move (e.g. a move into the source
+            // validator that hasn't completed): stop before signing, so no fee is paid.
+            const success = await tx([msg], {
+                abortOnSimulationError: true,
+                successToast: false,
+                onSuccess: (res) => showTxSuccess(toast, res, 'Stake moved', done),
+            });
             if (success) {
-                toast.success('Stake moved', `Moved ${amount} ${nativeAsset?.ticker} to ${destValidator.description?.moniker}`);
                 onSuccess();
             }
         } catch (e) {
@@ -193,6 +227,14 @@ export function RedelegateModal({isOpen, onClose, sourceValidator, allValidators
                 )}
             </Flex>
 
+            {isPaused && <PausedActionNotice />}
+
+            {lockedUntil && (
+                <Notice status="warning">
+                    Stake moved here can move again from {dateTimeText(lockedUntil)}.
+                </Notice>
+            )}
+
             <AmountField
                 value={amount}
                 onChange={(value) => setAmount(sanitizeNumberInput(value, decimals))}
@@ -224,7 +266,7 @@ export function RedelegateModal({isOpen, onClose, sourceValidator, allValidators
                     size="lg"
                     onClick={handleRedelegate}
                     loading={isSubmitting}
-                    disabled={!amountValid || !address || !destValidator || !feeCheck.canAfford}
+                    disabled={isPaused || lockedUntil !== null || !amountValid || !address || !destValidator || !feeCheck.canAfford}
                     w="full"
                 >
                     Move {amountValid ? `${amount} ${nativeAsset?.ticker}` : ''}

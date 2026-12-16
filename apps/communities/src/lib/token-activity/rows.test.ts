@@ -294,6 +294,170 @@ describe("activityRow — actor, amount and fee", () => {
     });
 });
 
+describe("activityRow — a typed row shows its message's own amount, side effects apart", () => {
+    const rewards = {sender: REWARDS, sender_label: moduleLabel("Rewards")};
+    const toRewards = {recipient: REWARDS, recipient_label: moduleLabel("Rewards")};
+    const exitMessage = (amount: string) => ({
+        msg_index: 0, type_url: MSG.exitDenomReward, sender: TRADER, module: "rewards", body: {creator: TRADER, denom: VDL},
+        events: [{type: "bze.rewards.DenomRewardExitEvent", attrs: {denom: VDL, address: TRADER, amount}}],
+    });
+
+    it.each([
+        [MSG.joinDenomReward, "Staked in the holders pool"],
+        [MSG.joinStaking, "Staked in a reward program"],
+    ])("%s: a 0.01 stake that also paid 5.120186 in rewards shows the 0.01, the rewards on their own line", (typeUrl, title) => {
+        const moves = [
+            move({msg_type: typeUrl, ...rewards, recipient: TRADER, amount: "5120186"}),
+            move({msg_type: typeUrl, sender: TRADER, ...toRewards, amount: "10000"}),
+        ];
+
+        for (const row of [rowOf(moves), rowOf(moves, {})]) {
+            expect(row).toMatchObject({tag: "Stake", title, amount: "10000", direction: "out"});
+            expect(row.sideEffects).toEqual([{direction: "in", amount: "5120186", label: "rewards paid out"}]);
+        }
+    });
+
+    it("a stake of another token paying this one in rewards has no amount of its own, only the payout", () => {
+        const row = rowOf([move({msg_type: MSG.joinStaking, ...rewards, recipient: TRADER, amount: "5120186"})], {});
+
+        expect(row).toMatchObject({tag: "Stake", amount: null, direction: "none"});
+        expect(row.sideEffects).toEqual([{direction: "in", amount: "5120186", label: "rewards paid out"}]);
+    });
+
+    it("a claim shows the rewards it paid; a send in another message of the transaction is a side effect", () => {
+        const moves = [
+            move({msg_index: 0, msg_type: MSG.claimDenomRewards, ...rewards, recipient: TRADER, amount: "56000000"}),
+            move({msg_index: 1, msg_type: MSG.send, sender: TRADER, recipient: CREATOR, amount: "2000000"}),
+        ];
+        const row = rowOf(moves, {msg_count: 2});
+
+        expect(row).toMatchObject({tag: "Claim", amount: "56000000", direction: "in", more: 1});
+        expect(row.sideEffects).toEqual([{direction: "out", amount: "2000000", label: "sent"}]);
+    });
+
+    it("a locked holders pool unstake shows the stake its exit took out, the rewards it paid apart", () => {
+        const moves = [move({msg_type: MSG.exitDenomReward, ...rewards, recipient: TRADER, amount: "5120186"})];
+        const row = rowOf(moves, {messages: [exitMessage("3000000")]});
+
+        expect(row).toMatchObject({tag: "Unstake", amount: "3000000", direction: "none"});
+        expect(row.sideEffects).toEqual([{direction: "in", amount: "5120186", label: "rewards paid out"}]);
+    });
+
+    it("a holders pool unstake with no lock gets the stake back after the rewards: each on its own line", () => {
+        const moves = [
+            move({msg_type: MSG.exitDenomReward, ...rewards, recipient: TRADER, amount: "5120186"}),
+            move({msg_type: MSG.exitDenomReward, ...rewards, recipient: TRADER, amount: "3000000"}),
+        ];
+        const row = rowOf(moves, {messages: [exitMessage("3000000")]});
+
+        expect(row).toMatchObject({tag: "Unstake", amount: "3000000", direction: "in"});
+        expect(row.sideEffects).toEqual([{direction: "in", amount: "5120186", label: "rewards paid out"}]);
+    });
+
+    it("an unstake whose amount the chain doesn't say (a program, or a pool exit not read yet) shows none, what it paid apart", () => {
+        const program = rowOf([move({msg_type: MSG.exitStaking, ...rewards, recipient: TRADER, amount: "5120186"})], {});
+        const unread = rowOf([move({msg_type: MSG.exitDenomReward, ...rewards, recipient: TRADER, amount: "5120186"})]);
+
+        for (const row of [program, unread]) {
+            expect(row).toMatchObject({tag: "Unstake", amount: null, direction: "none"});
+            expect(row.sideEffects).toEqual([{direction: "in", amount: "5120186", label: "paid out"}]);
+        }
+    });
+
+    it.each([
+        [MSG.fundBurner, "Burn", BURNER, "Burner"],
+        [MSG.burn, "Burn", BURNER, "Tokenfactory"],
+        [MSG.joinRaffle, "Raffle", BURNER, "Raffle"],
+        [MSG.createOrder, "Order", DEX, "DEX"],
+        [MSG.distributeDenomRewards, "Rewards", REWARDS, "Rewards"],
+    ])("%s: its own amount, rewards claimed in another message of the transaction on their own line", (typeUrl, tag, module, name) => {
+        const moves = [
+            move({msg_index: 0, msg_type: typeUrl, sender: TRADER, recipient: module, recipient_label: moduleLabel(name), amount: "10000"}),
+            move({msg_index: 1, msg_type: MSG.claimStakingRewards, ...rewards, recipient: TRADER, amount: "5120186"}),
+        ];
+        const row = rowOf(moves, {msg_count: 2});
+
+        expect(row).toMatchObject({tag, amount: "10000", direction: "out", more: 1});
+        expect(row.sideEffects).toEqual([{direction: "in", amount: "5120186", label: "rewards paid out"}]);
+    });
+
+    it("a cancelled order shows what it returned; a transfer received in another message is a side effect", () => {
+        const moves = [
+            move({msg_index: 0, msg_type: MSG.cancelOrder, sender: DEX, sender_label: moduleLabel("DEX"), recipient: TRADER, amount: "10000"}),
+            move({msg_index: 1, msg_type: MSG.send, sender: CREATOR, recipient: TRADER, amount: "7"}),
+        ];
+        const row = rowOf(moves, {msg_count: 2});
+
+        expect(row).toMatchObject({tag: "Order", amount: "10000", direction: "in"});
+        expect(row.sideEffects).toEqual([{direction: "in", amount: "7", label: "received"}]);
+    });
+
+    it("merges side effects of the same kind into one line: a stake's own rewards and a claim in another message", () => {
+        const moves = [
+            move({msg_index: 0, msg_type: MSG.joinDenomReward, sender: TRADER, ...toRewards, amount: "10000"}),
+            move({msg_index: 0, msg_type: MSG.joinDenomReward, ...rewards, recipient: TRADER, amount: "5000000"}),
+            move({msg_index: 1, msg_type: MSG.claimStakingRewards, ...rewards, recipient: TRADER, amount: "120186"}),
+            move({msg_index: 2, msg_type: MSG.claimDenomRewards, ...rewards, recipient: TRADER, amount: "1"}),
+        ];
+        const row = rowOf(moves, {msg_count: 3});
+
+        expect(row).toMatchObject({tag: "Stake", amount: "10000", direction: "out"});
+        expect(row.sideEffects).toEqual([{direction: "in", amount: "5120187", label: "rewards paid out"}]);
+    });
+
+    const dex = {sender: DEX, sender_label: moduleLabel("DEX")};
+    const toDex = {recipient: DEX, recipient_label: moduleLabel("DEX")};
+    const escrow = {name: "Cross-chain escrow (Osmosis)", kind: "ibc_escrow"};
+    it.each<[string, string, string, Partial<ScanTransfer>[], string, "in" | "out"]>([
+        ["a swap selling the token", MSG.multiSwap, "Swap", [{sender: TRADER, ...toDex, amount: "10000"}], "10000", "out"],
+        ["a swap buying the token", MSG.multiSwap, "Swap", [{...dex, recipient: TRADER, amount: "10000"}], "10000", "in"],
+        ["added liquidity", MSG.addLiquidity, "Liquidity", [{sender: TRADER, ...toDex, amount: "10000"}], "10000", "out"],
+        ["removed liquidity", MSG.removeLiquidity, "Liquidity", [{...dex, recipient: TRADER, amount: "10000"}], "10000", "in"],
+        ["a created pool", MSG.createLiquidityPool, "Liquidity", [{sender: TRADER, ...toDex, amount: "10000"}], "10000", "out"],
+        ["a placed order", MSG.createOrder, "Order", [{sender: TRADER, ...toDex, amount: "10000"}], "10000", "out"],
+        ["filled orders", MSG.fillOrders, "Order", [{sender: TRADER, ...toDex, amount: "10000"}], "10000", "out"],
+        ["a burn", MSG.burn, "Burn", [{sender: TRADER, recipient: BURNER, recipient_label: moduleLabel("Tokenfactory"), amount: "10000"}], "10000", "out"],
+        ["a burner fund", MSG.fundBurner, "Burn", [{sender: TRADER, recipient: BURNER, recipient_label: moduleLabel("Burner"), amount: "10000"}], "10000", "out"],
+        ["a raffle join", MSG.joinRaffle, "Raffle", [{sender: TRADER, recipient: BURNER, recipient_label: moduleLabel("Raffle"), amount: "10000"}], "10000", "out"],
+        ["a raffle start", MSG.startRaffle, "Raffle", [{sender: TRADER, recipient: BURNER, recipient_label: moduleLabel("Raffle"), amount: "10000"}], "10000", "out"],
+        ["a mint", MSG.mint, "Mint", [{kind: "mint", sender: null, recipient: TRADER, amount: "10000"}], "10000", "in"],
+        ["a reward program", MSG.createStakingReward, "Rewards", [{sender: TRADER, ...toRewards, amount: "10000"}], "10000", "out"],
+        ["a cross-chain send", MSG.ibcTransfer, "Cross-chain", [{sender: TRADER, recipient: ESCROW, recipient_label: escrow, amount: "10000"}], "10000", "out"],
+    ])("%s: its own amount; a send and a receive in other messages of the transaction are side effects", (_name, typeUrl, tag, own, amount, direction) => {
+        const moves = [
+            ...own.map((over) => move({msg_index: 0, msg_type: typeUrl, ...over})),
+            move({msg_index: 1, msg_type: MSG.send, sender: TRADER, recipient: CREATOR, amount: "3000"}),
+            move({msg_index: 2, msg_type: MSG.send, sender: CREATOR, recipient: TRADER, amount: "700"}),
+        ];
+        const row = rowOf(moves, {msg_count: 3});
+
+        expect(row).toMatchObject({tag, amount, direction, more: 2});
+        expect(row.sideEffects).toEqual([
+            {direction: "in", amount: "700", label: "received"},
+            {direction: "out", amount: "3000", label: "sent"},
+        ]);
+    });
+
+    it("a plain transfer keeps the net in − out, with no side effects", () => {
+        const moves = [
+            move({msg_index: 0, sender: TRADER, recipient: CREATOR, amount: "5000000"}),
+            move({msg_index: 1, sender: CREATOR, recipient: TRADER, amount: "2000000"}),
+        ];
+        const row = rowOf(moves, {msg_count: 2});
+
+        expect(row).toMatchObject({tag: "Transfer", title: "Sent 3 VDL", amount: "3000000", direction: "out", sideEffects: []});
+    });
+
+    it("an untyped message also keeps the net", () => {
+        const moves = [
+            move({msg_type: "/cosmos.gov.v1.MsgDeposit", sender: TRADER, recipient: REWARDS, amount: "5000000"}),
+            move({msg_type: "/cosmos.gov.v1.MsgDeposit", sender: REWARDS, recipient: TRADER, amount: "1000000"}),
+        ];
+
+        expect(rowOf(moves, {})).toMatchObject({tag: "Transfer", amount: "4000000", direction: "out", sideEffects: []});
+    });
+});
+
 describe("activityRows", () => {
     it("matches each transaction with the one read for it", () => {
         const rows = activityRows(

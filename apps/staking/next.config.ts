@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 import { createRequire } from "module";
 import path from "path";
+import { fileURLToPath } from "url";
+import { SHARE_IMAGE_PATH, SHARE_IMAGE_VERSION_ENV, assertUsdTokenForBuild, shareImageVersion } from "@bze/bze-ui-kit/server";
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -43,11 +45,20 @@ const singletonAlias: Record<string, string> = Object.fromEntries(
     })
 );
 
+const appDir = path.dirname(fileURLToPath(import.meta.url));
+
+// Link previews (Discord, X, Telegram…) cache the share image by URL: the layout serves it as
+// /images/og-image.png?v=<hash of the file>, so replacing the image changes its URL by itself.
+const shareImageEnv = {
+    [SHARE_IMAGE_VERSION_ENV]: shareImageVersion(path.join(appDir, "public", SHARE_IMAGE_PATH)),
+};
+
 const nextConfig: NextConfig = {
+    env: shareImageEnv,
     // Self-contained server build for the production Docker image; trace from the
     // monorepo root so workspace deps (ui-kit) land in the standalone output.
     output: "standalone",
-    outputFileTracingRoot: path.join(path.dirname(new URL(import.meta.url).pathname), "../.."),
+    outputFileTracingRoot: path.join(appDir, "../.."),
     experimental: {
         optimizePackageImports: ["@chakra-ui/react", "@bze/bze-ui-kit"]
     },
@@ -68,4 +79,8 @@ const nextConfig: NextConfig = {
     },
 };
 
-export default nextConfig;
+// `next build` fails without the USD token (never `next dev`).
+export default (phase: string): NextConfig => {
+    assertUsdTokenForBuild(phase);
+    return nextConfig;
+};

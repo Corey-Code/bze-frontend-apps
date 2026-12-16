@@ -6,7 +6,8 @@ import { ChakraProvider, defaultSystem } from "@chakra-ui/react";
 import BigNumber from "bignumber.js";
 import type { StakingRewardSDKType } from "@bze/bzejs/bze/rewards/store";
 
-const { REWARDS, TICKERS } = vi.hoisted(() => ({
+const { REWARDS, TICKERS, UNVERIFIED } = vi.hoisted(() => ({
+    UNVERIFIED: new Set<string>(),
     REWARDS: [
         { reward_id: "1", staking_denom: "factory/bze1a/uhoney", prize_denom: "ubze", staked_amount: "10", payouts: 1, duration: 30 },
         { reward_id: "2", staking_denom: "factory/bze1b/uwax", prize_denom: "ubze", staked_amount: "5", payouts: 1, duration: 30 },
@@ -19,7 +20,7 @@ const { REWARDS, TICKERS } = vi.hoisted(() => ({
 vi.mock("@/hooks/useNativeStakingData", () => ({
     useNativeStakingData: () => ({
         stakingData: {
-            averageApr: "10", unlockDuration: "21",
+            averageApr: "10", unlockSeconds: 21 * 86_400,
             totalStaked: { denom: "ubze", amount: new BigNumber(1) }, minAmount: { denom: "ubze", amount: new BigNumber(0) },
             averageDailyDistribution: { denom: "ubze", amount: new BigNumber(1) },
         },
@@ -35,7 +36,7 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => ({
     ...await importActual<typeof import("@bze/bze-ui-kit")>(),
     useDenomRewardsData: () => ({ items: [], isLoading: false, hasError: false, reload: vi.fn() }),
     useAssets: () => ({
-        isVerifiedAsset: () => true,
+        isVerifiedAsset: (denom: string) => !UNVERIFIED.has(denom),
         denomTicker: (denom: string) => TICKERS[denom] ?? denom,
         nativeAsset: undefined,
         denomDecimals: () => 6,
@@ -57,7 +58,11 @@ const searchBox = () => screen.getByRole("textbox", { name: "Search rewards" });
 const shownRewards = () => screen.queryAllByTestId("reward-row").map(el => el.textContent);
 
 beforeEach(() => window.history.replaceState({}, "", "/staking"));
-afterEach(() => window.history.replaceState({}, "", "/"));
+afterEach(() => {
+    window.history.replaceState({}, "", "/");
+    UNVERIFIED.clear();
+});
+const verifiedOnly = () => screen.getByRole("button", { name: "Verified only" });
 
 describe("Staking page search", () => {
     it("lists every reward with an empty search when the URL has no ?search=", () => {
@@ -105,5 +110,23 @@ describe("Staking page search", () => {
         expect(shownRewards()).toEqual([]);
         await userEvent.click(screen.getByRole("button", { name: "All" }));
         expect(shownRewards()).toHaveLength(3);
+    });
+
+    it("turns Verified only off when the URL has ?search=, so a new token's reward shows", async () => {
+        UNVERIFIED.add("factory/bze1a/uhoney");
+        window.history.replaceState({}, "", "/staking?search=HONEY");
+        render(<StakingPage />, { wrapper });
+
+        await waitFor(() => expect(searchBox()).toHaveValue("HONEY"));
+        expect(verifiedOnly()).toHaveAttribute("aria-pressed", "false");
+        expect(shownRewards()).toEqual(["HONEY #1"]);
+    });
+
+    it("keeps Verified only on without ?search=", () => {
+        UNVERIFIED.add("factory/bze1a/uhoney");
+        render(<StakingPage />, { wrapper });
+
+        expect(verifiedOnly()).toHaveAttribute("aria-pressed", "true");
+        expect(shownRewards()).toEqual(["BZE Native Staking", "WAX #2"]);
     });
 });

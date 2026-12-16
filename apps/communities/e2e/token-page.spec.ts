@@ -24,6 +24,8 @@ test("the branded token renders its name, hero and key numbers", async ({page}) 
     await page.goto(tokenPage(NOAD));
 
     await expect(page.getByRole("heading", {level: 1, name: "NoAdminToken"})).toBeVisible();
+    // NOAD has a holders pool, so the hero offers Stake.
+    await expect(page.locator("#top").getByRole("link", {name: "Stake NOAD"})).toHaveAttribute("href", "#stake");
     await expect(page.getByText("no admin test token yes yes")).toBeVisible();
     await expect(page.getByTestId("token-site-price")).toHaveText("$0.1");
 
@@ -167,7 +169,7 @@ test("a token without a holders pool says so and links to the Factory to start o
 
     await expect(page.getByTestId("holders-pool-empty")).toContainText("No holders pool yet");
     await expect(page.getByRole("link", {name: "Start a holders pool"}))
-        .toHaveAttribute("href", `https://testnet-factory.getbze.com/manage/token?denom=${encodeURIComponent(VIDULUM)}`);
+        .toHaveAttribute("href", `https://testnet-factory.getbze.com/denom-reward/new?denom=${encodeURIComponent(VIDULUM)}`);
 });
 
 // Two NOAD burns (1,000 and 500) among a BZE one, as the burner's history lists them, with the
@@ -239,7 +241,7 @@ test("Burn NOAD opens the burn dialog, which asks for a wallet first", async ({p
     await page.locator("#burn").getByRole("button", {name: "Burn NOAD"}).click();
 
     const dialog = page.getByRole("dialog", {name: "Burn NOAD"});
-    await expect(dialog.getByTestId("burn-connect-prompt")).toHaveText(/Connect a wallet to burn NOAD/);
+    await expect(dialog.getByTestId("burn-connect-prompt")).toHaveText(/Connect your wallet to burn NOAD/);
 
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
@@ -281,7 +283,7 @@ test("a NOAD raffle shows its odds, pot and latest winners under the next burn",
     // Its own full-width card under the two burn cards, not inside Next burn.
     await expect(page.getByTestId("next-burn").getByTestId("raffle-card")).toHaveCount(0);
     await expect(page.getByTestId("burn-raffle")).toBeVisible();
-    await expect(card.getByTestId("raffle-copy")).toContainText("Each ticket has a 1 in 20 chance to win 50% of the pot.");
+    await expect(card.getByTestId("raffle-copy")).toContainText("Each entry has a 1 in 20 chance to win 50% of the pot. Contributions go into the pot.");
     await expect(card.getByTestId("raffle-odds")).toHaveText("1 in 20");
     await expect(card.getByTestId("raffle-pot")).toHaveText("480 NOAD");
     await expect(card.getByTestId("raffle-prize")).toHaveText("240 NOAD");
@@ -294,7 +296,7 @@ test("a NOAD raffle shows its odds, pot and latest winners under the next burn",
     await expect(winners.nth(1)).toContainText("200 NOAD");
 
     // No wallet in e2e: buying asks to connect one.
-    await card.getByRole("button", {name: "Buy tickets"}).click();
+    await card.getByRole("button", {name: "Contribute"}).click();
     await expect(page.getByRole("dialog", {name: "NOAD burn raffle"}).getByTestId("raffle-connect-prompt")).toBeVisible();
 });
 
@@ -339,7 +341,9 @@ test("fixed-term programs show only the running ones to a visitor", async ({page
     await expect(running.getByTestId("program-apr")).toHaveText("365%APR");
     await expect(running.getByTestId("program-terms"))
         .toHaveText("Paid daily10 NOADEnds in23 daysUnlock time3 daysTotal staked1,000 NOADMinimum5 NOAD");
-    await expect(running.getByRole("button")).toHaveCount(0);
+    // A visitor is asked to connect, as in the holders pool.
+    await expect(running.getByRole("button")).toHaveCount(1);
+    await expect(running.getByRole("button", {name: "Connect to stake"})).toBeVisible();
 });
 
 test("a token whose only program has finished shows no fixed-term programs", async ({page}) => {
@@ -347,6 +351,9 @@ test("a token whose only program has finished shows no fixed-term programs", asy
 
     await expect(page.getByTestId("holders-pool-empty")).toBeVisible();
     await expect(page.getByTestId("fixed-term-programs")).toHaveCount(0);
+    // Nothing to stake in: the hero offers no Stake and the section has no intro.
+    await expect(page.locator("#top").getByRole("link", {name: /^Stake /})).toHaveCount(0);
+    await expect(page.locator("#stake")).not.toContainText("Stake in the holders pool");
 });
 
 const TESTUSD = "factory/bze1z3mkcr2jz424w6m49frgjmy9uhlrx69phqwg3l/testusd";
@@ -416,6 +423,8 @@ test("a token nothing else pays has no Earn section", async ({page}) => {
 });
 
 // NOAD's one pool is NOAD/TUSDC with NOAD as the base, so the aggregator's closes are TUSDC per NOAD.
+// Its reserves (10 NOAD, 1 TUSDC) price NOAD at 0.1 TUSDC: the chart headline shows that current
+// price, while the candles below close elsewhere (older swap prices).
 const NOAD_POOL = `${NOAD}_${TESTUSD}`;
 const candles = (minutes: number, limit: number, closes: number[]): Fixture => ({
     path: "/api/dex/intervals",
@@ -432,10 +441,11 @@ test("a token in a pool gets a Trade section, its chart empty while the aggregat
     await expect(trade.getByRole("heading", {level: 2, name: "Buy and sell NOAD"})).toBeVisible();
     // The recorded aggregator (mainnet) doesn't know this testnet pool.
     await expect(trade.getByTestId("pool-chart-empty")).toHaveText("No trades in this range yet");
+    await expect(trade.getByTestId("pool-chart-price")).toHaveText("0.1 TUSDC");
     await expect(trade.getByTestId("trade-connect-prompt")).toBeVisible();
 });
 
-test("the chart draws the pool's candles and refetches on a range change", async ({page, network}) => {
+test("the chart draws the pool's candles under its reserve price and refetches on a range change", async ({page, network}) => {
     network.use("agg", candles(240, 180, [0.1, 0.12, 0.11]));
     network.use("agg", candles(60, 168, [0.2, 0.25]));
 
@@ -444,7 +454,8 @@ test("the chart draws the pool's candles and refetches on a range change", async
     const chart = page.getByTestId("pool-chart");
     await expect(chart.getByRole("img", {name: "NOAD price in TUSDC, last 30D"})).toBeVisible();
     await expect(chart.getByTestId("pool-chart-line")).toHaveAttribute("points", /^\S+ \S+ \S+$/);
-    await expect(chart.getByTestId("pool-chart-price")).toHaveText("0.11 TUSDC");
+    // The reserve price, not the last close (0.11).
+    await expect(chart.getByTestId("pool-chart-price")).toHaveText("0.1 TUSDC");
 
     const sevenDays = page.waitForRequest((request) => {
         const url = new URL(request.url());
@@ -454,7 +465,9 @@ test("the chart draws the pool's candles and refetches on a range change", async
     await sevenDays;
 
     await expect(chart.getByRole("img", {name: "NOAD price in TUSDC, last 7D"})).toBeVisible();
-    await expect(chart.getByTestId("pool-chart-price")).toHaveText("0.25 TUSDC");
+    // The 7D series has two candles; the headline stays the pool's current price, not 0.25.
+    await expect(chart.getByTestId("pool-chart-line")).toHaveAttribute("points", /^\S+ \S+$/);
+    await expect(chart.getByTestId("pool-chart-price")).toHaveText("0.1 TUSDC");
 });
 
 test("the Trade section lists the token's pools, and adding liquidity asks for a wallet first", async ({page}) => {
@@ -477,7 +490,7 @@ test("the Trade section lists the token's pools, and adding liquidity asks for a
     await row.getByRole("button", {name: "Add liquidity to NOAD / TUSDC"}).click();
 
     const prompt = pools.getByTestId("liquidity-connect-prompt");
-    await expect(prompt).toHaveText(/Connect a wallet to add liquidity to the NOAD \/ TUSDC pool\./);
+    await expect(prompt).toHaveText(/Connect your wallet to add liquidity to the NOAD \/ TUSDC pool\./);
     await expect(prompt.getByRole("button", {name: "Connect wallet"})).toBeVisible();
     await expect(row.getByRole("button", {name: "Close adding to NOAD / TUSDC"})).toHaveAttribute("aria-expanded", "true");
 });

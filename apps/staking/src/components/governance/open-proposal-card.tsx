@@ -58,7 +58,7 @@ function CardVote({href, isConnected, voter, voterLoading, onVote}: Pick<OpenPro
     if (!isConnected) {
         return (
             <>
-                <chakra.span hideBelow="md" fontSize="14px" lineHeight="1.5" color="fg.muted">Connect a wallet with staked BZE to vote.</chakra.span>
+                <chakra.span hideBelow="md" fontSize="14px" lineHeight="1.5" color="fg.muted">Connect your wallet with staked BZE to vote.</chakra.span>
                 <ViewProposal href={href} />
             </>
         );

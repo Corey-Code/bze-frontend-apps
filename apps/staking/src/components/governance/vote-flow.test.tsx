@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { act, render, screen, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ChakraProvider, defaultSystem } from "@chakra-ui/react";
 import BigNumber from "bignumber.js";
@@ -8,7 +8,7 @@ import proposal48 from "@/lib/governance/fixtures/proposal-48.json";
 
 // The vote flow with useSDKTx, the toast, the fee estimate and the wallet
 // mocked; the message composer and the governance lib stay real.
-const { txMock, toastSuccess, invalidateMock } = vi.hoisted(() => ({ txMock: vi.fn(), toastSuccess: vi.fn(), invalidateMock: vi.fn() }));
+const { txMock, simulateMock, toastSuccess, invalidateMock } = vi.hoisted(() => ({ txMock: vi.fn(), simulateMock: vi.fn(), toastSuccess: vi.fn(), invalidateMock: vi.fn() }));
 
 vi.mock("@interchain-kit/react", () => ({
     useChain: () => ({ address: "bze1me" }),
@@ -18,9 +18,9 @@ vi.mock("@/hooks/useOpenProposalsSummary", () => ({
 }));
 vi.mock("@bze/bze-ui-kit", async (importActual) => ({
     ...(await importActual<typeof import("@bze/bze-ui-kit")>()),
-    useSDKTx: () => ({ tx: txMock, progressTrack: "" }),
+    useSDKTx: () => ({ tx: txMock, progressTrack: "", simulateFee: simulateMock }),
     useToast: () => ({ toast: { success: toastSuccess, error: vi.fn() } }),
-    useGasFeeEstimate: () => ({ displayAmount: new BigNumber("0.0045"), ticker: "BZE", isLoading: false }),
+    useGasFeeEstimate: () => ({ denom: "ubze", amount: new BigNumber(4500), displayAmount: new BigNumber("0.0045"), ticker: "BZE", asset: { denom: "ubze", ticker: "BZE", decimals: 6 }, isNative: true, isLoading: false }),
 }));
 
 import { VoteFlow, type VoteFlowProps } from "./vote-flow";
@@ -43,6 +43,9 @@ const dialog = () => screen.getByRole("dialog");
 
 beforeEach(() => {
     txMock.mockReset();
+    simulateMock.mockReset();
+    // pending by default: the estimate stays on screen unless a test lets the simulation answer
+    simulateMock.mockReturnValue(new Promise(() => {}));
     toastSuccess.mockReset();
     invalidateMock.mockReset();
 });
@@ -69,7 +72,7 @@ describe("VoteFlow", () => {
         expect(dialog()).toHaveTextContent("You're votingNo");
         expect(confirm).toHaveTextContent("Voting power25,400 BZE");
         expect(confirm).toHaveTextContent("ReplacesYour validators’ votes for your stake");
-        expect(confirm).toHaveTextContent("Network fee≈ 0.0045 BZE");
+        expect(confirm).toHaveTextContent("Network feeup to 0.0045 BZE");
         expect(screen.queryByTestId("veto-warning")).not.toBeInTheDocument();
 
         await userEvent.click(screen.getByRole("button", { name: "Sign and vote" }));
@@ -87,6 +90,28 @@ describe("VoteFlow", () => {
         expect(onClose).toHaveBeenCalledTimes(1);
         // The nav badge and the dashboard banner re-read the summary.
         expect(invalidateMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("shows the simulated fee on the confirm step, simulated once for the chosen vote", async () => {
+        simulateMock.mockResolvedValue({ amount: [{ denom: "ubze", amount: "1800" }], gas: "90000" });
+        renderFlow();
+        await userEvent.click(screen.getByRole("radio", { name: /^No I'm against it/ }));
+        expect(simulateMock).not.toHaveBeenCalled();
+        await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+
+        const confirm = screen.getByTestId("vote-confirm");
+        await waitFor(() => expect(confirm).toHaveTextContent("Network fee≈ 0.0018 BZE"));
+        expect(simulateMock).toHaveBeenCalledTimes(1);
+        expect(simulateMock.mock.calls[0][0][0].typeUrl).toBe("/cosmos.gov.v1.MsgVote");
+    });
+
+    it("keeps the estimated fee when the simulation fails", async () => {
+        simulateMock.mockRejectedValue(new Error("no"));
+        renderFlow();
+        await userEvent.click(screen.getByRole("radio", { name: /^No I'm against it/ }));
+        await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+        await waitFor(() => expect(simulateMock).toHaveBeenCalledTimes(1));
+        expect(screen.getByTestId("vote-confirm")).toHaveTextContent("Network feeup to 0.0045 BZE");
     });
 
     it("marks the current vote and says what the new one replaces", async () => {

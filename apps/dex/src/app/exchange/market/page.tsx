@@ -13,14 +13,14 @@ import {
 import { LuTrendingUp, LuTrendingDown, LuActivity, LuArrowLeft, LuX, LuInfo } from 'react-icons/lu';
 import {useNavigationWithParams} from "@/hooks/useNavigation";
 import {
-    useMarket, useAsset,
-    amountToBigNumberUAmount, prettyAmount, priceToBigNumberUPrice, toBigNumber, uAmountToAmount, uAmountToBigNumberAmount, uPriceToPrice, uPriceToMsgPrice,
+    useMarket, useAsset, NotFoundCard, useAssetsContext,
+    amountToBigNumberUAmount, prettyAmount, getMaxFillsPerOrder, getTxEventsByHash, getTxResponseEvents, type TxSuccessResponse, priceToBigNumberUPrice, toBigNumber, uAmountToAmount, uAmountToBigNumberAmount, uPriceToPrice, uPriceToMsgPrice,
     getAddressFullMarketOrders, getMarketBuyOrders, getMarketHistory, getMarketSellOrders,
     ActiveOrders, ORDER_TYPE_BUY, ORDER_TYPE_SELL,
     HistoryOrder,
     getAddressHistory, getTradingViewIntervals,
     getChainName,
-    formatUsdAmount, intlDateFormat,
+    formatUsdAmount, dateTimeText,
     useBalance, useBZETx, useToast, useAssetPrice,
     calculateAmountFromPrice, calculatePricePerUnit, calculateTotalAmount, getMinAmount,
     TradeViewChart,
@@ -31,21 +31,26 @@ import {
     HighlightText,
     HgCard, hgVariant,
     FeeEstimateRow, useTradingFees, useMaxSpendable, useGasFeeEstimator, useFeeEstimate, useBalances, canAffordTx,
-    HaltedBadge, HaltedNotice, useHaltedDenoms,
+    HaltedBadge, HaltedNotice, useHaltedDenoms, usePausedMessages, PausedActionNotice,
+    TxStatus, getExplorerTxURL, openExternalLink,
 } from "@bze/bze-ui-kit";
+import NextLink from "next/link";
 import {useChain} from "@interchain-kit/react";
 import {AggregatedOrderSDKType, HistoryOrderSDKType, OrderSDKType} from "@bze/bzejs/bze/tradebin/store";
 import {bze} from "@bze/bzejs";
 import BigNumber from "bignumber.js";
 import {FillOrderItem} from "@bze/bzejs/bze/tradebin/tx";
+import {FILLS_AT_PRICE_HINT, type OrderRoute, routeOrder} from "@/lib/order-route";
 import {LightweightChart} from "@/components/ui/trading/chart";
 import {balanceToFormValue, isPositiveOrderValue, orderPriceSent} from "@/lib/trading-form";
 import {isAboveChainMinPrice} from "@/lib/order-price";
+import {buildFillEntries, hasOrderAtPrice, MERGE_HINT} from "@/lib/order-fills";
+import {describeOrderResult, summarizeOrderTx} from "@/lib/order-result";
 import {VenueTag} from "@/components/ui/trading/venue";
 import {ChangePill, SideBadge} from "@/components/ui/trading/badges";
 import {PairLogo} from "@/components/ui/trading/pair-logo";
 import {
-    BalanceButton, Cell, DataTable, depthPercent, EmptyState, EmptyTableRow, MarketStat, OrderBookRow, OrderField, OrderForm, Panel,
+    BalanceButton, Cell, DataTable, depthPercent, EmptyState, EmptyTableRow, LoadingTableRow, MarketStat, OrderBookLoading, OrderBookRow, OrderField, OrderForm, Panel,
 } from "@/components/ui/trading/market-parts";
 
 const {createOrder, fillOrders} = bze.tradebin.MessageComposer.withTypeUrl;
@@ -145,10 +150,17 @@ const TradingPageContent = () => {
     const [myOrders, setMyOrders] = useState<OrderSDKType[]>([]);
     const [submittingCancel, setSubmittingCancel] = useState(false);
     const [submittingOrder, setSubmittingOrder] = useState(false);
+    // Whether each list's first load has finished: until then it shows a shimmer, not its "No…" text.
+    const [historyLoaded, setHistoryLoaded] = useState(false);
+    const [myHistoryLoaded, setMyHistoryLoaded] = useState(false);
+    const [myOrdersLoaded, setMyOrdersLoaded] = useState(false);
 
     const {idParam, toExchangePage} = useNavigationWithParams();
 
-    const {marketData, market, marketId} = useMarket(idParam ?? '')
+    const {marketData, market, marketId, isLoading: isLoadingMarket} = useMarket(idParam ?? '')
+    // The first load of the markets, not a wallet's balances, decides whether the id names no market.
+    const {isLoadingData, isLoading} = useAssetsContext()
+    const isLoadingMarkets = isLoadingData ?? isLoading
     const {asset: baseAsset} = useAsset(market?.base ?? '')
     const {asset: quoteAsset} = useAsset(market?.quote ?? '')
     // A governance-halted market keeps its order book, history and "Your Orders" (cancel works);
@@ -163,6 +175,9 @@ const TradingPageContent = () => {
     const {balance: quoteBalance} = useBalance(market?.quote ?? '')
     const {totalUsdValue, hasPrice} = useAssetPrice(market?.quote ?? '')
     const {tx} = useBZETx()
+    // The one form sends a create or a fill, depending on the book: either paused stops it.
+    const {isPaused: orderPaused} = usePausedMessages(['/bze.tradebin.MsgCreateOrder', '/bze.tradebin.MsgFillOrders'])
+    const {isPaused: cancelPaused} = usePausedMessages(['/bze.tradebin.MsgCancelOrder'])
     const {fees: tradingFees, isLoading: tradingFeesLoading} = useTradingFees()
     const {toast} = useToast()
     const {connectionType} = useConnectionType()
@@ -209,8 +224,9 @@ const TradingPageContent = () => {
     const orderTypeColor = useCallback((type: string) => {
         return type === ORDER_TYPE_BUY ? 'hg.down' : 'hg.up';
     }, [])
-    const formattedDateFromTimestamp = useCallback((timestamp: BigNumber|bigint|string, ms?: boolean) => {
-        return intlDateFormat.format(new Date(toBigNumber(timestamp).multipliedBy(ms ? 1000 : 1).toNumber()))
+    // The chain's market history counts executed_at in seconds, the aggregator's (My History) in milliseconds.
+    const formattedDateFromTimestamp = useCallback((timestamp: BigNumber|bigint|string, inSeconds?: boolean) => {
+        return dateTimeText(toBigNumber(timestamp).multipliedBy(inSeconds ? 1000 : 1).toNumber())
     }, [])
 
     const dailyVolume = useMemo(() => {
@@ -237,29 +253,48 @@ const TradingPageContent = () => {
             return;
         }
 
-        const [buy, sell] = await Promise.all([getMarketBuyOrders(marketId), getMarketSellOrders(marketId)]);
+        try {
+            const [buy, sell] = await Promise.all([getMarketBuyOrders(marketId), getMarketSellOrders(marketId)]);
 
-        setActiveOrders(
-            {
-                buyOrders: buy.list,
-                sellOrders: sell.list.reverse(),
-            }
-        );
+            setActiveOrders(
+                {
+                    buyOrders: buy.list,
+                    sellOrders: sell.list.reverse(),
+                }
+            );
+        } catch (e) {
+            console.error(e);
+            // A failed first load ends the shimmer; a failed refresh keeps the book on screen.
+            setActiveOrders(prev => prev ?? {buyOrders: [], sellOrders: []});
+        }
     }, [marketId])
     const fetchMyHistory = useCallback(async () => {
-        if (!address || !marketId || marketId === '') {
+        if (!marketId || marketId === '') {
             return;
         }
 
-        const data = await getAddressHistory(address, marketId);
-        setMyHistory(data);
+        if (!address) {
+            // No wallet, nothing to load.
+            setMyHistoryLoaded(true);
+            return;
+        }
+
+        try {
+            setMyHistory(await getAddressHistory(address, marketId));
+        } finally {
+            setMyHistoryLoaded(true);
+        }
     }, [address, marketId])
     const fetchMarketHistory = useCallback(async () => {
         if (!marketId || marketId === '') {
             return;
         }
-        const history = await getMarketHistory(marketId);
-        setHistoryOrders(history.list);
+        try {
+            const history = await getMarketHistory(marketId);
+            setHistoryOrders(history.list);
+        } finally {
+            setHistoryLoaded(true);
+        }
     }, [marketId])
     const fetchMyOrders = useCallback(async () => {
         if (!marketId || marketId === '') {
@@ -268,11 +303,15 @@ const TradingPageContent = () => {
 
         if (address === undefined) {
             setMyOrders([]);
+            setMyOrdersLoaded(true);
             return;
         }
 
-        const ord = await getAddressFullMarketOrders(marketId, address);
-        setMyOrders(ord);
+        try {
+            setMyOrders(await getAddressFullMarketOrders(marketId, address));
+        } finally {
+            setMyOrdersLoaded(true);
+        }
     }, [marketId, address])
     const fetchChartData = useCallback(async (timeframe: string) => {
         if (!marketId || marketId === '') return;
@@ -474,71 +513,58 @@ const TradingPageContent = () => {
     }, [fetchChartData, marketId])
 
     //order submit functions
-    const getMatchingOrders = useCallback((orderType: string, uPrice: BigNumber, uAmount: BigNumber): AggregatedOrderSDKType[] => {
-        if (!activeOrders) return [];
+    const getOrderRoute = useCallback((orderType: string, uPrice: BigNumber, uAmount: BigNumber): OrderRoute<AggregatedOrderSDKType> | undefined => {
+        if (!activeOrders) return undefined;
 
-        if (uPrice.isNaN() || uPrice.lte(0) || uAmount.isNaN() || uAmount.lte(0)) {
-            return [];
-        }
-
-        const isBuy = orderType === ORDER_TYPE_BUY;
-        let toCheck: AggregatedOrderSDKType[];
-        if (isBuy) {
-            //reverse them to check from the lowest price to the highest one
-            //unpack in a new array to avoid reversing the original one
-            toCheck = [...activeOrders.sellOrders].reverse();
-        } else {
-            toCheck = activeOrders.buyOrders;
-        }
-
-        if (toCheck.length <= 1) {
-            return [];
-        }
-
-        //check the provided price with the first order price in the order book
-        const firstOrderPrice = new BigNumber(toCheck[0].price);
-        if ((isBuy && firstOrderPrice.gte(uPrice)) || (!isBuy && firstOrderPrice.lte(uPrice))) {
-            return [];
-        }
-
-        let finishFunc = (p: BigNumber, c: string) => p.gt(c);
-        if (isBuy) {
-            finishFunc = (p: BigNumber, c: string) => p.lt(c);
-        }
-
-        const result = [];
-        for (let i = 0; i < toCheck.length; i++) {
-            if (finishFunc(uPrice, toCheck[i].price)) {
-                break;
-            }
-            if (uAmount.lte(0)) {
-                break;
-            }
-
-            const orderCopy = {...toCheck[i]};
-            if (uAmount.minus(toCheck[i].amount).lt(0)) {
-                orderCopy.amount = uAmount.toString();
-            }
-
-            result.push(orderCopy);
-            uAmount = uAmount.minus(orderCopy.amount);
-        }
-
-        return result;
+        return routeOrder(activeOrders, orderType === ORDER_TYPE_BUY, uPrice, uAmount);
     }, [activeOrders])
-    const submitFillOrdersMsg = useCallback(async (toFill: AggregatedOrderSDKType[]) => {
+    // v8.3.0 runs orders inside their tx, so its own events say what happened to the order: tell
+    // the user right away. A v8.2.0 node puts no order events in the tx: the generic success toast.
+    const reportOrderResult = useCallback(async (res: TxSuccessResponse) => {
+        let text: string | undefined;
+        try {
+            let events = getTxResponseEvents(res);
+            if (events.length === 0 && res.txhash) {
+                events = await getTxEventsByHash(res.txhash);
+            }
+            text = await describeOrderResult(summarizeOrderTx(events, address ?? ''), {
+                baseTicker: baseAsset?.ticker ?? '',
+                quoteTicker: quoteAsset?.ticker ?? '',
+                baseDecimals: baseAsset?.decimals ?? 0,
+                quoteDecimals: quoteAsset?.decimals ?? 0,
+                maxFills: getMaxFillsPerOrder,
+            });
+        } catch (e) {
+            console.error('Failed to read the order result from the tx events', e);
+        }
+
+        const openTx = () => openExternalLink(getExplorerTxURL(res.txhash));
+        toast.clickableSuccess(text ? 'Order result' : TxStatus.Successful, openTx, 'View on Explorer', text, text ? 12000 : undefined);
+        fetchMyOrders();
+        // the order changed the book: reload it so the match hint is computed from the new levels
+        fetchActiveOrders();
+    }, [toast, address, baseAsset, quoteAsset, fetchMyOrders, fetchActiveOrders])
+    // After a successful order the form keeps its price and clears amount and total, like the swap
+    // form. A failed tx never calls this, so the form stays as it was.
+    const onOrderSuccess = useCallback((orderType: string) => (res: TxSuccessResponse) => {
+        if (orderType === ORDER_TYPE_BUY) {
+            setBuyAmount('');
+            setBuyTotal('');
+        } else {
+            setSellAmount('');
+            setSellTotal('');
+        }
+
+        return reportOrderResult(res);
+    }, [reportOrderResult])
+    const submitFillOrdersMsg = useCallback(async (orderType: string, toFill: AggregatedOrderSDKType[]) => {
         if (!marketId || marketId === '' || !address || !tx) {
             return;
         }
 
         setSubmittingOrder(true)
-        const msgOrders: FillOrderItem[] = [];
-        for (let i = 0; i < toFill.length; i++) {
-            msgOrders.push({
-                price: toFill[i].price,
-                amount: toFill[i].amount,
-            })
-        }
+        // canonical integer amounts, normalised prices (the chain refuses anything else)
+        const msgOrders: FillOrderItem[] = buildFillEntries(toFill);
 
         const msg = fillOrders({
             creator: address,
@@ -547,10 +573,10 @@ const TradingPageContent = () => {
             orders: msgOrders,
         })
 
-        await tx([msg]);
+        await tx([msg], {onSuccess: onOrderSuccess(orderType), successToast: false});
 
         setSubmittingOrder(false);
-    }, [marketId, address, tx])
+    }, [marketId, address, tx, onOrderSuccess])
     const submitCreateOrderMsg = useCallback(async (orderType: string, uPrice: BigNumber, uAmount: BigNumber) => {
         if (!address || !tx || !activeOrders || !marketId || marketId === '') {
             toast.error('Please connect your wallet');
@@ -579,10 +605,10 @@ const TradingPageContent = () => {
         setSubmittingOrder(true);
         const msgs = getOrderTxMessages(activeOrders, marketId, address, isBuy, uAmount.toFixed(0), uPriceToMsgPrice(uPrice));
 
-        await tx(msgs);
+        await tx(msgs, {onSuccess: onOrderSuccess(orderType), successToast: false});
 
         setSubmittingOrder(false);
-    }, [address, tx, activeOrders, toast, marketId])
+    }, [address, tx, activeOrders, toast, marketId, onOrderSuccess])
     const onOrderSubmit = useCallback(async (orderType: string) => {
         if (!address || !tx) {
             toast.error('Please connect your wallet');
@@ -616,9 +642,13 @@ const TradingPageContent = () => {
 
         //a buy locks quote, a sell locks base — plus the gas fee and the trading fee the chain
         //takes on top, from the same balances (chain charging order: gas, module fee, amount)
-        const toFill = getMatchingOrders(orderType, price, amount);
-        const txSpec = toFill.length > 1 ? {kind: 'fill-orders' as const, count: toFill.length} : 'create-order' as const;
-        const moduleFee = (toFill.length > 0 ? takerFeeEstimate : makerFeeEstimate).resolvedFee;
+        //a create at exactly the best opposite price fills the orders there first, so the chain
+        //charges it the taker fee too, not the maker fee. Without a loaded book (no route) the
+        //order may still match, so the check keeps the larger taker fee
+        const route = getOrderRoute(orderType, price, amount);
+        const toFill = route?.kind === 'fill' ? route.orders : [];
+        const txSpec = toFill.length > 0 ? {kind: 'fill-orders' as const, count: toFill.length} : 'create-order' as const;
+        const moduleFee = (route?.fee === 'maker' ? makerFeeEstimate : takerFeeEstimate).resolvedFee;
         const spendAsset = orderType === ORDER_TYPE_BUY ? quoteAsset : baseAsset;
         const spendAmount = orderType === ORDER_TYPE_BUY ? amount.multipliedBy(price) : amount;
         const affordability = canAffordTx({
@@ -646,43 +676,51 @@ const TradingPageContent = () => {
 
         if (toFill.length === 0) {
             return submitCreateOrderMsg(orderType, price, amount);
-        } else if (toFill.length === 1) {
-            return submitCreateOrderMsg(orderType, toBigNumber(toFill[0].price), amount);
         }
 
-        return submitFillOrdersMsg(toFill);
+        // One price level or several: MsgFillOrders fills them, best price first, and places no
+        // leftover. A create at the level's price would rest the leftover at that price.
+        return submitFillOrdersMsg(orderType, toFill);
 
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [quoteAsset, baseAsset, buyAmount, buyPrice, sellAmount, sellPrice, getMatchingOrders, submitCreateOrderMsg, submitFillOrdersMsg, estimateGasFee, getBalanceByDenom, takerFeeEstimate.resolvedFee, makerFeeEstimate.resolvedFee])
+    }, [quoteAsset, baseAsset, buyAmount, buyPrice, sellAmount, sellPrice, getOrderRoute, submitCreateOrderMsg, submitFillOrdersMsg, estimateGasFee, getBalanceByDenom, takerFeeEstimate.resolvedFee, makerFeeEstimate.resolvedFee])
 
     const multipleOrdersFillMessage = useCallback((orderType: string, price: string, amount: string) => {
         if (!activeOrders) return undefined;
-        const toFill = getMatchingOrders(
+        const route = getOrderRoute(
             orderType,
             priceToBigNumberUPrice(price, quoteAsset?.decimals ?? 0, baseAsset?.decimals ?? 0),
             amountToBigNumberUAmount(amount, baseAsset?.decimals ?? 0)
         );
 
-        const toFillCount = toFill.length;
-        if (toFillCount > 1) {
-            return `Match orders with price from ${uPriceToPrice(toFill[0].price, quoteAsset?.decimals ?? 0, baseAsset?.decimals ?? 0)} to ${uPriceToPrice(toFill[toFillCount - 1].price, quoteAsset?.decimals ?? 0, baseAsset?.decimals ?? 0)}`
+        if (route?.kind === 'fill' && route.orders.length > 1) {
+            const toFill = route.orders;
+            return `Match orders with price from ${uPriceToPrice(toFill[0].price, quoteAsset?.decimals ?? 0, baseAsset?.decimals ?? 0)} to ${uPriceToPrice(toFill[toFill.length - 1].price, quoteAsset?.decimals ?? 0, baseAsset?.decimals ?? 0)}`
+        }
+        //exactly the best opposite price: a create that fills the orders there and rests the rest
+        if (route?.kind === 'create' && route.fillsAtPrice) {
+            return FILLS_AT_PRICE_HINT;
         }
 
         return undefined;
+    }, [activeOrders, getOrderRoute, baseAsset, quoteAsset])
+    const mergeHintFor = useCallback((orderType: string, price: string) => {
+        if (price === '' || !quoteAsset || !baseAsset) return undefined;
+        const uPrice = priceToBigNumberUPrice(price, quoteAsset.decimals, baseAsset.decimals);
 
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [activeOrders, baseAsset, quoteAsset])
+        return hasOrderAtPrice(myOrders, orderType, uPrice) ? MERGE_HINT : undefined;
+    }, [myOrders, quoteAsset, baseAsset])
+    const buyMergeHint = useMemo(() => mergeHintFor(ORDER_TYPE_BUY, buyPrice), [mergeHintFor, buyPrice])
+    const sellMergeHint = useMemo(() => mergeHintFor(ORDER_TYPE_SELL, sellPrice), [mergeHintFor, sellPrice])
     const buyFillMessage = useMemo(() => {
         if (buyPrice === '' || buyAmount === '') return undefined;
 
         return multipleOrdersFillMessage(ORDER_TYPE_BUY, buyPrice, buyAmount);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [buyPrice, buyAmount])
+    }, [buyPrice, buyAmount, multipleOrdersFillMessage])
     const sellFillMessage = useMemo(() => {
         if (sellPrice === '' || sellAmount === '') return undefined;
         return multipleOrdersFillMessage(ORDER_TYPE_SELL, sellPrice, sellAmount);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [sellPrice, sellAmount])
+    }, [sellPrice, sellAmount, multipleOrdersFillMessage])
 
     useEffect(() => {
         if (!marketId || marketId === '') return
@@ -729,6 +767,13 @@ const TradingPageContent = () => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [connectionType, marketId]);
 
+    // Without a market id nothing is fetched: every list counts as loaded (and empty).
+    const noMarket = !marketId || marketId === '';
+    const bookLoaded = noMarket || activeOrders !== undefined;
+    const marketHistoryLoaded = noMarket || historyLoaded;
+    const myHistoryReady = noMarket || myHistoryLoaded;
+    const myOrdersReady = noMarket || myOrdersLoaded;
+
     const maxAskAmount = useMemo(
         () => BigNumber.max(0, ...(activeOrders?.sellOrders ?? []).map(o => o.amount)),
         [activeOrders]
@@ -737,6 +782,21 @@ const TradingPageContent = () => {
         () => BigNumber.max(0, ...(activeOrders?.buyOrders ?? []).map(o => o.amount)),
         [activeOrders]
     );
+
+    // An id that names no market: once the markets have loaded, show the shared card and no forms.
+    if (!isLoadingMarkets && !market) {
+        return (
+            <Box maxW="1000px" mx="auto" px={{ base: '16px', md: '20px' }} pt="20px" pb="64px">
+                <NotFoundCard
+                    title="Market not found"
+                    description="We couldn't find one for this link. It may be on mainnet or testnet only."
+                    actionLabel="Browse all markets"
+                    href="/exchange"
+                    linkAs={NextLink}
+                />
+            </Box>
+        );
+    }
 
     return (
         <Box maxW="1400px" mx="auto" px={{ base: '16px', md: '20px' }} pt="20px" pb="64px">
@@ -800,13 +860,13 @@ const TradingPageContent = () => {
                     </Flex>
 
                     <Flex position="relative" align="stretch" display={{ base: 'none', lg: 'flex' }}>
-                        <MarketStat label="24h Volume" usd={shouldShowUsdValues ? quoteUsdValue(marketData?.quote_volume) : undefined}>
+                        <MarketStat label="24h Volume" loading={isLoadingMarket} usd={shouldShowUsdValues ? quoteUsdValue(marketData?.quote_volume) : undefined}>
                             {dailyVolume} {quoteAsset?.ticker}
                         </MarketStat>
-                        <MarketStat label="24h High" color="hg.up" usd={shouldShowUsdValues ? quoteUsdValue(marketData?.high) : undefined}>
+                        <MarketStat label="24h High" color="hg.up" loading={isLoadingMarket} usd={shouldShowUsdValues ? quoteUsdValue(marketData?.high) : undefined}>
                             {marketData?.high || 0}
                         </MarketStat>
-                        <MarketStat label="24h Low" color="hg.down" usd={shouldShowUsdValues ? quoteUsdValue(marketData?.low) : undefined} last>
+                        <MarketStat label="24h Low" color="hg.down" loading={isLoadingMarket} usd={shouldShowUsdValues ? quoteUsdValue(marketData?.low) : undefined} last>
                             {marketData?.low || 0}
                         </MarketStat>
                     </Flex>
@@ -833,7 +893,8 @@ const TradingPageContent = () => {
                                 onClick={() => onOrderBookClick(ask.price, ORDER_TYPE_SELL, i)}
                             />
                         ))}
-                        {(!activeOrders || activeOrders.sellOrders.length === 0) && (
+                        {!bookLoaded && <OrderBookLoading />}
+                        {bookLoaded && (activeOrders?.sellOrders.length ?? 0) === 0 && (
                             <EmptyState>No sell orders</EmptyState>
                         )}
 
@@ -865,7 +926,8 @@ const TradingPageContent = () => {
                                 onClick={() => onOrderBookClick(bid.price, ORDER_TYPE_BUY, i)}
                             />
                         ))}
-                        {(!activeOrders || activeOrders.buyOrders.length === 0) && (
+                        {!bookLoaded && <OrderBookLoading />}
+                        {bookLoaded && (activeOrders?.buyOrders.length ?? 0) === 0 && (
                             <EmptyState>No buy orders</EmptyState>
                         )}
                     </Panel>
@@ -917,13 +979,15 @@ const TradingPageContent = () => {
                                 Resting orders on this market will not execute while trading is halted. Cancel them in Your Orders to get your funds back.
                             </HaltedNotice>
                         )}
+                        {!isHalted && orderPaused && <PausedActionNotice />}
                         {!isHalted && (
                         <Grid templateColumns={{ base: 'minmax(0, 1fr)', md: 'repeat(2, minmax(0, 1fr))' }} gap="16px">
                             <OrderForm
                                 side="buy"
                                 title={`Buy ${baseAsset?.ticker ?? ''}`}
                                 fillMessage={buyFillMessage}
-                                disabled={submittingOrder}
+                                mergeHint={buyMergeHint}
+                                disabled={submittingOrder || orderPaused}
                                 onSubmit={() => onOrderSubmit(ORDER_TYPE_BUY)}
                             >
                                 <OrderField
@@ -957,7 +1021,8 @@ const TradingPageContent = () => {
                                 side="sell"
                                 title={`Sell ${baseAsset?.ticker ?? ''}`}
                                 fillMessage={sellFillMessage}
-                                disabled={submittingOrder}
+                                mergeHint={sellMergeHint}
+                                disabled={submittingOrder || orderPaused}
                                 onSubmit={() => onOrderSubmit(ORDER_TYPE_SELL)}
                             >
                                 <OrderField
@@ -1033,7 +1098,8 @@ const TradingPageContent = () => {
                                             </Cell>
                                         </chakra.tr>
                                     ))}
-                                    {historyTab === 'market' && historyOrders.length === 0 && (
+                                    {historyTab === 'market' && !marketHistoryLoaded && <LoadingTableRow colSpan={3} />}
+                                    {historyTab === 'market' && marketHistoryLoaded && historyOrders.length === 0 && (
                                         <EmptyTableRow colSpan={3} message={'No market history'} />
                                     )}
                                     {historyTab === 'my' && myHistory.map((trade, i) => (
@@ -1043,7 +1109,8 @@ const TradingPageContent = () => {
                                             <Cell mono right color="hg.text.faint">{formattedDateFromTimestamp(trade.executed_at)}</Cell>
                                         </chakra.tr>
                                     ))}
-                                    {historyTab === 'my' && myHistory.length === 0 && (
+                                    {historyTab === 'my' && !myHistoryReady && <LoadingTableRow colSpan={3} />}
+                                    {historyTab === 'my' && myHistoryReady && myHistory.length === 0 && (
                                         <EmptyTableRow colSpan={3} message={'No history'}/>
                                     )}
                                 </DataTable>
@@ -1064,13 +1131,18 @@ const TradingPageContent = () => {
                                         variant={hgVariant('secondary')}
                                         onClick={() => onOrderCancelClick(myOrders)}
                                         loading={submittingCancel}
+                                        disabled={cancelPaused}
                                     >
                                         Cancel All
                                     </Button>
                                 )}
                             </Flex>
 
-                            {myOrders.length === 0 ? (
+                            {cancelPaused && <PausedActionNotice />}
+
+                            {!myOrdersReady ? (
+                                <OrderBookLoading />
+                            ) : myOrders.length === 0 ? (
                                 <EmptyState>No active orders</EmptyState>
                             ) : (
                                 <Box maxH="300px" overflowY="auto">
@@ -1091,6 +1163,7 @@ const TradingPageContent = () => {
                                                         _hover={{ color: 'hg.danger.text', bg: 'hg.hoverFill' }}
                                                         onClick={() => onOrderCancelClick([order])}
                                                         loading={submittingCancel}
+                                                        disabled={cancelPaused}
                                                     >
                                                         <LuX size={14} />
                                                     </IconButton>

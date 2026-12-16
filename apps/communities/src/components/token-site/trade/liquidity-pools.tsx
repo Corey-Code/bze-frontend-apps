@@ -75,7 +75,7 @@ function PoolRow({asset, row, connected, mode, onToggle, onClose}: PoolRowProps)
                         {!connected ? (
                             <Flex direction="column" gap="14px" data-testid="liquidity-connect-prompt">
                                 <chakra.p m="0" color={ts.muted} lineHeight="1.55">
-                                    Connect a wallet to add liquidity to the {pair} pool.
+                                    Connect your wallet to add liquidity to the {pair} pool.
                                 </chakra.p>
                                 <TsButton variant="primary" minH="52px" onClick={() => connect()}>Connect wallet</TsButton>
                             </Flex>

@@ -5,6 +5,8 @@ import {Button, chakra} from '@chakra-ui/react';
 import {
     useAssets,
     useSDKTx,
+    usePausedMessages,
+    PausedActionNotice,
     useCanAffordTx,
     useToast,
     getChainNativeAssetDenom,
@@ -15,6 +17,7 @@ import {
     getChainName,
     hgVariant,
     Notice,
+    durationText,
 } from '@bze/bze-ui-kit';
 import {useChain} from '@interchain-kit/react';
 import {WalletState} from '@interchain-kit/core';
@@ -24,6 +27,7 @@ import type {ValidatorSDKType} from '@bze/bzejs/cosmos/staking/v1beta1/staking';
 import {LuWallet} from 'react-icons/lu';
 import {isPositiveAmount} from '@/lib/delegate-amount';
 import {AmountField, ProgressLine, QuickAmounts, StakingDialog} from '@/components/ui/staking/dialog';
+import {showTxSuccess} from '@/lib/tx-toast';
 
 interface UndelegateModalProps {
     isOpen: boolean;
@@ -31,15 +35,16 @@ interface UndelegateModalProps {
     validator: ValidatorSDKType | null;
     delegatedAmount: BigNumber;
     onSuccess: () => void;
-    // Unbonding period in days, read from the chain's staking params.
-    unbondingDays?: string;
+    // Unbonding period in seconds, read from the chain's staking params.
+    unbondingSeconds?: number;
 }
 
-export function UndelegateModal({isOpen, onClose, validator, delegatedAmount, onSuccess, unbondingDays}: UndelegateModalProps) {
+export function UndelegateModal({isOpen, onClose, validator, delegatedAmount, onSuccess, unbondingSeconds}: UndelegateModalProps) {
     const {nativeAsset} = useAssets();
     const {address, status, connect} = useChain(getChainName());
     const isConnected = status === WalletState.Connected;
     const {tx, progressTrack} = useSDKTx();
+    const {isPaused} = usePausedMessages(['/cosmos.staking.v1beta1.MsgUndelegate']);
     const {toast} = useToast();
     const [amount, setAmount] = useState('');
     const [isSubmitting, setIsSubmitting] = useState(false);
@@ -79,9 +84,12 @@ export function UndelegateModal({isOpen, onClose, validator, delegatedAmount, on
                 },
             });
 
-            const success = await tx([msg]);
+            const done = `Unstaking ${amount} ${nativeAsset?.ticker} from ${validator.description?.moniker}`;
+            const success = await tx([msg], {
+                successToast: false,
+                onSuccess: (res) => showTxSuccess(toast, res, 'Unstaking started', done),
+            });
             if (success) {
-                toast.success('Unstaking started', `Unstaking ${amount} ${nativeAsset?.ticker} from ${validator.description?.moniker}`);
                 onSuccess();
             }
         } catch (e) {
@@ -105,14 +113,16 @@ export function UndelegateModal({isOpen, onClose, validator, delegatedAmount, on
             title={`Unstake from ${validator?.description?.moniker ?? ''}`}
         >
             <Notice status="warning">
-                {unbondingDays ? (
+                {unbondingSeconds !== undefined ? (
                     <>
-                        Unstaked tokens are locked for <chakra.strong color="fg">{unbondingDays} days</chakra.strong> (the unbonding period) and earn no rewards during that time.
+                        Unstaked tokens are locked for <chakra.strong color="fg">{durationText(unbondingSeconds)}</chakra.strong> (the unbonding period) and earn no rewards during that time.
                     </>
                 ) : (
                     'Unstaked tokens will be locked for the unbonding period before becoming available.'
                 )}
             </Notice>
+
+            {isPaused && <PausedActionNotice />}
 
             <AmountField
                 value={amount}
@@ -145,7 +155,7 @@ export function UndelegateModal({isOpen, onClose, validator, delegatedAmount, on
                     size="lg"
                     onClick={handleUndelegate}
                     loading={isSubmitting}
-                    disabled={!amountValid || !address || !feeCheck.canAfford}
+                    disabled={isPaused || !amountValid || !address || !feeCheck.canAfford}
                     w="full"
                 >
                     Unstake {amountValid ? `${amount} ${nativeAsset?.ticker}` : ''}

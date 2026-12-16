@@ -1,5 +1,6 @@
 import BigNumber from "bignumber.js";
-import type {TradeViewChart} from "@bze/bze-ui-kit";
+import {calculatePoolPrice, type TradeViewChart, uPriceToBigNumberPrice} from "@bze/bze-ui-kit";
+import type {LiquidityPoolSDKType} from "@bze/bzejs/bze/tradebin/store";
 
 /** The chart's range chips: candle size (minutes) and how many candles cover the range. */
 export const CHART_RANGES = [
@@ -53,6 +54,21 @@ export function chartPolylines(points: ChartPoint[], width: number, height: numb
     const line = coords.map(([px, py]) => `${round(px)},${round(py)}`).join(" ");
 
     return {line, area: `${line} ${width},${height} 0,${height}`};
+}
+
+/**
+ * The pool's current price of T in its other token, from the reserves read from the chain
+ * ("X per T", inverted when T is the quote) in display units. In a pool the current price is the
+ * reserve ratio; the last candle's close is the last swap's price, which includes its own price
+ * impact. An empty pool has no price.
+ */
+export function reservePrice(pool: LiquidityPoolSDKType, denom: string, decimalsOf: (denom: string) => number): number | undefined {
+    const raw = calculatePoolPrice(denom, pool);
+    if (!raw) return undefined;
+
+    const other = pool.base === denom ? pool.quote : pool.base;
+    const price = uPriceToBigNumberPrice(raw, decimalsOf(other), decimalsOf(denom)).toNumber();
+    return Number.isFinite(price) && price > 0 ? price : undefined;
 }
 
 /** A price for the chart header: up to 4 decimals from 1 up, 4 significant digits below. */

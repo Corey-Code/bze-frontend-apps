@@ -1,15 +1,13 @@
 import {WCCosmosWallet, WCWallet} from '@interchain-kit/core';
 
-/** App identity passed through to WalletConnect's Universal Provider. */
-export type WalletConnectAppOptions = {
-    projectId: string;
-    metadata: {
-        name: string;
-        description: string;
-        url: string;
-        icons: string[];
-    };
-};
+/** WalletConnect's own options, as WCWallet takes them. */
+type WalletConnectOptions = NonNullable<ConstructorParameters<typeof WCWallet>[1]>;
+
+/**
+ * App identity passed through to WalletConnect's Universal Provider: the kit's own option type, with the
+ * project id and metadata required so an app never falls back to the kit's example project.
+ */
+export type WalletConnectAppOptions = WalletConnectOptions & Required<Pick<WalletConnectOptions, 'projectId' | 'metadata'>>;
 
 /**
  * Builds a WalletConnect multi-chain wallet with the cosmos network adapter registered.

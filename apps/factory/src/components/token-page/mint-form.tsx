@@ -4,7 +4,7 @@ import React, { useState } from 'react'
 import { Box, Button, Field, Input, Text, VStack } from '@chakra-ui/react'
 import BigNumber from 'bignumber.js'
 import { bze } from '@bze/bzejs'
-import { Asset, getChainName, hgVariant, prettyAmount, useMaxSpendable } from '@bze/bze-ui-kit'
+import { Asset, getChainName, hgVariant, networkFeeText, prettyAmount, useMaxSpendable } from '@bze/bze-ui-kit'
 import { useChain } from '@interchain-kit/react'
 import { useFactoryTx } from '@/hooks/useFactoryTx'
 import { mintAmountError, newTotalSupply, supplyCoins } from '@/lib/supply'
@@ -29,7 +29,6 @@ export function MintForm({ asset, currentSupply, onDone }: {
     const { gasFee } = useMaxSpendable(asset.denom, 'mint')
 
     const [amount, setAmount] = useState('')
-    const [touched, setTouched] = useState(false)
     const [isSubmitting, setIsSubmitting] = useState(false)
 
     const error = mintAmountError(amount, asset.decimals)
@@ -44,7 +43,6 @@ export function MintForm({ asset, currentSupply, onDone }: {
             await tx([mint({ creator: address, coins: supplyCoins(amount, asset.decimals, asset.denom) })], {
                 onSuccess: () => {
                     setAmount('')
-                    setTouched(false)
                     onDone()
                 },
             })
@@ -56,14 +54,13 @@ export function MintForm({ asset, currentSupply, onDone }: {
     return (
         <Box as="form" aria-label="Mint tokens" bg="hg.inset" borderRadius="14px" p="16px" data-testid="mint-form" onSubmit={(e: React.FormEvent) => { e.preventDefault(); void submit() }}>
             <VStack align="stretch" gap="14px">
-                <Field.Root invalid={touched && amount.trim() !== '' && !isValid}>
+                <Field.Root invalid={amount.trim() !== '' && !isValid}>
                     <Field.Label fontSize="14px" fontWeight="600">How many?</Field.Label>
                     <Input
                         placeholder="e.g. 1000"
                         inputMode="decimal"
                         value={amount}
                         onChange={(e) => setAmount(e.target.value)}
-                        onBlur={() => setTouched(true)}
                         h="46px"
                         borderRadius="12px"
                         fontSize="16px"
@@ -94,7 +91,7 @@ export function MintForm({ asset, currentSupply, onDone }: {
                     </Button>
                     <Text fontSize="12px" fontFamily="mono" color="hg.text.faint" textAlign="center" data-testid="mint-fee">
                         {gasFee.amount.gt(0)
-                            ? `Network fee ≈ ${prettyAmount(gasFee.displayAmount)} ${gasFee.ticker}`
+                            ? `Network fee: ${networkFeeText({ amount: prettyAmount(gasFee.displayAmount), ticker: gasFee.ticker })}`
                             : 'Network fee'}
                     </Text>
                 </VStack>

@@ -32,7 +32,7 @@ export const isPositiveOrderValue = (value: BigNumber): boolean => value.isFinit
 /**
  * The price an order submit actually sends, in chain units: the user's price for a fresh order
  * or a multi-order fill, but the matched order's own price when exactly one order gets filled
- * (that fill is sent as a create at the maker's price). The chain's minimum amount is computed
+ * (MsgFillOrders then carries that single level, at the maker's price). The chain's minimum amount is computed
  * from the price in the message, so any amount check must use this price.
  */
 export const orderPriceSent = (uPrice: BigNumber, matchedPrices: string[]): BigNumber =>

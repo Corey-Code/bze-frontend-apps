@@ -14,6 +14,7 @@ describe("createScanClient", () => {
         await client.accountActivity("bze1abc", {denom: "ubze", limit: 25});
         await client.tx("AB".repeat(32));
         await client.modules();
+        await client.txs({type: "/bze.rewards.MsgExitDenomReward", status: "success", limit: 100});
 
         expect(fetcher.mock.calls.map(([url]) => url)).toEqual([
             "/api/scan/token/transfers?denom=factory%2Fbze1x%2Fuabc&cursor=NDA%3D&limit=100",
@@ -21,6 +22,7 @@ describe("createScanClient", () => {
             "/api/scan/accounts/bze1abc/activity?denom=ubze&limit=25",
             `/api/scan/txs/${"AB".repeat(32)}`,
             "/api/scan/modules",
+            "/api/scan/txs?type=%2Fbze.rewards.MsgExitDenomReward&status=success&limit=100",
         ]);
     });
 

@@ -1,0 +1,74 @@
+name: e2e-dao
+
+# Playwright e2e suite of apps/dao (BFE-370), a check of its own next to ci.yml.
+# It builds the app with apps/dao/.env.e2e, whose chain/aggregator hosts are fake
+# *.e2e.test names answered from recorded fixtures (apps/dao/e2e/fixtures), so the
+# run never reaches a real node. See apps/dao/e2e/README.md.
+on:
+  pull_request:
+    branches: [develop, main]
+    paths:
+      - "apps/dao/**"
+      - "packages/ui-kit/**"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - ".github/workflows/e2e-dao.yml"
+  # docker-publish.yml calls it on every push and manual run (no path filter
+  # there) and builds and deploys nothing unless it passes.
+  workflow_call:
+
+# A newer push to a pull request cancels its run in progress; runs called by
+# docker-publish always finish. The group is spelled out: when called,
+# github.workflow would name the caller.
+concurrency:
+  group: e2e-dao-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    name: e2e (dao)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4   # reads the pinned version from package.json "packageManager"
+
+      - name: Install Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Type-check specs
+        run: pnpm --filter bze-dao e2e:typecheck
+
+      - name: Build ui-kit
+        run: pnpm --filter @bze/bze-ui-kit build
+
+      # NEXT_PUBLIC_* values come from apps/dao/.env.e2e only; no .env is seeded.
+      - name: Build dao (e2e env)
+        run: pnpm --filter bze-dao e2e:build
+
+      - name: Install Chromium
+        run: pnpm --filter bze-dao exec playwright install --with-deps chromium
+
+      - name: Run e2e
+        run: pnpm --filter bze-dao e2e
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-dao
+          path: |
+            apps/dao/playwright-report/
+            apps/dao/test-results/
+          retention-days: 14

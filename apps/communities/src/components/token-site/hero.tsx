@@ -38,7 +38,7 @@ function PriceChange({change}: { change: number }) {
  * word, the description, USD price and change, Get / Stake. The kit's glow sits behind it.
  */
 export function Hero({asset, hasStake}: { asset: Asset; hasStake: boolean }) {
-    const {price, change, hasPrice} = useAssetPrice(asset.denom);
+    const {price, change, hasChange, hasPrice} = useAssetPrice(asset.denom);
     const {open} = useTokenWallet();
 
     return (
@@ -72,7 +72,8 @@ export function Hero({asset, hasStake}: { asset: Asset; hasStake: boolean }) {
                         <chakra.span data-testid="token-site-price" fontSize={{base: "36px", md: "44px"}} fontWeight={700} letterSpacing="-0.02em" fontVariantNumeric="tabular-nums">
                             ${formatUsdAmount(price)}
                         </chakra.span>
-                        <PriceChange change={change}/>
+                        {/* No order-book market → no 24h figure (not a fake 0%). */}
+                        {hasChange && <PriceChange change={change}/>}
                     </Flex>
                 )}
                 <Flex wrap="wrap" gap="12px">

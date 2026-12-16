@@ -40,7 +40,7 @@ export interface WizardTxOptions<D> {
 type Local<D> =
     | { phase: 'idle' }
     | { phase: 'confirm'; input: D | undefined }
-    | { phase: 'declined'; input: D | undefined }
+    | { phase: 'declined'; input: D | undefined; error: TxPanelError }
     | { phase: 'failed'; input: D | undefined; error: TxPanelError }
 
 function useCurrentHref(): string {
@@ -73,10 +73,11 @@ export function useWizardTxBroadcast(href?: string): boolean {
  * refusal before the wallet opened) stay local.
  *
  * `panelProps` is undefined while nothing is in flight: the page then shows its Review step.
+ * `locked` is true once the transaction is sent (submitted, slow) or confirmed.
  */
 export function useWizardTx<D = unknown>(buildMsgs: () => Msgs | undefined, options: WizardTxOptions<D>) {
     const { title, onDone, onEdit, reader: injectedReader } = options
-    const { tx } = useFactoryTx()
+    const { tx, simulateFee } = useFactoryTx()
     const { store, entries } = usePendingTx()
     const currentHref = useCurrentHref()
     const href = options.href ?? currentHref
@@ -109,7 +110,10 @@ export function useWizardTx<D = unknown>(buildMsgs: () => Msgs | undefined, opti
                 store.resolve(broadcast ?? res.txhash, { status: 'confirmed', height: res.height })
             },
             onFailure: (reason: string, details?: TxFailureDetails) => {
-                const txHash = broadcast ?? details?.txHash
+                // A code with no onBroadcast: the node refused it before any block, so there is no tx to watch
+                // and no fee was charged. It goes to the failed panel like a refusal before the wallet opened.
+                const refusedAtBroadcast = broadcast === undefined && details?.code !== undefined
+                const txHash = refusedAtBroadcast ? undefined : (broadcast ?? details?.txHash)
                 // The wait gave up but the tx may still land: keep watching the hash.
                 if (details?.stage === 'timeout') return
                 if (txHash) {
@@ -124,8 +128,8 @@ export function useWizardTx<D = unknown>(buildMsgs: () => Msgs | undefined, opti
                 }
                 // Nothing was broadcast: the wallet didn't sign it, or a check refused it first.
                 setLocal(details?.stage === 'sign'
-                    ? { phase: 'declined', input }
-                    : { phase: 'failed', input, error: { reason } })
+                    ? { phase: 'declined', input, error: { reason } }
+                    : { phase: 'failed', input, error: { reason, details: refusedAtBroadcast ? details?.rawLog : undefined } })
             },
         }).then((ok) => {
             // A refusal that reported nothing (should not happen): never leave "Confirm in your wallet" up.
@@ -205,11 +209,16 @@ export function useWizardTx<D = unknown>(buildMsgs: () => Msgs | undefined, opti
     const base = { onRetry: retry, onEdit: edit, onContinue: cont, onCheckStatus: checkStatus, onKeepWaiting: keepWaiting }
     let panelProps: TxPanelProps | undefined
     if (local.phase === 'confirm') panelProps = { ...base, status: 'confirm' }
-    else if (local.phase === 'declined') panelProps = { ...base, status: 'declined' }
+    else if (local.phase === 'declined') panelProps = { ...base, status: 'declined', error: local.error }
     else if (local.phase === 'failed') panelProps = { ...base, status: 'failed', error: local.error }
     else if (entry?.status === 'confirmed') panelProps = { ...base, status: 'confirmed', hash: entry.hash, height: entry.height }
     else if (entry?.status === 'failed') panelProps = { ...base, status: 'failed', hash: entry.hash, error: failedPanel(entry) }
     else if (entry) panelProps = { ...base, status: isSlow ? 'slow' : 'submitted', hash: entry.hash, checking }
 
-    return { submit, panelProps }
+    // Once sent (waiting for a block, taking longer) or Confirmed, the form is shut: pass `locked` to GuidedForm
+    // (no Edit, no aside, no draft status) and hide "Start over". The wallet prompt, Failed and Not sent keep it open.
+    const locked = panelProps?.status === 'submitted' || panelProps?.status === 'slow' || panelProps?.status === 'confirmed'
+
+    // `simulateFee`: the review step shows the real network fee through ui-kit's useReviewGasFee.
+    return { submit, panelProps, locked, simulateFee }
 }

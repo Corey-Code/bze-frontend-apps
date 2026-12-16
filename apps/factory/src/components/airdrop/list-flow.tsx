@@ -32,6 +32,7 @@ import { type WizardTxDone, useWizardTx } from '@/hooks/useWizardTx'
 import { AssetPicker } from '@/components/ui/asset-picker'
 import { validateAmount } from '@/components/token-wizard/validation'
 import {
+    PayPanelShell,
     PayPanel,
     Question,
     ReviewStep,
@@ -317,14 +318,16 @@ export function ListAirdrop({ initialDenom, onTarget }: ListAirdropProps) {
             const after = runRef.current
             if (after?.batches.find(b => b.id === id)?.status === 'sending') {
                 const { failure } = outcome
-                const hash = outcome.broadcast ?? failure?.details?.txHash
-                // Executed in a block with an error code: nobody was paid, the batch waits again.
+                // A code: executed in a block with an error (the fee was spent), or refused by the node at broadcast
+                // (never in a block: no hash to show, no fee). Nobody was paid either way, the batch waits again.
                 const refused = failure?.details?.code !== undefined
+                const inBlock = refused && outcome.broadcast !== undefined
+                const hash = refused && !inBlock ? undefined : (outcome.broadcast ?? failure?.details?.txHash)
                 if (!hash || refused) {
                     commit(markPending(after, id))
                     setBatchPanel(!failure || failure.details?.stage === 'sign'
-                        ? { id, phase: 'declined' }
-                        : { id, phase: 'failed', hash, error: { reason: failure.reason, details: failure.details?.rawLog, feeSpent: refused } })
+                        ? { id, phase: 'declined', error: failure ? { reason: failure.reason } : undefined }
+                        : { id, phase: 'failed', hash, error: { reason: failure.reason, details: failure.details?.rawLog, feeSpent: inBlock } })
                 } else {
                     // Broadcast but not confirmed: unclear until the chain check.
                     commit(markUnknown(after, id))
@@ -464,9 +467,14 @@ export function ListAirdrop({ initialDenom, onTarget }: ListAirdropProps) {
     const gasInDenom = afford.gasFee.denom === denom ? afford.gasFee.amount : new BigNumber(0)
     const left = new BigNumber(balance.amount).minus(total).minus(listValid ? gasInDenom : 0)
 
-    const aside = (
+    // Nothing to pay yet: a short hint instead of an empty "You will pay" box.
+    const aside = !listValid ? (
+        <PayPanelShell>
+            <Text fontSize="14px" color="fg.muted">Add wallets to see what you will pay.</Text>
+        </PayPanelShell>
+    ) : (
         <PayPanel
-            rows={listValid ? [{ label: 'Sent to wallets', coin: { denom, amount: parsed.total } }] : []}
+            rows={[{ label: 'Sent to wallets', coin: { denom, amount: parsed.total } }]}
             txKind={spec}
             footer={asset && address && !activeRun ? (
                 <HStack justify="space-between" gap="12px">
@@ -522,6 +530,8 @@ export function ListAirdrop({ initialDenom, onTarget }: ListAirdropProps) {
         <TxPanel {...wizard.panelProps} />
     ) : (
         <ReviewStep
+            buildMessages={buildMsgs}
+            simulateFee={wizard.simulateFee}
             {...steps.step('review')}
             question="Everything right?"
             leaves={[
@@ -529,6 +539,7 @@ export function ListAirdrop({ initialDenom, onTarget }: ListAirdropProps) {
                 ...(k > 1 ? [{ label: 'Transactions', text: `${k}, one network fee each` }] : []),
             ]}
             txKind={spec}
+            getsLabel="They get"
             gets={[{ label: 'Wallets', value: `${count} wallets receive ${ticker}` }]}
             permanent={["This action can't be undone"]}
             submitLabel={`Airdrop to ${count} wallets`}
@@ -568,8 +579,10 @@ export function ListAirdrop({ initialDenom, onTarget }: ListAirdropProps) {
 
     return (
         <AirdropForm
-            status="List saved in this browser"
+            // The draft is saved as soon as there is a list; no list, nothing saved.
+            status={text.trim() !== '' ? 'List saved in this browser' : undefined}
             aside={aside}
+            locked={!activeRun && wizard.locked}
         >
             <TargetQuestion
                 {...steps.step('target')}

@@ -17,7 +17,7 @@ const TICKERS: Record<string, string> = {[T]: "PAGE", ubze: "BZE", uusdc: "USDC"
 
 const pool = (base: string, quote: string, reserveBase: string, reserveQuote: string): LiquidityPoolSDKType => ({
     id: `${base}_${quote}`, base, quote, lp_denom: `ulp_${base}_${quote}`, creator: "bze1creator",
-    fee: "0.003", fee_dest: {treasury: "0", burner: "0", providers: "1", liquidity: "0"},
+    fee: "0.003", fee_dest: {treasury: "0", burner: "0", providers: "1"},
     reserve_base: reserveBase, reserve_quote: reserveQuote, stable: false,
 });
 
@@ -142,7 +142,7 @@ describe("LiquidityPools", () => {
         await user.click(screen.getByRole("button", {name: "Add liquidity to PAGE / BZE"}));
 
         const prompt = screen.getByTestId("liquidity-connect-prompt");
-        expect(prompt).toHaveTextContent("Connect a wallet to add liquidity to the PAGE / BZE pool.");
+        expect(prompt).toHaveTextContent("Connect your wallet to add liquidity to the PAGE / BZE pool.");
         expect(screen.queryByTestId("add-liquidity-form")).not.toBeInTheDocument();
         await user.click(within(prompt).getByRole("button", {name: "Connect wallet"}));
         expect(connect).toHaveBeenCalled();
@@ -177,6 +177,8 @@ describe("LiquidityPools", () => {
         expect(bze).toHaveValue("40");
         // 10 PAGE of 1,000 mints 1% of 1e9 shares: 10M of 1.01B after the deposit.
         expect(within(form).getByTestId("add-liquidity-share")).toHaveTextContent("you'd own ≈0.99% of the pool");
+        // A gas-table fee is a ceiling.
+        expect(within(form).getByText("up to 0.02 BZE")).toBeInTheDocument();
 
         await user.click(within(form).getByRole("button", {name: "Add liquidity"}));
 
@@ -266,6 +268,7 @@ describe("LiquidityPools", () => {
         const estimate = within(form).getByTestId("remove-liquidity-estimate");
         expect(estimate).toHaveTextContent("PAGE25");
         expect(estimate).toHaveTextContent("ABC100");
+        expect(within(form).getByText("up to 0.02 BZE")).toBeInTheDocument();
 
         await user.click(within(form).getByRole("button", {name: "Remove liquidity"}));
 

@@ -10,6 +10,10 @@ import {
     type Asset,
     formatTimeRemainingFromEpochs,
     getChainName,
+    plural,
+    RAFFLE_ENTRY_PRICE_LABEL,
+    RAFFLE_ODDS_NOTE,
+    RAFFLE_POT_STORY,
     sanitizeIntegerInput,
     truncateAddress,
     uAmountToBigNumberAmount,
@@ -54,7 +58,7 @@ function Row({label, children}: { label: string; children: React.ReactNode }) {
 const tAmount = (asset: Asset, uAmount: BigNumber.Value) =>
     `${walletAmount(uAmountToBigNumberAmount(new BigNumber(uAmount), asset.decimals))} ${asset.ticker}`;
 
-/** The raffle's title, rules, facts (one row on wide screens) and "Buy tickets" (Business Logic R11). */
+/** The raffle's title, rules, facts (one row on wide screens) and "Contribute" (Business Logic R11). */
 function RaffleCard({asset, raffle, onBuy}: { asset: Asset; raffle: RaffleSDKType; onBuy: () => void }) {
     const {hourEpochInfo} = useEpochs();
     const odds = raffleOdds(raffle.chances);
@@ -68,8 +72,7 @@ function RaffleCard({asset, raffle, onBuy}: { asset: Asset; raffle: RaffleSDKTyp
             </Flex>
             <chakra.p m="0" color={ts.muted} fontSize="15px" lineHeight="1.5" maxW="720px" data-testid="raffle-copy">
                 {/* One string: the production build dropped the space after an inline expression here. */}
-                {`Each ticket has a ${odds} chance to win ${raffleShare(raffle.ratio)} of the pot. Losing tickets grow the pot, `
-                    + "and what's left when the raffle ends is burned."}
+                {`Each entry has a ${odds} chance to win ${raffleShare(raffle.ratio)} of the pot. ${RAFFLE_POT_STORY}`}
             </chakra.p>
             <chakra.div
                 display="grid"
@@ -81,7 +84,7 @@ function RaffleCard({asset, raffle, onBuy}: { asset: Asset; raffle: RaffleSDKTyp
                 bg={ts.inset}
                 data-testid="raffle-facts"
             >
-                <Fact label="Ticket" value={tAmount(asset, raffle.ticket_price)} testId="raffle-ticket"/>
+                <Fact label={RAFFLE_ENTRY_PRICE_LABEL} value={tAmount(asset, raffle.ticket_price)} testId="raffle-ticket"/>
                 <Fact label="Current pot" value={tAmount(asset, raffle.pot)} testId="raffle-pot"/>
                 <Fact label="Win chance" value={odds} testId="raffle-odds"/>
                 <Fact
@@ -91,7 +94,7 @@ function RaffleCard({asset, raffle, onBuy}: { asset: Asset; raffle: RaffleSDKTyp
                 />
                 <Fact label="Ends in" value={ends} testId="raffle-ends"/>
             </chakra.div>
-            <TsButton variant="primary" alignSelf={{base: "stretch", sm: "flex-start"}} onClick={onBuy}>Buy tickets</TsButton>
+            <TsButton variant="primary" alignSelf={{base: "stretch", sm: "flex-start"}} onClick={onBuy}>Contribute</TsButton>
         </Flex>
     );
 }
@@ -153,14 +156,14 @@ function YourTickets({asset, entries, height, readFailing}: { asset: Asset; entr
 
     const finished = strip.upcoming.length === 0;
     const summary = strip.won > 0
-        ? `${strip.won} ${strip.won === 1 ? "ticket" : "tickets"} won · ${tAmount(asset, strip.amount)}`
-        : finished ? "No winning ticket this time" : "No win yet";
+        ? `${strip.won} ${plural(strip.won, "entry", "entries")} won · ${tAmount(asset, strip.amount)}`
+        : finished ? "No winning entry this time" : "No win yet";
 
     return (
         <Flex direction="column" gap="10px" data-testid="raffle-tickets">
             <style>{RAFFLE_MOTION_CSS}</style>
             <Flex justify="space-between" align="baseline" gap="12px">
-                <chakra.h4 m="0" fontSize="14px" fontWeight={600} color={ts.muted}>Your tickets</chakra.h4>
+                <chakra.h4 m="0" fontSize="14px" fontWeight={600} color={ts.muted}>Your entries</chakra.h4>
                 <chakra.span fontSize="13px" fontVariantNumeric="tabular-nums" color={ts.muted} aria-live="polite" data-testid="raffle-tickets-progress">
                     {strip.drawn} of {strip.total} drawn
                 </chakra.span>
@@ -193,7 +196,7 @@ function YourTickets({asset, entries, height, readFailing}: { asset: Asset; entr
                                 aria-current={drawing ? "step" : undefined}
                                 data-testid={`raffle-strip-ticket-${ticket.number}`}
                             >
-                                <chakra.span fontSize="12px" color={ts.muted}>Ticket {ticket.number}</chakra.span>
+                                <chakra.span fontSize="12px" color={ts.muted}>Entry {ticket.number}</chakra.span>
                                 <chakra.span fontSize="13px" fontWeight={600} color={drawing ? ts.fg : ts.muted} data-testid="raffle-strip-status">
                                     {ticketStatus(ticket)}
                                 </chakra.span>
@@ -241,7 +244,7 @@ interface TicketFormProps {
     onJoined: (id: string) => void;
 }
 
-/** How many tickets: each costs the ticket price, and the total must leave the network fee. */
+/** How many entries: each costs the contribution per entry, at most 50 per transaction, and the total must leave the network fee. */
 function TicketForm({asset, raffle, join, onJoined}: TicketFormProps) {
     const [input, setInput] = useState("1");
     const [isSubmitting, setIsSubmitting] = useState(false);
@@ -274,7 +277,7 @@ function TicketForm({asset, raffle, join, onJoined}: TicketFormProps) {
     return (
         <chakra.form onSubmit={submit} display="flex" flexDirection="column" gap="12px" noValidate data-testid="raffle-form">
             <TsField
-                label="Tickets"
+                label="Entries"
                 inputMode="numeric"
                 placeholder="1"
                 value={input}
@@ -284,23 +287,22 @@ function TicketForm({asset, raffle, join, onJoined}: TicketFormProps) {
             />
             {error && <chakra.span id="raffle-tickets-error" role="alert" fontSize="13px" color={ts.danger} px="4px">{error}</chakra.span>}
             <Flex direction="column" gap="8px" borderRadius="14px" px="16px" py="14px" bg={ts.inset}>
-                <Row label="Ticket price">{tAmount(asset, price)}</Row>
+                <Row label={RAFFLE_ENTRY_PRICE_LABEL}>{tAmount(asset, price)}</Row>
                 <Row label="Total cost">{cost ? tAmount(asset, cost) : "—"}</Row>
-                <Row label="Each ticket's chance">{raffleOdds(raffle.chances)}</Row>
+                <Row label="Each entry's chance">{raffleOdds(raffle.chances)}</Row>
                 <Row label="Your balance">{tAmount(asset, maxSpendable.balance)}</Row>
             </Flex>
             <chakra.p m="0" color={ts.muted} fontSize="13px" lineHeight="1.5">
-                Every ticket is drawn on its own, one per block, and most tickets lose. The price of a losing ticket goes
-                to the pot, which is burned when the raffle ends.
+                {`${RAFFLE_ODDS_NOTE} ${RAFFLE_POT_STORY}`}
             </chakra.p>
             <TsButton type="submit" variant="primary" w="100%" minH="52px" fontSize="16px" disabled={!canJoin}>
-                {isSubmitting ? "Waiting for signature…" : `Buy ${cost && tickets.gt(1) ? `${tickets.toFormat()} tickets` : "a ticket"}`}
+                {isSubmitting ? "Waiting for signature…" : cost && tickets.gt(1) ? `Contribute ${tickets.toFormat()} times` : "Contribute once"}
             </TsButton>
         </chakra.form>
     );
 }
 
-/** Each ticket of a join, drawn block by block: won (amount), no win, or still drawing. */
+/** Each entry of a join, drawn block by block: won (amount), no win, or still drawing. */
 function TicketResults({asset, entry, onMore, onClose}: { asset: Asset; entry: RaffleEntry; onMore: () => void; onClose: () => void }) {
     const summary = entrySummary(entry);
 
@@ -308,10 +310,10 @@ function TicketResults({asset, entry, onMore, onClose}: { asset: Asset; entry: R
         <Flex direction="column" gap="16px" data-testid="raffle-results">
             <chakra.p m="0" fontWeight={600} aria-live="polite" data-testid="raffle-results-summary">
                 {summary.pending > 0
-                    ? `Drawing ${entry.tickets === 1 ? "your ticket" : `your ${entry.tickets} tickets`}, one per block…`
+                    ? `Drawing ${entry.tickets === 1 ? "your entry" : `your ${entry.tickets} entries`}, one per block…`
                     : summary.won > 0
                         ? `${summary.won} of ${entry.tickets} won · ${tAmount(asset, summary.amount)}`
-                        : `No winning ticket this time. ${entry.tickets === 1 ? "Its price" : "Their price"} went to the pot.`}
+                        : `No winning entry this time. ${plural(entry.tickets, "Your contribution stays", "Your contributions stay")} in the pot.`}
             </chakra.p>
             <chakra.ol m="0" p="0" listStyleType="none" display="flex" flexDirection="column" gap="6px" maxH="280px" overflowY="auto">
                 {Array.from({length: entry.tickets}, (_, index) => {
@@ -333,17 +335,17 @@ function TicketResults({asset, entry, onMore, onClose}: { asset: Asset; entry: R
                             borderColor={result?.won ? tsMix(ts.pri, 40) : "transparent"}
                             data-testid={`raffle-ticket-${index + 1}`}
                         >
-                            <chakra.span>Ticket {index + 1}</chakra.span>
+                            <chakra.span>Entry {index + 1}</chakra.span>
                             <chakra.span fontWeight={600} color={result ? ts.fg : ts.muted}>{label}</chakra.span>
                         </chakra.li>
                     );
                 })}
             </chakra.ol>
             {summary.pending > 0 && (
-                <TsNotice>You can close this window: the tickets still drawing show under Next burn and as notifications.</TsNotice>
+                <TsNotice>You can close this window: the entries still drawing show under Next burn and as notifications.</TsNotice>
             )}
             <Flex gap="12px" wrap="wrap">
-                <TsButton variant="primary" flex="1" onClick={onMore}>Buy more tickets</TsButton>
+                <TsButton variant="primary" flex="1" onClick={onMore}>Contribute again</TsButton>
                 <TsButton variant="ghost" flex="1" onClick={onClose}>Done</TsButton>
             </Flex>
         </Flex>
@@ -357,7 +359,7 @@ interface RaffleDialogProps {
     onClose: () => void;
 }
 
-/** "Buy tickets": the ticket form, then the result of that join; a connect prompt without a wallet. */
+/** "Contribute": the entries form, then the result of that join; a connect prompt without a wallet. */
 function RaffleDialog({asset, raffle, tokenRaffle, onClose}: RaffleDialogProps) {
     const {status, address, connect} = useChain(getChainName());
     const connected = status === WalletState.Connected && Boolean(address);
@@ -377,7 +379,7 @@ function RaffleDialog({asset, raffle, tokenRaffle, onClose}: RaffleDialogProps) 
     if (!connected) {
         body = (
             <Flex direction="column" gap="16px" data-testid="raffle-connect-prompt">
-                <chakra.p m="0" color={ts.muted} lineHeight="1.55">Connect a wallet to buy {asset.ticker} raffle tickets.</chakra.p>
+                <chakra.p m="0" color={ts.muted} lineHeight="1.55">Connect your wallet to contribute to the {asset.ticker} burn raffle.</chakra.p>
                 <TsButton
                     variant="primary"
                     minH="52px"
@@ -409,7 +411,7 @@ function RaffleDialog({asset, raffle, tokenRaffle, onClose}: RaffleDialogProps) 
     }
 
     return (
-        <TsDialog open onClose={close} title={entry ? "Your raffle tickets" : `${asset.ticker} burn raffle`}>
+        <TsDialog open onClose={close} title={entry ? "Your raffle entries" : `${asset.ticker} burn raffle`}>
             {body}
         </TsDialog>
     );
@@ -434,7 +436,7 @@ export function BurnRaffle({asset}: { asset: Asset }) {
             <TsCard p={{base: "24px", md: "28px"}} display="flex" flexDirection="column" gap="16px" data-testid="burn-raffle">
                 {!isLoading && (
                     <chakra.p m="0" color={ts.muted} fontSize="15px" lineHeight="1.5" data-testid="raffle-ended">
-                        The {asset.ticker} burn raffle has ended. Tickets bought before still draw here.
+                        The {asset.ticker} burn raffle has ended. Entries made before still draw here.
                     </chakra.p>
                 )}
                 <YourTickets asset={asset} entries={entries} height={height} readFailing={readFailing}/>

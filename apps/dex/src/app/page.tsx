@@ -19,18 +19,20 @@ import {
   LuArrowRight,
   LuSearch,
 } from 'react-icons/lu';
-import { useState, useMemo, memo, useEffect, useCallback, useId, type ComponentProps, type ReactNode } from 'react';
+import { useState, useMemo, memo, useEffect, useCallback, useId, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react';
 import NextLink from "next/link";
-import {useAssets, useBalances, prettyAmount, uAmountToBigNumberAmount, amountToBigNumberUAmount, toBigNumber, uAmountToAmount, createAmmRouter, useToast, useBZETx, getChainName, useAssetsValue, HighlightText, sanitizeNumberInput, getAddressSwapHistory, SwapHistory, addDebounce, useLiquidityPools, TokenLogo, Tooltip, FeeEstimateRow, useTradingFees, useMaxSpendable, useGasFeeEstimate, useFeeEstimate, useCanAffordTx, useHaltedDenoms, useMarkets, useAssetPrice, getChainNativeAssetDenom, createMarketId, formatUsdAmount, shortNumberFormat, LPTokenLogo, PageContainer, HeroGlow, Eyebrow, GradientText, HgCard, StatCard, StatStrip, Notice, hgVariant} from "@bze/bze-ui-kit";
+import {useAssets, useBalances, prettyAmount, uAmountToBigNumberAmount, amountToBigNumberUAmount, toBigNumber, createAmmRouter, useToast, useBZETx, getChainName, useAssetsValue, HighlightText, sanitizeNumberInput, getAddressSwapHistory, SwapHistory, addDebounce, useLiquidityPools, TokenLogo, Tooltip, FeeEstimateRow, SwapFeeSummary, buildSwapFeeLines, useTradingFees, useMaxSpendable, useGasFeeEstimate, useFeeEstimate, useCanAffordTx, useHaltedDenoms, useMarkets, useAssetPrice, getChainNativeAssetDenom, createMarketId, formatUsdAmount, shortNumberFormat, LPTokenLogo, PageContainer, HeroGlow, Eyebrow, GradientText, HgCard, StatCard, StatStrip, Notice, hgVariant, usePausedMessages, PausedActionNotice, dateTimeText, dateText, timeText} from "@bze/bze-ui-kit";
 import {exactOutputOvershoot, parseAmountInput, quoteSwap, swapRates, SwapInput, SwapQuote} from "@/lib/swap-quote";
 import {SLIPPAGE_PRESETS, isSlippagePreset, minimumSwapOutput, parseCustomSlippage} from "@/lib/slippage";
 import {AMM_SLIPPAGE_KEY, createLocalSlippageStore} from "@/lib/slippage-store";
 import {sortPools} from "@/lib/pool-list";
 import {sortMarkets} from "@/lib/market-list";
+import {joinSwapsByTx, type JoinedSwap} from "@/lib/swap-history";
 import {useStoredSlippage} from "@/hooks/useStoredSlippage";
 import {marketPagePath} from "@/hooks/useNavigation";
 import {VenueTag, VenueTitle} from "@/components/ui/trading/venue";
 import {PriceImpactBadge} from "@/components/ui/trading/badges";
+import {LoadingRows} from "@/components/ui/listing/loading-rows";
 import {SwapLayoutSwitcher} from "@/components/swap-layout/swap-layout-switcher";
 import {createLocalSwapLayoutStore, inLayout, showOnlyIn} from "@/components/swap-layout/swap-layout";
 import {ConnectForSwaps, RecentSwapsCard, StatFigures, type RecentSwapGroup} from "@/components/swap-layout/swap-top-parts";
@@ -53,6 +55,20 @@ type AssetWithBalance = {
   supply: bigint;
 };
 
+/** The rows the asset picker lists for a search: the first 10 without one, else up to 20 matches. */
+const filterAssets = (assets: AssetWithBalance[], searchTerm: string): AssetWithBalance[] => {
+  if (!searchTerm) {
+    // Show only first 10 by default (already sorted)
+    return assets.slice(0, 10);
+  }
+
+  // When searching, filter and show up to 20 results
+  const term = searchTerm.toLowerCase();
+  return assets
+      .filter((a) => a.ticker.toLowerCase().includes(term) || a.name.toLowerCase().includes(term))
+      .slice(0, 20);
+};
+
 // Memoized AssetSelector component to prevent unnecessary re-renders
 const AssetSelector = memo(({
   asset,
@@ -68,22 +84,33 @@ const AssetSelector = memo(({
   // Local search state to avoid parent re-renders
   const [searchTerm, setSearchTerm] = useState('');
   const [isOpen, setIsOpen] = useState(false);
+  // The row Enter picks: the first match while typing; the arrows (handled by the select) move it.
+  const [highlighted, setHighlighted] = useState<string | null>(null);
 
   // Memoize filtered assets to prevent unnecessary recalculations
-  const filteredAssets = useMemo(() => {
-    if (!searchTerm) {
-      // Show only first 10 by default (already sorted)
-      return assetsWithBalanceInfo.slice(0, 10);
+  const filteredAssets = useMemo(
+      () => filterAssets(assetsWithBalanceInfo, searchTerm),
+      [searchTerm, assetsWithBalanceInfo]
+  );
+
+  const onSearchChange = (term: string) => {
+    setSearchTerm(term);
+    setHighlighted(filterAssets(assetsWithBalanceInfo, term)[0]?.denom ?? null);
+  };
+
+  // The search box sits inside the select's list, whose key handler picks the highlighted row on
+  // Enter (and on Space). Space must type a space, and Enter with no row must do nothing (the
+  // select would still close).
+  const onSearchKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === ' ') {
+      e.stopPropagation();
+      return;
     }
-
-    // When searching, filter and show up to 20 results
-    const filtered = assetsWithBalanceInfo.filter((a) =>
-        a.ticker.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        a.name.toLowerCase().includes(searchTerm.toLowerCase())
-    );
-
-    return filtered.slice(0, 20);
-  }, [searchTerm, assetsWithBalanceInfo]);
+    if (e.key === 'Enter' && !filteredAssets.some((a) => a.denom === highlighted)) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  };
 
   // Memoize collection to prevent flickering on search
   const collection = useMemo(() => {
@@ -108,11 +135,14 @@ const AssetSelector = memo(({
           collection={collection}
           value={[asset.denom]}
           open={isOpen}
+          highlightedValue={highlighted}
+          onHighlightChange={(details) => setHighlighted(details.highlightedValue)}
           positioning={{sameWidth: false, placement: 'bottom-start'}}
           onOpenChange={(details) => {
             setIsOpen(details.open);
             if (!details.open) {
               setSearchTerm('');
+              setHighlighted(null);
             }
           }}
           onValueChange={(details) => {
@@ -181,7 +211,8 @@ const AssetSelector = memo(({
                   aria-label="Search assets"
                   placeholder="Search assets..."
                   value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
+                  onChange={(e) => onSearchChange(e.target.value)}
+                  onKeyDown={onSearchKeyDown}
                   h="40px"
                   pl="34px"
                   borderRadius="10px"
@@ -376,11 +407,12 @@ const swapLayoutStore = createLocalSwapLayoutStore();
 const SPLIT_CARD_GLOW = '0 18px 50px -24px color-mix(in srgb, var(--chakra-colors-app-solid) 35%, transparent)';
 
 export default function SwapPage() {
-  const { denomTicker, getAsset, isVerifiedAsset } = useAssets();
+  const { denomTicker, denomDecimals, getAsset, isVerifiedAsset } = useAssets();
   const { getBalanceByDenom } = useBalances();
   const { pools, poolsData, liquidAssets, isLoading } = useLiquidityPools();
   const {toast} = useToast()
   const {tx, progressTrack} = useBZETx()
+  const {isPaused} = usePausedMessages(['/bze.tradebin.MsgMultiSwap'])
   const {fees: tradingFees, isLoading: tradingFeesLoading} = useTradingFees()
   const {address} = useChain(getChainName())
   const {denomUsdValue, compareValues} = useAssetsValue()
@@ -612,6 +644,14 @@ export default function SwapPage() {
     moduleFee: takerFeeEstimate.resolvedFee,
     receive: swapReceive,
   });
+  const swapFeeLines = buildSwapFeeLines({
+    route: routeResult,
+    amountIn: swapSpend ? toBigNumber(swapSpend.amount) : undefined,
+    payDenom: fromAsset?.denom ?? '',
+    takerFee: takerFeeEstimate.resolvedFee,
+    networkFee: swapGasFee.estimate && {denom: swapGasFee.estimate.denom, amount: swapGasFee.estimate.amount.toFixed(0)},
+    assets: {decimals: denomDecimals, ticker: denomTicker},
+  });
   const hasFeeShortfall = !hasInsufficientBalance && Boolean(fromAmount) && !affordability.canAfford;
 
   // Determine if swap can be submitted
@@ -756,14 +796,14 @@ export default function SwapPage() {
     return prettyAmount(usdValue);
   };
 
-  // Group swap history by exact timestamp (for multi-hop swaps in same transaction)
+  // One entry per swap (the rows of a swap over several pools joined by their transaction hash),
+  // grouped by exact timestamp: the swaps of one block share a tile.
   const groupedSwapHistory = useMemo(() => {
-    const timestampGroups = new Map<string, SwapHistory[]>();
+    const timestampGroups = new Map<string, JoinedSwap[]>();
     if (!swapHistory) return [];
 
-    // Group by exact timestamp
-    swapHistory.forEach((swap) => {
-      const timestampKey = swap.executed_at;
+    joinSwapsByTx(swapHistory).forEach((swap) => {
+      const timestampKey = swap.executedAt;
       if (!timestampGroups.has(timestampKey)) {
         timestampGroups.set(timestampKey, []);
       }
@@ -776,39 +816,45 @@ export default function SwapPage() {
 
   // The history as display rows, shared by the three layouts' renderers.
   const recentSwaps: RecentSwapGroup[] = groupedSwapHistory.map(([timestamp, swaps]) => {
-    const date = new Date(parseInt(timestamp));
+    // The aggregator's executed_at is milliseconds.
+    const executedAt = parseInt(timestamp);
     return {
       key: timestamp,
-      day: date.toLocaleDateString('en-US', {year: 'numeric', month: 'short', day: 'numeric'}),
-      shortDay: date.toLocaleDateString('en-US', {month: 'short', day: 'numeric'}),
-      time: date.toLocaleTimeString('en-US', {hour: '2-digit', minute: '2-digit'}),
-      swaps: swaps.map((swap, idx) => {
-        const isSell = swap.order_type === 'sell';
-        const paidDenom = isSell ? swap.base : swap.quote;
-        const gotDenom = isSell ? swap.quote : swap.base;
-        return {
-          key: `${swap.order_id}-${idx}`,
-          paidAmount: prettyAmount((isSell ? swap.base_volume : swap.quote_volume).toString()),
-          paidTicker: denomTicker(paidDenom),
-          paidLogo: getAsset(paidDenom)?.logo,
-          gotAmount: prettyAmount((isSell ? swap.quote_volume : swap.base_volume).toString()),
-          gotTicker: denomTicker(gotDenom),
-          gotLogo: getAsset(gotDenom)?.logo,
-          pool: `${denomTicker(swap.base)} / ${denomTicker(swap.quote)}`,
-        };
-      }),
+      when: dateTimeText(executedAt),
+      day: dateText(executedAt),
+      time: timeText(executedAt),
+      swaps: swaps.map((swap) => ({
+        key: swap.key,
+        paidAmount: prettyAmount(swap.paidAmount.toString()),
+        paidTicker: denomTicker(swap.paidDenom),
+        paidLogo: getAsset(swap.paidDenom)?.logo,
+        gotAmount: prettyAmount(swap.gotAmount.toString()),
+        gotTicker: denomTicker(swap.gotDenom),
+        gotLogo: getAsset(swap.gotDenom)?.logo,
+        pool: swap.pools.map((p) => `${denomTicker(p.base)} / ${denomTicker(p.quote)}`).join(', '),
+      })),
     };
   });
 
 
   // Home page data: the stat strip and the two short lists under the swap card.
-  const {markets, getMarketData} = useMarkets();
+  const {markets, getMarketData, isLoading: marketsLoading} = useMarkets();
   const {price: bzePrice, hasPrice: hasBzePrice, isLoading: bzePriceLoading} = useAssetPrice(getChainNativeAssetDenom());
 
   const poolsVolume = useMemo(
     () => tradeablePools.reduce((sum, pool) => sum.plus(poolsData?.get(pool.id)?.usdVolume ?? 0), toBigNumber(0)),
     [tradeablePools, poolsData]
   );
+  // The pools' USD volumes are worked out from the prices: wait for the prices and for every
+  // tradeable pool's data. The pools' data is first built before the prices are in and rebuilt a
+  // moment after, so a pool whose two sides now have a price also waits until its data is priced.
+  // A pool whose sides have no price never holds the figure (its volume is $0).
+  const isPriced = (denom: string) => denomUsdValue(denom, toBigNumber(1)).gt(0);
+  const volumeLoading = isLoading || bzePriceLoading ||
+    tradeablePools.some(pool => {
+      const data = poolsData?.get(pool.id);
+      return !data || (!data.isComplete && isPriced(pool.base) && isPriced(pool.quote));
+    });
   const topPools = useMemo(
     () => sortPools(tradeablePools, poolsData ?? new Map(), 'totalLiquidity', 'desc').slice(0, 3),
     [tradeablePools, poolsData]
@@ -950,13 +996,13 @@ export default function SwapPage() {
               >
                 <StatStrip columns={3} css={showOnlyIn(['aligned', 'split'], 'grid')}>
                   <StatCard label="BZE price" value={bzePriceValue} loading={bzePriceLoading} />
-                  <StatCard label="24h volume" value={volumeValue} loading={isLoading} />
+                  <StatCard label="24h volume" value={volumeValue} loading={volumeLoading} />
                   <StatCard label={poolsLabel} value={tradeablePools.length} loading={isLoading} />
                 </StatStrip>
                 <StatFigures
                   figures={[
                     { label: 'BZE price', value: bzePriceValue, loading: bzePriceLoading },
-                    { label: '24h volume', value: volumeValue, loading: isLoading },
+                    { label: '24h volume', value: volumeValue, loading: volumeLoading },
                     { label: poolsLabel, value: tradeablePools.length, loading: isLoading },
                   ]}
                 />
@@ -1111,6 +1157,8 @@ export default function SwapPage() {
                       {usdLine(fromAmount, fromAsset)}
                     </SwapSide>
 
+                    {isPaused && <PausedActionNotice />}
+
                     {/* Swap Button */}
                     <Flex justify="center" position="relative" my="-18px" zIndex="1">
                       <chakra.button
@@ -1249,16 +1297,22 @@ export default function SwapPage() {
                         <SummaryRow label="Price Impact">
                           <PriceImpactBadge percent={routeResult.priceImpact} />
                         </SummaryRow>
-                        <SummaryRow label="Swap Fee">
-                          {routeResult.feesPerHop.length > 0 && uAmountToAmount(routeResult.feesPerHop[0], fromAsset?.decimals ?? 6)} {fromAsset?.ticker || ''}
-                        </SummaryRow>
-                        <FeeEstimateRow
-                          size="sm"
-                          label="Taker Fee"
-                          fee={tradingFees.takerFee}
-                          isLoading={tradingFeesLoading}
-                          description="Fee paid to the network for executing the swap."
-                          txKind={swapSpec}
+                        <SwapFeeSummary
+                          lines={swapFeeLines}
+                          renderRow={({feeKey, label, children}) => feeKey === 'taker'
+                            ? (
+                              // Same estimate as the summary line and the affordability check, with the fee-details dialog.
+                              <FeeEstimateRow
+                                size="sm"
+                                label="Taker Fee"
+                                fee={tradingFees.takerFee}
+                                isLoading={tradingFeesLoading}
+                                description="Fee paid to the network for executing the swap."
+                                txKind={swapSpec}
+                                estimate={takerFeeEstimate}
+                              />
+                            )
+                            : <SummaryRow key={feeKey} label={label}>{children}</SummaryRow>}
                         />
                         <SummaryRow label="Rate">
                           <Flex direction="column" align="flex-end" gap="2px">
@@ -1388,7 +1442,7 @@ export default function SwapPage() {
                       borderRadius="14px"
                       fontSize="16px"
                       fontWeight="700"
-                      disabled={!canSubmit}
+                      disabled={!canSubmit || isPaused}
                       loading={isSubmitting}
                       loadingText={progressTrack || 'Submitting...'}
                       onClick={handleSwapSubmit}
@@ -1447,9 +1501,9 @@ export default function SwapPage() {
             <Grid templateColumns={{ base: 'minmax(0, 1fr)', md: 'repeat(2, minmax(0, 1fr))' }} gap="16px">
               <HgCard p="20px" display="flex" flexDirection="column" gap="6px">
                 <ListHeader title="Top pools" venue="Swap" href="/pools" linkText="All pools →" />
-                {topPools.length === 0 && (
+                {topPools.length === 0 && (isLoading ? <LoadingRows /> : (
                   <chakra.span px="4px" fontSize="14px" color="hg.text.muted">No liquidity pools yet</chakra.span>
-                )}
+                ))}
                 {topPools.map(pool => {
                   const pair = `${denomTicker(pool.base)} / ${denomTicker(pool.quote)}`;
                   const liquidity = poolsData?.get(pool.id)?.usdValue;
@@ -1488,9 +1542,9 @@ export default function SwapPage() {
               </HgCard>
               <HgCard p="20px" display="flex" flexDirection="column" gap="6px">
                 <ListHeader title="Order-book markets" venue="Exchange" href="/exchange" linkText="All markets →" />
-                {topMarkets.length === 0 && (
+                {topMarkets.length === 0 && (marketsLoading ? <LoadingRows /> : (
                   <chakra.span px="4px" fontSize="14px" color="hg.text.muted">No markets yet</chakra.span>
-                )}
+                ))}
                 {topMarkets.map(market => {
                   const pair = `${denomTicker(market.base)} / ${denomTicker(market.quote)}`;
                   const lastPrice = getMarketData(createMarketId(market.base, market.quote))?.last_price;

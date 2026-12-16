@@ -20,15 +20,25 @@ const ASSETS: Record<string, { ticker: string; decimals: number }> = {
 // Every hook the block reads is mocked; the values below are per test.
 const tx = vi.fn();
 const reload = vi.fn();
+const connect = vi.fn();
 const updateBalances = vi.fn();
 let rewards: StakingRewardSDKType[];
 let addressData: AddressRewardsStaking | undefined;
 let prices: Map<string, BigNumber>;
 let balance: BigNumber;
 let status: WalletState = WalletState.Connected;
+let loading = false;
 
+// Message type URLs on the x/circuit disable list (empty unless a test sets it).
+let pausedUrls: string[] = [];
 vi.mock("@bze/bze-ui-kit", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@bze/bze-ui-kit")>()),
+    usePausedMessages: (urls: string[]) => {
+        const paused = urls.filter((url) => pausedUrls.includes(url));
+        return {paused, isPaused: paused.length > 0};
+    },
+    // the DAO notice reads BZE Scan; stake-dialog-dao-notice.test.tsx covers it
+    DaoSourceNotice: () => null,
     useAsset: (denom: string) => ({asset: ASSETS[denom] && {denom, ...ASSETS[denom]}, isLoading: false}),
     useAssetPrice: (denom: string) => ({price: prices.get(denom) ?? new BigNumber(0)}),
     useEpochs: () => ({hourEpochInfo: {current_epoch: "1000"}}),
@@ -44,11 +54,11 @@ vi.mock("@bze/bze-ui-kit", async (importOriginal) => ({
 }));
 
 vi.mock("@interchain-kit/react", () => ({
-    useChain: () => ({status, address: status === WalletState.Connected ? ME : undefined, connect: vi.fn()}),
+    useChain: () => ({status, address: status === WalletState.Connected ? ME : undefined, connect}),
 }));
 
 vi.mock("@/hooks/useRewardsStakingData", () => ({
-    useRewardsStakingData: () => ({rewards, addressData, isLoading: false, reload, rewardsMap: new Map()}),
+    useRewardsStakingData: () => ({rewards, addressData, isLoading: loading, reload, rewardsMap: new Map()}),
 }));
 
 import {TokenSiteTheme} from "../kit";
@@ -83,9 +93,9 @@ const mine = (active: [string, string][], unlocking: [string, string, number][] 
     }]])),
 });
 
-function renderPrograms() {
+function renderPrograms(onProgramsKnown?: (hasRunning: boolean) => void) {
     const user = userEvent.setup();
-    render(<FixedTermPrograms asset={ASSET}/>, {
+    render(<FixedTermPrograms asset={ASSET} onProgramsKnown={onProgramsKnown}/>, {
         wrapper: ({children}: { children: ReactNode }) => (
             <ChakraProvider value={defaultSystem}><TokenSiteTheme kit={DEFAULT_DENOM_BRANDING}>{children}</TokenSiteTheme></ChakraProvider>
         ),
@@ -99,7 +109,9 @@ const buttons = (id: string) => within(card(id)).queryAllByRole("button").map((b
 
 beforeEach(() => {
     vi.clearAllMocks();
+    pausedUrls = [];
     status = WalletState.Connected;
+    loading = false;
     rewards = [
         program("01", {payouts: 30}), // finished
         program("02"), // running, pays BZE
@@ -120,17 +132,49 @@ describe("FixedTermPrograms", () => {
         expect(screen.getByTestId("token-site")).toBeEmptyDOMElement();
     });
 
-    it("shows only the running programs to a visitor, without actions", () => {
+    it("tells the page nothing while the programs load", () => {
+        loading = true;
+        const onProgramsKnown = vi.fn();
+        renderPrograms(onProgramsKnown);
+
+        expect(screen.getByTestId("programs-loading")).toBeInTheDocument();
+        expect(onProgramsKnown).not.toHaveBeenCalled();
+    });
+
+    it("tells the page whether a program staking T still runs", () => {
+        const onProgramsKnown = vi.fn();
+        renderPrograms(onProgramsKnown);
+
+        expect(onProgramsKnown).toHaveBeenLastCalledWith(true);
+    });
+
+    it("tells the page no program runs when the only ones left are finished, even with the viewer in them", () => {
+        rewards = [program("01", {payouts: 30}), program("04", {staking_denom: "ubze", prize_denom: T})];
+        addressData = mine([["01", "2000000000"]]);
+        const onProgramsKnown = vi.fn();
+        renderPrograms(onProgramsKnown);
+
+        expect(cardIds()).toEqual(["program-01"]);
+        expect(onProgramsKnown).toHaveBeenLastCalledWith(false);
+        expect(onProgramsKnown).not.toHaveBeenCalledWith(true);
+    });
+
+    it("shows only the running programs to a visitor, each asking to connect to stake", async () => {
         status = WalletState.Disconnected;
         addressData = mine([["01", "2000000000"]]);
-        renderPrograms();
+        const {user} = renderPrograms();
 
         expect(screen.getByRole("heading", {name: "Fixed-term programs"})).toBeInTheDocument();
         expect(screen.getByTestId("fixed-term-programs")).toHaveTextContent(
             "PAGE you stake here is locked on its own, separate from the holders pool, with the program's own unlock time.",
         );
         expect(cardIds()).toEqual(["program-02", "program-03"]);
-        expect(buttons("02")).toEqual([]);
+        expect(buttons("02")).toEqual(["Connect to stake"]);
+        expect(buttons("03")).toEqual(["Connect to stake"]);
+
+        await user.click(within(card("02")).getByRole("button", {name: "Connect to stake"}));
+        expect(connect).toHaveBeenCalledTimes(1);
+        expect(tx).not.toHaveBeenCalled();
     });
 
     it("titles each card by what it pays in and lists its terms", () => {
@@ -204,6 +248,17 @@ describe("FixedTermPrograms dialog", () => {
         await user.type(screen.getByLabelText("Amount"), "20");
 
         expect(screen.getByRole("alert")).toHaveTextContent("The minimum stake is 50 PAGE");
+        expect(within(screen.getByTestId("stake-dialog-stake")).getByRole("button", {name: "Stake"})).toBeDisabled();
+    });
+
+    it("shows the paused notice and disables Stake when MsgJoinStaking is paused", async () => {
+        pausedUrls = ["/bze.rewards.MsgJoinStaking"];
+        const {user} = renderPrograms();
+
+        await user.click(within(card("02")).getByRole("button", {name: "Stake"}));
+        await user.type(screen.getByLabelText("Amount"), "60");
+
+        expect(screen.getByRole("dialog")).toHaveTextContent("This action is paused on BeeZee for now.");
         expect(within(screen.getByTestId("stake-dialog-stake")).getByRole("button", {name: "Stake"})).toBeDisabled();
     });
 

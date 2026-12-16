@@ -26,6 +26,12 @@ name: docker-publish
 # for this commit; that is fine, a rollback picks a tag from the target's own
 # release history.
 #
+# Never on red CI: the images are built (and deployed) only after the PR
+# checks pass on this very commit. The jobs below call ci.yml (build, test,
+# lint) and every e2e suite as reusable workflows; build-push needs all of
+# them, on a push and on a manual run alike. Those workflows keep their own
+# pull_request trigger and check names.
+#
 # After a successful push each job dispatches the deploy repo's `deploy`
 # workflow for its target and waits for it: a failed release on the server =
 # red job here. A manual run builds the apps picked in its `apps` input
@@ -59,8 +65,37 @@ concurrency:
 
 env:
   DEPLOY_REPO: bze-alphateam/bze-deploy
+  # Apps whose deploy targets exist on the server: only these are dispatched to the deploy
+  # repo (the image of any other app is still built and pushed). To start deploying an app,
+  # add its dir here.
+  DEPLOYABLE_APPS: '["dex","burner","staking","factory","communities","dao"]'
+  # Deployable apps that go to testnet only: a main push still builds and pushes their
+  # mainnet image but does not dispatch it. Empty: dao.getbze.com is live on mainnet (a
+  # Coming soon page until the develop -> main promotion brings the real app).
+  TESTNET_ONLY_APPS: '[]'
 
 jobs:
+  # The checks: the same workflows that gate a PR, run on this commit.
+  ci:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+
+  e2e-communities:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/e2e-communities.yml
+
+  e2e-factory:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/e2e-factory.yml
+
+  e2e-dao:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/e2e-dao.yml
+
   changes:
     runs-on: ubuntu-latest
     permissions:
@@ -104,7 +139,7 @@ jobs:
         run: .github/scripts/changed-apps.sh
 
   build-push:
-    needs: changes
+    needs: [changes, ci, e2e-communities, e2e-factory, e2e-dao]
     if: needs.changes.outputs.matrix != '[]'
     runs-on: ubuntu-latest
     strategy:
@@ -145,25 +180,38 @@ jobs:
           persist-credentials: false
 
       - name: Check build env is present
+        id: buildenv
         env:
           BUILD_ENV: deploy/${{ steps.vars.outputs.deploy_dir }}/build.env
-        # presence and shape only — the file is never printed
+          DEPLOYABLE: ${{ contains(fromJSON(env.DEPLOYABLE_APPS), matrix.app) }}
+        # presence and shape only — the file is never printed. An app that is not deployable yet
+        # (see DEPLOYABLE_APPS) may have no build.env in the deploy repo: its image is skipped
+        # until the target exists; for every other app a missing file is an error.
         run: |
           if [ ! -s "$BUILD_ENV" ]; then
-            echo "::error::$BUILD_ENV is missing or empty in the deploy repo"
-            exit 1
+            if [ "$DEPLOYABLE" = "true" ]; then
+              echo "::error::$BUILD_ENV is missing or empty in the deploy repo"
+              exit 1
+            fi
+            echo "::warning::$BUILD_ENV is not in the deploy repo yet, skipping the image of an app that is not deployable yet"
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
+          echo "present=true" >> "$GITHUB_OUTPUT"
           echo "using $BUILD_ENV ($(grep -c '^NEXT_PUBLIC_' "$BUILD_ENV") NEXT_PUBLIC_* values)"
 
       - uses: docker/setup-buildx-action@v3
+        if: steps.buildenv.outputs.present == 'true'
 
       - uses: docker/login-action@v3
+        if: steps.buildenv.outputs.present == 'true'
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - uses: docker/build-push-action@v6
+        if: steps.buildenv.outputs.present == 'true'
         with:
           context: .
           file: docker/prod/Dockerfile
@@ -176,6 +224,7 @@ jobs:
           tags: ghcr.io/${{ github.repository_owner }}/bze-dapp-${{ matrix.app }}:${{ steps.vars.outputs.tag }}
 
       - name: Summary
+        if: steps.buildenv.outputs.present == 'true'
         run: echo "Pushed ghcr.io/${{ github.repository_owner }}/bze-dapp-${{ matrix.app }}:${{ steps.vars.outputs.tag }}" >> "$GITHUB_STEP_SUMMARY"
 
       # `gh workflow run` returns no run id, so the run is found by its title
@@ -183,8 +232,13 @@ jobs:
       # created after this dispatch (minus a minute of clock skew). Waiting on
       # it makes a failed release on the server a red job here.
       - name: Deploy (dispatch the deploy repo's workflow and wait for it)
-        # a manual run deploys only from the two deploy branches
-        if: github.event_name == 'push' || (inputs.deploy && (github.ref_name == 'main' || github.ref_name == 'develop'))
+        # a manual run deploys only from the two deploy branches, and only apps in DEPLOYABLE_APPS
+        # (on main, minus TESTNET_ONLY_APPS)
+        if: >-
+          steps.buildenv.outputs.present == 'true'
+          && contains(fromJSON(env.DEPLOYABLE_APPS), matrix.app)
+          && !(steps.vars.outputs.flavor == 'mainnet' && contains(fromJSON(env.TESTNET_ONLY_APPS), matrix.app))
+          && (github.event_name == 'push' || (inputs.deploy && (github.ref_name == 'main' || github.ref_name == 'develop')))
         id: deploy
         env:
           GH_TOKEN: ${{ secrets.DEPLOY_REPO_TOKEN }}

@@ -16,6 +16,7 @@ import {
     useBZETx,
     useCanAffordTx,
     useMaxSpendable,
+    networkFeeText,
 } from "@bze/bze-ui-kit";
 
 import {useNextBurning} from "@/hooks/useNextBurning";
@@ -77,7 +78,7 @@ export function BurnForm({asset, onDone, onConnect}: BurnFormProps) {
     if (!connected) {
         return (
             <Flex direction="column" gap="16px" data-testid="burn-connect-prompt">
-                <chakra.p m="0" color={ts.muted} lineHeight="1.55">Connect a wallet to burn {asset.ticker}.</chakra.p>
+                <chakra.p m="0" color={ts.muted} lineHeight="1.55">Connect your wallet to burn {asset.ticker}.</chakra.p>
                 <TsButton variant="primary" minH="52px" fontSize="16px" onClick={() => (onConnect ? onConnect() : connect())}>
                     Connect wallet
                 </TsButton>
@@ -161,7 +162,7 @@ export function BurnForm({asset, onDone, onConnect}: BurnFormProps) {
             {ready && afford.gasFee.displayAmount.gt(0) && (
                 <Flex justify="space-between" gap="12px" fontSize="14px" px="4px">
                     <chakra.span color={ts.muted}>Network fee</chakra.span>
-                    <chakra.span fontWeight={600} fontVariantNumeric="tabular-nums">≈ {walletAmount(afford.gasFee.displayAmount)} {afford.gasFee.ticker}</chakra.span>
+                    <chakra.span fontWeight={600} fontVariantNumeric="tabular-nums">{networkFeeText({amount: walletAmount(afford.gasFee.displayAmount), ticker: afford.gasFee.ticker})}</chakra.span>
                 </Flex>
             )}
 

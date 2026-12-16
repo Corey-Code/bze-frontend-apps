@@ -18,6 +18,13 @@ describe("slippage presets", () => {
     });
 });
 
+describe("default slippage", () => {
+    it("is the ui-kit's shared 1%", () => {
+        expect(DEFAULT_SLIPPAGE).toBe(1);
+        expect(normalizeSlippage(undefined)).toBe(1);
+    });
+});
+
 describe("normalizeSlippage", () => {
     it("keeps a stored value inside the accepted range", () => {
         expect(normalizeSlippage(0.1)).toBe(0.1);
@@ -64,7 +71,7 @@ describe("minimumSwapOutput", () => {
         expect(minimumSwapOutput(new BigNumber(999), 2)!.toFixed()).toBe("979");
     });
 
-    it("sends exactly the chain's whole-unit output at 0 % slippage", () => {
+    it("sends exactly the chain's whole-unit output at 0% slippage", () => {
         expect(minimumSwapOutput(new BigNumber("154909.8"), 0)!.toFixed()).toBe("154909");
         expect(minimumSwapOutput(new BigNumber(154909), 0)!.toFixed()).toBe("154909");
     });

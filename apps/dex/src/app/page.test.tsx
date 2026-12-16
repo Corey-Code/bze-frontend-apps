@@ -1,11 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { ReactNode } from "react";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { ChakraProvider, defaultSystem } from "@chakra-ui/react";
 import BigNumber from "bignumber.js";
 import type { Asset } from "@bze/bze-ui-kit";
 import type { LiquidityPoolSDKType } from "@bze/bzejs/bze/tradebin/store";
-import { createAmmRouter, prettyAmount, setInLocalStorage } from "@bze/bze-ui-kit";
+import { createAmmRouter, prettyAmount, setInLocalStorage, shortNumberFormat } from "@bze/bze-ui-kit";
 import { exactOutputOvershoot, quoteExactInput, quoteExactOutput } from "@/lib/swap-quote";
 import { rulesFor } from "@/test-support/css-rules";
 
@@ -21,12 +22,20 @@ const mocks = vi.hoisted(() => ({
     pools: [] as unknown[],
     markets: [] as unknown[],
     halted: new Set<string>(),
+    // Message type URLs on the x/circuit disable list.
+    paused: [] as string[],
     balances: new Map<string, BigNumber>(),
     usdPrices: new Map<string, BigNumber>(),
     // A plain number: BigNumber is not imported yet when vi.hoisted runs.
     bzePrice: 0,
     // The taker fee useFeeEstimate resolves (in the denom the chain takes it in).
     takerFee: undefined as { denom: string; amount: string } | undefined,
+    // What getAddressSwapHistory returns for the connected wallet.
+    swapHistory: [] as unknown[],
+    // The pools' data (by pool id) and whether the pools / markets are still loading.
+    poolsData: new Map<string, unknown>(),
+    poolsLoading: false,
+    marketsLoading: false,
 }));
 
 vi.mock("@interchain-kit/react", () => ({
@@ -42,6 +51,8 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => {
         ticker: "BZE",
         isNative: true,
         isLoading: false,
+        // The network fee the summary shows: 0.02 BZE.
+        estimate: { denom: "ubze", amount: new BigNumber(20000) },
     };
     // One reference across renders, like the real hook's callbacks: the page's router is memoised
     // on them, so a new function per render would hide anything the router keeps between quotes.
@@ -63,7 +74,7 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => {
             assetsBalances: [],
             isLoading: false,
         }),
-        useLiquidityPools: () => ({ pools: mocks.pools, liquidAssets: mocks.liquidAssets, isLoading: false }),
+        useLiquidityPools: () => ({ pools: mocks.pools, liquidAssets: mocks.liquidAssets, poolsData: mocks.poolsData, isLoading: mocks.poolsLoading }),
         useHaltedDenoms: () => ({
             haltedDenoms: mocks.halted,
             isDenomHalted,
@@ -71,6 +82,10 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => {
             isMarketHalted: () => false,
             isLoading: false,
         }),
+        usePausedMessages: (urls: string[]) => {
+            const paused = urls.filter(u => mocks.paused.includes(u));
+            return { paused, isPaused: paused.length > 0 };
+        },
         useToast: () => ({ toast: { error: vi.fn(), success: vi.fn() } }),
         useBZETx: () => ({ tx: mocks.tx, progressTrack: "" }),
         // Same contract as the real hook: USD price per whole token, amount in base (micro) units.
@@ -96,15 +111,26 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => {
             mocks.useCanAffordTx(input);
             return { canAfford: true, shortfalls: [], shortOnFees: false, message: "", gasFee: zeroGas, isLoading: false };
         },
-        getAddressSwapHistory: async () => [],
+        getAddressSwapHistory: async () => mocks.swapHistory,
         // The home page's market list and BZE price; empty here, the swap card is under test.
-        useMarkets: () => ({ markets: mocks.markets, getMarketData: () => undefined, isLoading: false }),
+        useMarkets: () => ({ markets: mocks.markets, getMarketData: () => undefined, isLoading: mocks.marketsLoading }),
         useAssetPrice: () => ({ price: new BigNumber(mocks.bzePrice), hasPrice: mocks.bzePrice > 0, isLoading: false }),
-        FeeEstimateRow: () => null,
+        // Stands for the row and its fee-details dialog: shows the label and the estimate it was given.
+        FeeEstimateRow: ({ label, estimate }: { label: string; estimate?: { resolvedFee?: { denom: string; amount: string } } }) => (
+            <div><span>{label}</span><span>{estimate?.resolvedFee ? `${estimate.resolvedFee.amount} ${estimate.resolvedFee.denom}` : "no estimate"}</span></div>
+        ),
     };
 });
 
 import SwapPage from "./page";
+
+// jsdom lacks what the asset picker's Select (zag + floating-ui) touches when it opens, also in
+// animation frames that run after a test ends: stub them for the whole file.
+if (typeof globalThis.ResizeObserver === "undefined") {
+    globalThis.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver;
+}
+Element.prototype.scrollTo ??= function scrollTo() {};
+Element.prototype.scrollIntoView ??= function scrollIntoView() {};
 
 function makeAsset(ticker: string, denom: string): Asset {
     return {
@@ -195,8 +221,49 @@ beforeEach(() => {
     mocks.pools = [];
     mocks.markets = [];
     mocks.halted = new Set();
+    mocks.paused = [];
     mocks.bzePrice = 0;
+    mocks.swapHistory = [];
+    mocks.poolsData = new Map();
+    mocks.poolsLoading = false;
+    mocks.marketsLoading = false;
     localStorage.clear();
+});
+
+describe("Swap page fee summary", () => {
+    const row = (label: string) => screen.getByText(label).parentElement as HTMLElement;
+
+    it("shows the swap fee, the DEX fee and the network fee, each in its own token", () => {
+        setupBzeUsdc();
+        mocks.takerFee = { denom: "uusdc", amount: "250000" };
+        renderSwap();
+        fireEvent.change(fromInput(), { target: { value: "1000" } });
+
+        // 0.3 % of the 1000 BZE sold, in BZE; one pool, so no pool count.
+        expect(row("Swap Fee").textContent).toMatch(/≈ (2\.99\d*|3) ubze$/);
+        // The row (with its details dialog) is handed the page's own estimate, the one the summary line is built from.
+        expect(row("Taker Fee")).toHaveTextContent("250000 uusdc");
+        expect(row("Network fee")).toHaveTextContent("up to 0.02 ubze");
+    });
+
+    it("totals the pool fees of every hop in the sold token and counts the pools", () => {
+        // ATOM sorts first, so ATOM is sold; it reaches BZE through USDC (two 0.3 % pools).
+        mocks.liquidAssets = [makeAsset("ATOM", "uatom"), makeAsset("BZE", "ubze")];
+        mocks.pools = [bzeUsdcPool(), pool("2", "uusdc", "uatom", "1000000000", "100000000")];
+        mocks.balances.set("uatom", new BigNumber(1000).shiftedBy(6));
+        mocks.balances.set("ubze", new BigNumber(10).shiftedBy(6));
+        mocks.useMaxSpendable.mockImplementation((denom: string) => ({ amount: new BigNumber(1000).shiftedBy(6), inputValue: "1000", isLoading: false, denom }));
+        renderSwap();
+        fireEvent.change(fromInput(), { target: { value: "1" } });
+
+        const text = row("Swap Fee").textContent ?? "";
+        expect(text).toContain("(2 pools)");
+        expect(text).toContain("uatom");
+        // Two 0.3 % hops of 1 ATOM: just under 0.006 (the mocked ticker is the denom), which the first hop alone (0.003) is not.
+        const amount = Number(/≈ ([\d.]+) uatom/.exec(text)?.[1]);
+        expect(amount).toBeGreaterThan(0.0058);
+        expect(amount).toBeLessThan(0.006);
+    });
 });
 
 describe("Swap page Max button", () => {
@@ -264,6 +331,88 @@ describe("Swap page Max button", () => {
 
         fireEvent.click(screen.getByRole("button", { name: "Max" }));
         expect(fromInput().value).toBe("9.9955");
+    });
+});
+
+describe("Swap page asset picker keyboard", () => {
+    // BZE and USDC are held (so BZE is "from", USDC "to"); VDL is listed but not held.
+    beforeEach(() => {
+        setupBzeUsdc();
+        mocks.liquidAssets = [...mocks.liquidAssets, makeAsset("VDL", "uvdl")];
+    });
+
+    /** The "from" picker's trigger: it shows the picked ticker. */
+    const fromTrigger = () => screen.getAllByRole("combobox")[0];
+    async function openFromPicker() {
+        const user = userEvent.setup();
+        renderSwap();
+        expect(fromTrigger()).toHaveTextContent("BZE");
+        await user.click(fromTrigger());
+        return { user, search: await screen.findByRole("textbox", { name: "Search assets" }) };
+    }
+
+    it("highlights the first match while typing, and Enter picks it", async () => {
+        const { user, search } = await openFromPicker();
+
+        await user.type(search, "VDL");
+        expect(screen.getByRole("option", { name: /VDL/ })).toHaveAttribute("data-highlighted");
+        await user.keyboard("{Enter}");
+
+        expect(fromTrigger()).toHaveTextContent("VDL");
+    });
+
+    it("moves the highlight with the arrows before Enter", async () => {
+        const { user, search } = await openFromPicker();
+
+        // "token" matches all three, in the list order BZE, USDC, VDL.
+        await user.type(search, "token");
+        expect(screen.getByRole("option", { name: /BZE/ })).toHaveAttribute("data-highlighted");
+        // One key at a time, each step seen before the next: the select works out the next row from
+        // the highlight the page holds, so a second arrow sent before the first one's highlight is
+        // back in the select would start from BZE again.
+        await user.keyboard("{ArrowDown}");
+        await waitFor(() => expect(screen.getByRole("option", { name: /USDC/ })).toHaveAttribute("data-highlighted"));
+        await user.keyboard("{ArrowDown}");
+        await waitFor(() => expect(screen.getByRole("option", { name: /VDL/ })).toHaveAttribute("data-highlighted"));
+        expect(screen.getByRole("option", { name: /USDC/ })).not.toHaveAttribute("data-highlighted");
+        await user.keyboard("{Enter}");
+
+        expect(fromTrigger()).toHaveTextContent("VDL");
+    });
+
+    it("does nothing on Enter when no row matches", async () => {
+        const { user, search } = await openFromPicker();
+
+        await user.type(search, "zzz");
+        expect(screen.getByText("No assets found")).toBeInTheDocument();
+        await user.keyboard("{Enter}");
+
+        expect(screen.getByRole("textbox", { name: "Search assets" })).toBeInTheDocument();
+        expect(fromTrigger()).toHaveTextContent("BZE");
+    });
+
+    it("forgets the last search's highlight when it closes: Enter after reopening keeps the coin", async () => {
+        const { user, search } = await openFromPicker();
+
+        await user.type(search, "VDL");
+        // Closed by its trigger, nothing picked.
+        await user.click(fromTrigger());
+        expect(fromTrigger()).toHaveTextContent("BZE");
+
+        await user.click(fromTrigger());
+        await screen.findByRole("textbox", { name: "Search assets" });
+        await user.keyboard("{Enter}");
+
+        expect(fromTrigger()).not.toHaveTextContent("VDL");
+    });
+
+    it("types a space into the search instead of picking a row", async () => {
+        const { user, search } = await openFromPicker();
+
+        await user.type(search, "VDL ");
+
+        expect(search).toHaveValue("VDL ");
+        expect(fromTrigger()).toHaveTextContent("BZE");
     });
 });
 
@@ -478,12 +627,12 @@ describe("Swap page quoting", () => {
         expect(msg.value.routes).toEqual(["1"]);
         expect(msg.value.input).toEqual({ denom: "ubze", amount: soldMicro.toFixed(0) });
         expect(msg.value.minOutput.denom).toBe("uusdc");
-        // Default slippage is 0.5 % under the chain's whole-unit output for the sold amount, rounded
+        // Default slippage is 1 % under the chain's whole-unit output for the sold amount, rounded
         // down; the quote reaches at least the 0.1 USDC typed.
         const chainOut = quoteExactInput(createAmmRouter([bzeUsdcPool()]), "ubze", "uusdc", soldMicro)!.amountOut;
         expect(chainOut.isInteger()).toBe(true);
         expect(chainOut.gte(100000)).toBe(true);
-        expect(msg.value.minOutput.amount).toBe(chainOut.multipliedBy(0.995).integerValue(BigNumber.ROUND_FLOOR).toFixed());
+        expect(msg.value.minOutput.amount).toBe(chainOut.multipliedBy(0.99).integerValue(BigNumber.ROUND_FLOOR).toFixed());
         expect(fromInput().value).toBe("");
         expect(toInput().value).toBe("");
     });
@@ -589,7 +738,7 @@ describe("Swap page quoting", () => {
 
             // Only CTL has a price, so the one USD line is the one under To.
             expect(usdLines()[0].textContent).toBe(realUsd());
-            expect(usdLines()[0].textContent).not.toBe("≈ $0.012800 USD");
+            expect(usdLines()[0].textContent).not.toBe("≈ $0.0128 USD");
 
             fireEvent.blur(toInput());
             expect(usdLines()[0].textContent).toBe(realUsd());
@@ -638,7 +787,7 @@ describe("Swap page quoting", () => {
             expect(msg.value.input).toEqual({ denom: "uusdc", amount: "500" });
             expect(msg.value.minOutput).toEqual({
                 denom: "uctl",
-                amount: dustQuote().amountOut.multipliedBy(0.995).integerValue(BigNumber.ROUND_FLOOR).toFixed(),
+                amount: dustQuote().amountOut.multipliedBy(0.99).integerValue(BigNumber.ROUND_FLOOR).toFixed(),
             });
         });
 
@@ -779,7 +928,7 @@ describe("Swap page slippage", () => {
         renderSwap();
         fireEvent.change(fromInput(), { target: { value: "1000" } });
 
-        expect(screen.getByText(/0\.5% max slippage/)).toBeInTheDocument();
+        expect(screen.getByText(/1% max slippage/)).toBeInTheDocument();
     });
 
     it("toggles the editor from the summary line", () => {
@@ -809,6 +958,76 @@ describe("Swap home order-book markets list", () => {
     });
 });
 
+describe("Swap home while it loads", () => {
+    const volumeCard = () => screen.getAllByTestId("stat-card")[1];
+    /** One pool's data; `isComplete` says whether both sides had a price when it was worked out. */
+    const poolData = (usdVolume: number, isComplete: boolean) => ({ usdVolume: new BigNumber(usdVolume), usdValue: new BigNumber(0), isComplete });
+
+    it("shows loading rows, not \"No…\" texts, and a shimmering 24h volume until the pools and markets load", () => {
+        mocks.poolsLoading = true;
+        mocks.marketsLoading = true;
+        renderSwap();
+
+        expect(screen.queryByText("No liquidity pools yet")).not.toBeInTheDocument();
+        expect(screen.queryByText("No markets yet")).not.toBeInTheDocument();
+        expect(screen.getAllByTestId("list-loading")).toHaveLength(2);
+        expect(volumeCard()).toHaveTextContent("24h volume");
+        expect(volumeCard()).toHaveAttribute("aria-busy", "true");
+    });
+
+    it("shows the \"No…\" texts once loaded with nothing to list", () => {
+        renderSwap();
+
+        expect(screen.getByText("No liquidity pools yet")).toBeInTheDocument();
+        expect(screen.getByText("No markets yet")).toBeInTheDocument();
+        expect(screen.queryByTestId("list-loading")).not.toBeInTheDocument();
+    });
+
+    it("keeps the 24h volume shimmering until the pools' data is in, then shows the sum", () => {
+        setupBzeUsdc();
+        mocks.bzePrice = 0.0002;
+        const { rerender } = renderSwap();
+
+        expect(volumeCard()).toHaveAttribute("aria-busy", "true");
+        expect(volumeCard()).not.toHaveTextContent("$0");
+
+        mocks.poolsData = new Map([["1", poolData(1234, true)]]);
+        rerender(<SwapPage />);
+
+        expect(volumeCard()).not.toHaveAttribute("aria-busy");
+        expect(volumeCard()).toHaveTextContent(`$${shortNumberFormat(new BigNumber(1234))}`);
+    });
+
+    it("keeps shimmering while a priceable pool's data was built before the prices came in", () => {
+        setupBzeUsdc();
+        mocks.bzePrice = 0.0002;
+        // Both sides have a price now, but the pool's data still dates from before the prices.
+        mocks.usdPrices.set("ubze", new BigNumber("0.0002"));
+        mocks.usdPrices.set("uusdc", new BigNumber(1));
+        mocks.poolsData = new Map([["1", poolData(0, false)]]);
+        const { rerender } = renderSwap();
+
+        expect(volumeCard()).toHaveAttribute("aria-busy", "true");
+        expect(volumeCard()).not.toHaveTextContent("$0");
+
+        mocks.poolsData = new Map([["1", poolData(1234, true)]]);
+        rerender(<SwapPage />);
+
+        expect(volumeCard()).not.toHaveAttribute("aria-busy");
+        expect(volumeCard()).toHaveTextContent(`$${shortNumberFormat(new BigNumber(1234))}`);
+    });
+
+    it("ends the shimmer when the pools' data is in but no pool could be priced", () => {
+        setupBzeUsdc();
+        mocks.bzePrice = 0.0002;
+        mocks.poolsData = new Map([["1", poolData(0, false)]]);
+        renderSwap();
+
+        expect(volumeCard()).not.toHaveAttribute("aria-busy");
+        expect(volumeCard()).toHaveTextContent("$0");
+    });
+});
+
 describe("Swap page BZE price tile", () => {
     it("shows the full price from md and 4 significant digits on a phone, so it fits one line", () => {
         mocks.bzePrice = 0.764577;
@@ -831,9 +1050,9 @@ describe("Swap page USD values", () => {
 
         // 847 BZE at $0.0002 is $0.1694; the bug priced it as 0.000847 BZE ($0.000000).
         const [fromUsd, toUsd] = usdLines();
-        expect(fromUsd.textContent).toBe("≈ $0.169400 USD");
+        expect(fromUsd.textContent).toBe("≈ $0.169 USD");
         // At $1 per USDC the bought side is worth exactly its displayed amount.
-        expect(toUsd.textContent).toBe(`≈ $${new BigNumber(toInput().value).toFixed(6)} USD`);
+        expect(toUsd.textContent).toBe(`≈ $${prettyAmount(new BigNumber(toInput().value))} USD`);
     });
 
     it("shows no USD value for an asset without a price", () => {
@@ -930,3 +1149,127 @@ describe("Swap page top layouts", () => {
     });
 });
 
+
+describe("Swap page with the swap message paused", () => {
+    it("shows the paused notice and disables Swap when MsgMultiSwap is on the disable list", () => {
+        setupBzeUsdc();
+        mocks.paused = ["/bze.tradebin.MsgMultiSwap"];
+        renderSwap();
+        fireEvent.change(fromInput(), { target: { value: "1" } });
+
+        expect(toInput().value).not.toBe("");
+        expect(screen.getByText("This action is paused on BeeZee for now.")).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Swap" })).toBeDisabled();
+    });
+
+    it("ignores other paused message types", () => {
+        setupBzeUsdc();
+        mocks.paused = ["/bze.tradebin.MsgCreateOrder"];
+        renderSwap();
+        fireEvent.change(fromInput(), { target: { value: "1" } });
+
+        expect(screen.queryByText("This action is paused on BeeZee for now.")).toBeNull();
+        expect(screen.getByRole("button", { name: "Swap" })).toBeEnabled();
+    });
+});
+
+describe("Your Recent Swaps", () => {
+    /** One aggregator swap row; executed_at is milliseconds. */
+    function swapAt(executedAt: number, orderId = 1) {
+        return {
+            order_id: orderId, price: "0.0002", base_volume: "100", quote_volume: "0.02", executed_at: String(executedAt),
+            order_type: "sell", maker: "bze1maker", taker: "bze1test", pool_id: "1", base: "ubze", quote: "uusdc",
+        };
+    }
+
+    // Timestamps are built from local fields, so the expected text holds in every time zone.
+    // A table and B lines print the full date-time; the C-3 tiles print the day as a heading and
+    // only the time on each tile. All three are in the DOM (two hidden by CSS).
+    it("shows each swap's date-time as one local 24 h text, with the year when it is not this year", async () => {
+        setupBzeUsdc();
+        mocks.swapHistory = [swapAt(new Date(2025, 11, 3, 23, 31).getTime())];
+        renderSwap();
+
+        expect(await screen.findAllByText("3 Dec 2025, 23:31")).toHaveLength(2);
+        expect(screen.getAllByText("3 Dec 2025")).toHaveLength(1);
+        expect(screen.getAllByText("23:31")).toHaveLength(1);
+        expect(screen.queryByText(/Dec 3/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/11:31 PM/)).not.toBeInTheDocument();
+    });
+
+    it("leaves the year out for a swap from this year", async () => {
+        setupBzeUsdc();
+        mocks.swapHistory = [swapAt(new Date(new Date().getFullYear(), 2, 5, 9, 7).getTime())];
+        renderSwap();
+
+        expect(await screen.findAllByText("5 Mar, 09:07")).toHaveLength(2);
+        expect(screen.getAllByText("5 Mar")).toHaveLength(1);
+        expect(screen.getAllByText("09:07")).toHaveLength(1);
+    });
+
+    it("C-3: one heading per day, and the tiles under it show only the time", async () => {
+        setupBzeUsdc();
+        mocks.swapHistory = [
+            swapAt(new Date(2025, 11, 4, 8, 15).getTime(), 3),
+            swapAt(new Date(2025, 11, 3, 23, 31).getTime(), 2),
+            swapAt(new Date(2025, 11, 3, 10, 2).getTime(), 1),
+        ];
+        renderSwap();
+
+        expect(await screen.findAllByText("4 Dec 2025")).toHaveLength(1);
+        expect(screen.getAllByText("3 Dec 2025")).toHaveLength(1);
+        for (const time of ["08:15", "23:31", "10:02"]) {
+            expect(screen.getAllByText(time)).toHaveLength(1);
+        }
+        // The heading comes before its day's tiles.
+        const heading = screen.getByText("3 Dec 2025");
+        const tile = screen.getByText("10:02");
+        expect(heading.compareDocumentPosition(tile) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    describe("a swap over several pools", () => {
+        const HASH = "8F3A0C2E5B7D9146A1C3E5F7092B4D6F8A1C3E5F7092B4D6F8A1C3E5F7092B4D";
+        const at = new Date(2025, 11, 3, 23, 31).getTime();
+        /** 1 CTR → 0.5 BZE on CTR/BZE, then 0.5 BZE → 130.742 VDL on VDL/BZE; newest (last hop) first, like Scan. */
+        function hops(extra: Record<string, unknown> = {}) {
+            return [
+                { ...swapAt(at, 42), order_type: "buy", base: "uvdl", quote: "ubze", base_volume: "130.742", quote_volume: "0.5", pool_id: "uvdl_ubze", ...extra },
+                { ...swapAt(at, 41), order_type: "sell", base: "uctr", quote: "ubze", base_volume: "1", quote_volume: "0.5", pool_id: "uctr_ubze", ...extra },
+            ];
+        }
+        /** B's line for one swap: "paid → got". */
+        const line = (text: string) => screen.queryAllByText((_, el) => el?.tagName === "SPAN" && el.textContent === text);
+
+        it("joins the rows of one transaction into one swap: first input to last output", async () => {
+            setupBzeUsdc();
+            mocks.swapHistory = hops({ tx_hash: HASH });
+            renderSwap();
+
+            expect(await screen.findAllByText("3 Dec 2025, 23:31")).toHaveLength(2);
+            expect(line("1 uctr → 130.742 uvdl")).toHaveLength(1);
+            expect(screen.queryAllByText(/0\.5 ubze/)).toHaveLength(0);
+            // A's Pool cell names both pools, first hop first.
+            expect(screen.getByText("uctr / ubze, uvdl / ubze")).toBeInTheDocument();
+        });
+
+        it("still shows one entry per row when the server sends no hash", async () => {
+            setupBzeUsdc();
+            mocks.swapHistory = hops();
+            renderSwap();
+
+            expect(await screen.findAllByText("3 Dec 2025, 23:31")).toHaveLength(4);
+            expect(line("0.5 ubze → 130.742 uvdl")).toHaveLength(1);
+            expect(line("1 uctr → 0.5 ubze")).toHaveLength(1);
+            expect(line("1 uctr → 130.742 uvdl")).toHaveLength(0);
+        });
+
+        it("never joins rows whose hash is empty", async () => {
+            setupBzeUsdc();
+            mocks.swapHistory = hops({ tx_hash: "" });
+            renderSwap();
+
+            expect(await screen.findAllByText("3 Dec 2025, 23:31")).toHaveLength(4);
+            expect(line("1 uctr → 130.742 uvdl")).toHaveLength(0);
+        });
+    });
+});

@@ -16,6 +16,7 @@ import {
     getExplorerBaseURL,
     useToast,
 } from '@bze/bze-ui-kit'
+import { TokenDisc } from '@/components/ui/token-disc'
 import { TrustBadge } from '@/components/ui/trust-badge'
 import { StatBox } from '@/components/workspace/stat-box'
 import { TOKENS_PATH } from '@/lib/tokens-directory'
@@ -29,16 +30,20 @@ export interface HeaderStats {
     /** Undefined without a wallet: the stat is left out. */
     held?: React.ReactNode;
     staked: React.ReactNode;
+    /** A line under the staked total (whether the token has a compounded reward). */
+    stakedHint?: React.ReactNode;
 }
 
 /**
  * The token page's band: breadcrumb, identity with the trust badge and the one owner badge, the denom
  * with copy, the stats and the links to the token's pages in other BZE apps.
  */
-export function TokenHeader({ asset, admin, isAdminLoading, badge, stats }: {
+export function TokenHeader({ asset, admin, mintable, isAdminLoading, badge, stats }: {
     asset: Asset;
     /** The live admin (address, '' renounced, undefined unknown) for the trust badge. */
     admin: string | undefined;
+    /** Whether minting is still on; undefined with an unknown admin. */
+    mintable: boolean | undefined;
     /** The admin query is still running: no trust badge yet. */
     isAdminLoading: boolean;
     /** "Created by you · you are admin" and friends; undefined shows none. */
@@ -68,7 +73,7 @@ export function TokenHeader({ asset, admin, isAdminLoading, badge, stats }: {
 
                     <HStack gap="16px" align="start">
                         <Box flexShrink={0} borderRadius="full" boxShadow="0 0 0 2px {colors.app.border}">
-                            <TokenLogo src={asset.logo} symbol={asset.ticker} size="14" circular={true} />
+                            <TokenLogo src={asset.logo} symbol={asset.ticker} size="14" circular={true} customFallback={<TokenDisc ticker={asset.ticker} size={56} />} />
                         </Box>
                         <VStack align="start" gap="6px" minW={0} flex="1">
                             <HStack gap="10px" flexWrap="wrap">
@@ -76,24 +81,25 @@ export function TokenHeader({ asset, admin, isAdminLoading, badge, stats }: {
                                     {asset.name}
                                 </Text>
                                 <Text fontSize="16px" color="fg.muted">{asset.ticker}</Text>
-                                {!isAdminLoading && <TrustBadge admin={admin} />}
+                                {!isAdminLoading && <TrustBadge admin={admin} mintable={mintable} />}
+                                {badge && (
+                                    <chakra.span
+                                        fontSize="12px"
+                                        fontWeight="600"
+                                        px="10px"
+                                        py="3px"
+                                        borderRadius="hg.pill"
+                                        color="hg.link"
+                                        bg="app.subtle"
+                                        borderWidth="1px"
+                                        borderColor="app.border"
+                                        whiteSpace="nowrap"
+                                        data-testid="owner-badge"
+                                    >
+                                        {badge}
+                                    </chakra.span>
+                                )}
                             </HStack>
-                            {badge && (
-                                <chakra.span
-                                    fontSize="12px"
-                                    fontWeight="600"
-                                    px="10px"
-                                    py="3px"
-                                    borderRadius="hg.pill"
-                                    color="hg.link"
-                                    bg="app.subtle"
-                                    borderWidth="1px"
-                                    borderColor="app.border"
-                                    data-testid="owner-badge"
-                                >
-                                    {badge}
-                                </chakra.span>
-                            )}
                             <HStack gap="6px" minW={0} maxW="full">
                                 <Text fontSize="12px" color="hg.text.faint" fontFamily="mono" wordBreak="break-all">
                                     {asset.denom}
@@ -117,7 +123,8 @@ export function TokenHeader({ asset, admin, isAdminLoading, badge, stats }: {
                     >
                         <StatBox minW="0" label="Supply" value={stats.supply} />
                         {stats.held !== undefined && <StatBox minW="0" label="You hold" value={stats.held} />}
-                        <StatBox minW="0" label="Staked" value={stats.staked} />
+                        {/* With three cards, phones put the last one on a full row of its own. */}
+                        <StatBox minW="0" label="Staked" value={stats.staked} hint={stats.stakedHint} gridColumn={stats.held === undefined ? undefined : { base: '1 / -1', md: 'auto' }} />
                     </Grid>
                 </VStack>
             </PageContainer>

@@ -101,7 +101,8 @@ function YourPosition({asset, item, onAction}: PositionProps) {
     const pending = claimableCoins(position);
     const share = position ? poolShare(position.participant.amount, denomReward.staked_amount) : undefined;
     const currentHour = hourEpochInfo ? Number(hourEpochInfo.current_epoch) : undefined;
-    const reasons = Array.from(new Set([blockers.stake, position ? blockers.claim : ""].filter(Boolean)));
+    // "Ready to claim: Nothing yet." already says why Claim all is off; don't repeat it below.
+    const reasons = Array.from(new Set([blockers.stake, position && pending.length > 0 ? blockers.claim : ""].filter(Boolean)));
     const amount = (uAmount: string) => walletAmount(uAmountToBigNumberAmount(uAmount, asset.decimals));
 
     return (
@@ -175,7 +176,7 @@ function JoinPanel({asset, item, connected, onAction}: PositionProps & { connect
         return (
             <Flex direction="column" gap="16px">
                 <chakra.span {...tsLabel}>Your position</chakra.span>
-                <chakra.p m="0" color={ts.muted}>Connect a wallet to stake {asset.ticker} and earn from the pool.</chakra.p>
+                <chakra.p m="0" color={ts.muted}>Connect your wallet to stake {asset.ticker} and earn from the pool.</chakra.p>
                 <TsButton variant="primary" onClick={() => connect()}>Connect to stake</TsButton>
             </Flex>
         );
@@ -201,7 +202,7 @@ function EmptyState({asset}: { asset: Asset }) {
             <Flex direction="column" gap="12px" align="flex-start">
                 <chakra.h3 m="0" fontSize="22px" fontWeight={700}>No holders pool yet</chakra.h3>
                 <chakra.p m="0" color={ts.muted} lineHeight="1.55">
-                    A holders pool shares daily rewards among everyone staking {asset.ticker}. The token&apos;s team can start one.
+                    A holders pool shares daily rewards among everyone staking {asset.ticker}. Anyone can start one.
                 </chakra.p>
                 {link && (
                     <TsLinkButton variant="ghost" href={link} target="_blank" rel="noopener noreferrer">Start a holders pool</TsLinkButton>
@@ -258,7 +259,7 @@ export function HoldersPool({asset, onPoolKnown}: { asset: Asset; onPoolKnown?: 
                         <chakra.span color={ts.muted} fontSize="15px">Pays several rewards at once. Anyone can add more.</chakra.span>
                     </Flex>
                     {apr && (
-                        <Flex direction="column" align="flex-end" gap="4px" data-testid="holders-pool-apr">
+                        <Flex direction="column" align={{base: "flex-start", md: "flex-end"}} gap="4px" data-testid="holders-pool-apr">
                             <chakra.span
                                 fontVariantNumeric="tabular-nums"
                                 fontSize="36px"
@@ -277,7 +278,9 @@ export function HoldersPool({asset, onPoolKnown}: { asset: Asset; onPoolKnown?: 
                 <Grid templateColumns="repeat(auto-fit, minmax(min(150px, 100%), 1fr))" gap="12px">
                     <Stat label="Total staked">{amount(denomReward.staked_amount)}</Stat>
                     <Stat label="Unlock time">{denomReward.lock > 0 ? formatDays(denomReward.lock) : "Instant"}</Stat>
-                    <Stat label="Minimum stake">{amount(denomReward.min_stake)}</Stat>
+                    <Stat label="Minimum stake">
+                        {uAmountToBigNumberAmount(denomReward.min_stake, asset.decimals).gt(0) ? amount(denomReward.min_stake) : "None"}
+                    </Stat>
                 </Grid>
                 {addRewards && (
                     <Box>

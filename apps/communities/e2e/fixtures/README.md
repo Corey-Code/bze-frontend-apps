@@ -34,6 +34,7 @@ Unless a row says otherwise, every file was recorded on 2026-10-11 with `node e2
 | `lcd/bank.denoms_metadata.json` | denom metadata, limit 500 (one page) | token names and tickers |
 | `lcd/bank.spendable_balances.burner.json` | burner module balances | "next burn" |
 | `lcd/burner.params.json` | burner params | burn period |
+| `lcd/circuit.disable_list.json` | x/circuit disable list (the paused-actions guard in `useTx` and the form notices) | synthetic empty list: nothing is paused |
 | `lcd/burner.all_burned_coins.json` | burn history | **trimmed**: `burnedCoins` emptied, so no burn needs a block-time lookup on the RPC |
 | `lcd/burner.raffles.json` | burn raffles | recorded 2026-10-12; testnet runs none (empty list), the raffle spec answers a made-up one with `network.use` |
 | `lcd/epochs.epochs.json` | epochs | |
@@ -51,13 +52,15 @@ Unless a row says otherwise, every file was recorded on 2026-10-11 with `node e2
 | `lcd/tokenfactory.all_denom_branding.json` | every brand kit, limit 500 | the directory's card colours (only `noadmin` has one) |
 | `lcd/tokenfactory.denom_branding.<token>.json` | brand kit of each token | 200 for `noadmin`, 404 for the rest |
 | `lcd/tokenfactory.denom_authority.<token>.json` | tokenfactory admin of each token | the token page's "Supply control"; all four still have an admin |
-| `lcd/ibc.denom_trace.ulmn.json`, `lcd/ibc.channel-0.json`, `lcd/ibc.connection-0.json`, `lcd/ibc.client_state.07-tendermint-0.json` | IBC trace of the testnet IBC token | the asset list resolves its origin chain |
+| `lcd/tokenfactory.denom_config.<token>.json` | v8.3.0 fee settings of each token | **synthetic**: the testnet runs v8.2.0 and answers 501, so the token page's Fees group stays hidden |
+| `lcd/ibc.denom.ulmn.json` (ibc-go v10 `/denoms/{hash}` route) and `lcd/ibc.denom_trace.ulmn.json` (old `/denom_traces/{hash}` route, the fallback for v8.2.0 nodes), `lcd/ibc.channel-0.json`, `lcd/ibc.connection-0.json`, `lcd/ibc.client_state.07-tendermint-0.json` | IBC trace of the testnet IBC token | the asset list resolves its origin chain |
 | `agg/dex.tickers.json` | `/api/dex/tickers` | **trimmed** to the first 3 tickers (mainnet markets, unused by testnet denoms), so every testnet pool has a 24h volume of $0 |
 | `agg/prices.json` | `/api/prices` | BZE/USD price |
 | `agg/dex.intervals.noadmin_testusd.240.json` | `/api/dex/intervals` for the NOAD/TUSDC pool, 240-minute candles, limit 180 (the Trade chart's default 30D) | recorded 2026-10-12; the aggregator indexes mainnet, so it answers **400** for this testnet pool and the chart shows no trades; specs that need candles answer with `network.use` |
 | `scan/token.<token>.json` | `/api/scan/token?denom=` (`noadmin`, `testusd`, `vidulum`) | recorded 2026-11-06 from the testnet explorer's `/api/v1/token`; **trimmed**: `events` to the newest 3, `markets` to 2. The Activity snippet's "holders · transfers in the last 24 hours" |
 | `scan/token.transfers.<token>.json` | `/api/scan/token/transfers?denom=…&limit=100` | **trimmed** to the rows of the newest 6 transactions (5 complete ones for the snippet), `next_cursor` kept |
 | `scan/txs.<hash prefix>.json` | `/api/scan/txs/{hash}` of the snippet's rows (15, one shared) | **trimmed**: messages' `events` emptied; fee, signer and message count are what the rows read |
+| `scan/txs.exits.denom_reward.json`, `scan/txs.exits.staking.json` | `/api/scan/txs?type=<exit type>&status=success&limit=100`, the stake exits every token's Activity merges in | hand-written: no exits (specs add one with `network.use`) |
 | `scan/token.holders.noadmin.json`, `scan/token.events.noadmin.json` | `/api/scan/token/holders` and `/token/events` of NOAD, limit 25 | recorded 2026-11-06; the Activity page's Holders and History tabs (8 holders, 9 events, one page each) |
 | `scan/modules.json`, `scan/accounts.rewards.json`, `scan/accounts.dex.json` | `/api/scan/modules` and the rewards and tradebin module accounts | the Holders tab's supply split (reward budgets, on the DEX) |
 | `scan/accounts.creator.json`, `scan/accounts.activity.creator.noadmin.json` | NOAD's creator and its activity in NOAD (`?denom=`, limit 25) | the holder page; **trimmed**: activity to the newest 5 rows, `next_cursor` null. |

@@ -16,6 +16,7 @@ import {
     useCanAffordTx,
     useLiquidityPools,
     useMaxSpendable,
+    networkFeeText,
 } from "@bze/bze-ui-kit";
 
 import {formatShare} from "@/lib/token-site/holders-pool";
@@ -231,7 +232,7 @@ export function AddLiquidityForm({asset, row, totalShares, onDone}: LiquidityFor
                 )}
             <Slippage id={`add-liquidity-slippage-${pool.id}`} value={slippage} onChange={setSlippage}/>
             {ready && afford.gasFee.displayAmount.gt(0) && (
-                <Row label="Network fee">≈ {walletAmount(afford.gasFee.displayAmount)} {afford.gasFee.ticker}</Row>
+                <Row label="Network fee">{networkFeeText({amount: walletAmount(afford.gasFee.displayAmount), ticker: afford.gasFee.ticker})}</Row>
             )}
 
             <TsButton type="submit" variant="primary" w="100%" minH="52px" fontSize="16px" disabled={!canSubmit}>
@@ -308,7 +309,7 @@ export function RemoveLiquidityForm({asset, row, totalShares, userShares, onDone
             {error && <chakra.span role="alert" fontSize="13px" color={ts.danger}>{error}</chakra.span>}
             <Slippage id={`remove-liquidity-slippage-${pool.id}`} value={slippage} onChange={setSlippage}/>
             {ready && afford.gasFee.displayAmount.gt(0) && (
-                <Row label="Network fee">≈ {walletAmount(afford.gasFee.displayAmount)} {afford.gasFee.ticker}</Row>
+                <Row label="Network fee">{networkFeeText({amount: walletAmount(afford.gasFee.displayAmount), ticker: afford.gasFee.ticker})}</Row>
             )}
 
             <TsButton type="submit" variant="danger" w="100%" minH="52px" fontSize="16px" disabled={!canSubmit}>

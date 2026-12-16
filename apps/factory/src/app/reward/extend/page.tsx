@@ -22,6 +22,7 @@ import {
 } from '@bze/bze-ui-kit'
 import { useChain } from '@interchain-kit/react'
 import { ExtendDone, type ExtendDoneInput } from '@/components/reward-wizard/extend-done'
+import { TokenDisc } from '@/components/ui/token-disc'
 import { useNavigation, useNavigationWithParams } from '@/hooks/useNavigation'
 import { useStakingRewards } from '@/hooks/useStakingRewards'
 import { type WizardTxDone, useWizardTx, useWizardTxBroadcast } from '@/hooks/useWizardTx'
@@ -83,7 +84,7 @@ function RewardOption({ reward, now, onPick }: { reward: StakingRewardSDKType; n
             _hover={{ borderColor: 'app.border' }}
             data-testid="extend-reward-option"
         >
-            <TokenLogo src={stakingAsset?.logo ?? ''} symbol={stakeTicker} size="8" circular={true} />
+            <TokenLogo src={stakingAsset?.logo ?? ''} symbol={stakeTicker} size="8" circular={true} customFallback={<TokenDisc ticker={stakeTicker} size={32} />} />
             <VStack align="start" gap="2px" minW="0">
                 <Text fontSize="14px" fontWeight="700">{`Stake ${stakeTicker} · earn ${perDay} ${prizeTicker} a day`}</Text>
                 <Text fontSize="12px" fontFamily="mono" color="fg.muted">{`#${reward.reward_id} · ${daysLeftText(reward, now)}`}</Text>
@@ -220,7 +221,7 @@ function ExtendContent() {
         refresh()
         if (input) setDone({ input, hash })
     }, [refresh])
-    const { submit, panelProps } = useWizardTx<ExtendDoneInput>(buildMsgs, {
+    const { submit, panelProps, locked, simulateFee } = useWizardTx<ExtendDoneInput>(buildMsgs, {
         title: rewardId ? `Extend reward #${rewardId}` : 'Extend reward',
         onDone,
         href: rewardId ? extendHref(rewardId) : undefined,
@@ -288,6 +289,7 @@ function ExtendContent() {
             title={<>Extend a <GradientText>reward</GradientText></>}
             subtitle="Pay for more days of a simple reward."
             aside={aside}
+            locked={locked}
         >
             <Question
                 title="Reward"
@@ -346,6 +348,8 @@ function ExtendContent() {
                 <TxPanel {...panelProps} />
             ) : (
                 <ReviewStep
+                    buildMessages={buildMsgs}
+                    simulateFee={simulateFee}
                     {...steps.step('review')}
                     question="Everything right?"
                     leaves={leaves}

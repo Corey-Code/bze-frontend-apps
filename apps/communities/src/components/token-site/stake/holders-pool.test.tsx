@@ -31,8 +31,16 @@ let balance: BigNumber;
 let feeMessage = "";
 let status: WalletState = WalletState.Connected;
 
+// Message type URLs on the x/circuit disable list (empty unless a test sets it).
+let pausedUrls: string[] = [];
 vi.mock("@bze/bze-ui-kit", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@bze/bze-ui-kit")>()),
+    usePausedMessages: (urls: string[]) => {
+        const paused = urls.filter((url) => pausedUrls.includes(url));
+        return {paused, isPaused: paused.length > 0};
+    },
+    // the DAO notice reads BZE Scan; stake-dialog-dao-notice.test.tsx covers it
+    DaoSourceNotice: () => null,
     useTokenDenomReward: () => ({...pool, prizeDenoms: [], reload: reloadPool}),
     getDenomRewardSchedules: (denom: string) => getDenomRewardSchedules(denom),
     useAssetsContext: () => ({usdPricesMap: prices, updateBalances}),
@@ -93,6 +101,7 @@ const rows = () => within(screen.getByTestId("holders-pool-prizes")).getAllByRol
 
 beforeEach(() => {
     vi.clearAllMocks();
+    pausedUrls = [];
     status = WalletState.Connected;
     pool = {item: item(), isLoading: false, hasError: false};
     prices = new Map([[T, new BigNumber("0.5")], ["ubze", new BigNumber("0.002")], ["uusdc", new BigNumber(1)]]);
@@ -120,8 +129,10 @@ describe("HoldersPool", () => {
         renderPool();
 
         expect(screen.getByTestId("holders-pool-empty")).toHaveTextContent("No holders pool yet");
+        expect(screen.getByTestId("holders-pool-empty"))
+            .toHaveTextContent("A holders pool shares daily rewards among everyone staking PAGE. Anyone can start one.");
         const link = screen.getByRole("link", {name: "Start a holders pool"});
-        expect(link).toHaveAttribute("href", "https://factory.example/manage/token?denom=factory%2Fbze1owner%2Fupage");
+        expect(link).toHaveAttribute("href", "https://factory.example/denom-reward/new?denom=factory%2Fbze1owner%2Fupage");
         expect(link).toHaveAttribute("target", "_blank");
         expect(getDenomRewardSchedules).not.toHaveBeenCalled();
     });
@@ -140,6 +151,15 @@ describe("HoldersPool", () => {
         expect(screen.getByTestId("holders-pool")).toHaveTextContent("Minimum stake100 PAGE");
         expect(screen.getByRole("link", {name: "Add rewards to the pool"}))
             .toHaveAttribute("href", "https://factory.example/denom-reward/schedule?denom=factory%2Fbze1owner%2Fupage");
+    });
+
+    it("says None for a pool without a minimum stake", async () => {
+        pool.item = item({denomReward: {...item().denomReward, min_stake: "0"}});
+        renderPool();
+        await screen.findByTestId("holders-pool-prizes");
+
+        expect(screen.getByTestId("holders-pool")).toHaveTextContent("Minimum stakeNone");
+        expect(screen.getByTestId("holders-pool")).not.toHaveTextContent("Minimum stake0 PAGE");
     });
 
     it("shows the estimated APR when every reward has a price", async () => {
@@ -195,6 +215,17 @@ describe("HoldersPool", () => {
         expect(screen.getByRole("button", {name: "Unstake"})).toBeEnabled();
     });
 
+    it("says nothing is ready to claim once, without repeating it under the buttons", async () => {
+        pool.item = item({position: position("5000000000")});
+        renderPool();
+
+        const panel = await screen.findByTestId("holders-pool-position");
+        expect(panel).toHaveTextContent("Ready to claimNothing yet.");
+        expect(screen.getByRole("button", {name: "Claim all"})).toBeDisabled();
+        expect(panel).not.toHaveTextContent("Nothing to claim yet.");
+        expect(screen.queryByTestId("holders-pool-blockers")).not.toBeInTheDocument();
+    });
+
     it("draws staking and claiming in the token's primary colour and keeps Unstake neutral on the card", async () => {
         pool.item = item({position: position("5000000000", [{denom: "ubze", amount: "12500000"}])});
         renderPool();
@@ -226,7 +257,9 @@ describe("HoldersPool", () => {
         renderPool(onPoolKnown);
 
         expect(await screen.findByTestId("holders-pool")).toHaveAttribute("data-featured");
-        expect(onPoolKnown).toHaveBeenCalledWith(true);
+        // onPoolKnown fires from an effect after the card commits: wait for it
+        // rather than asserting in the same tick (flaky on a loaded CI runner).
+        await waitFor(() => expect(onPoolKnown).toHaveBeenCalledWith(true));
     });
 
     it("tells the page T has no pool, so another card can be featured", () => {
@@ -257,6 +290,8 @@ describe("StakeDialog", () => {
         const dialog = screen.getByRole("dialog", {name: "Stake PAGE"});
         await user.type(within(dialog).getByLabelText("Amount"), "150.5");
         expect(within(dialog).getByText("Network fee")).toBeInTheDocument();
+        // A gas-table fee is a ceiling.
+        expect(within(dialog).getByText("up to 0.02 BZE")).toBeInTheDocument();
         await user.click(within(dialog).getByRole("button", {name: "Stake"}));
 
         expect(tx).toHaveBeenCalledTimes(1);
@@ -303,7 +338,7 @@ describe("StakeDialog", () => {
     });
 
     it("refuses a stake that leaves nothing for the network fee", async () => {
-        feeMessage = "Not enough PAGE left for the network fee (≈ 0.02 PAGE)";
+        feeMessage = "Not enough PAGE left for the network fee (up to 0.02 PAGE)";
         const user = renderPool();
         await user.click(await screen.findByRole("button", {name: "Stake PAGE"}));
         const dialog = screen.getByRole("dialog");
@@ -311,6 +346,28 @@ describe("StakeDialog", () => {
         await user.type(within(dialog).getByLabelText("Amount"), "500");
         expect(within(dialog).getByRole("alert")).toHaveTextContent("Not enough PAGE left for the network fee");
         expect(within(dialog).getByRole("button", {name: "Stake"})).toBeDisabled();
+    });
+
+    it("shows the paused notice and disables the claim when MsgClaimDenomRewards is paused", async () => {
+        pausedUrls = ["/bze.rewards.MsgClaimDenomRewards"];
+        pool.item = item({position: position("5000000000", [{denom: "ubze", amount: "12500000"}])});
+        const user = renderPool();
+        await user.click(await screen.findByRole("button", {name: "Claim all"}));
+
+        const dialog = screen.getByRole("dialog", {name: "Claim your rewards"});
+        expect(dialog).toHaveTextContent("This action is paused on BeeZee for now.");
+        expect(within(dialog).getByRole("button", {name: "Claim all"})).toBeDisabled();
+    });
+
+    it("keeps the claim enabled, without a notice, when another message type is paused", async () => {
+        pausedUrls = ["/bze.rewards.MsgJoinDenomReward"];
+        pool.item = item({position: position("5000000000", [{denom: "ubze", amount: "12500000"}])});
+        const user = renderPool();
+        await user.click(await screen.findByRole("button", {name: "Claim all"}));
+
+        const dialog = screen.getByRole("dialog", {name: "Claim your rewards"});
+        expect(dialog).not.toHaveTextContent("paused on BeeZee");
+        expect(within(dialog).getByRole("button", {name: "Claim all"})).toBeEnabled();
     });
 
     it("claims the pool's rewards", async () => {

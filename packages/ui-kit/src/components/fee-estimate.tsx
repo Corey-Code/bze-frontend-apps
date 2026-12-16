@@ -2,13 +2,16 @@
 
 import {Box, chakra, Dialog, HStack, Portal, Text, VStack} from '@chakra-ui/react';
 import {useChain} from '@interchain-kit/react';
-import {type ReactNode, useState} from 'react';
+import {type ReactNode, useMemo, useState} from 'react';
 import {LuCircleAlert, LuCircleCheck, LuInfo, LuTriangleAlert} from 'react-icons/lu';
 import {getChainName} from '../constants/chain';
 import {useFeeEstimate, UseFeeEstimateResult} from '../hooks/useFeeEstimate';
 import {useGasFeeEstimate} from '../hooks/useGasFeeEstimate';
+import {useDenomConfigs} from '../hooks/useDenomConfigs';
+import {feeSurchargeNote} from '../utils/fee_token_notes';
 import {FeeCoin} from '../types/fees';
 import {prettyAmount} from '../utils/amount';
+import {networkFeeText} from '../utils/network_fee';
 import {TxSpec} from '../utils/gas_fee';
 import {TokenLogo} from './token-logo';
 import {Tooltip} from './tooltip';
@@ -31,6 +34,12 @@ export interface FeeEstimateRowProps {
      * details dialog names it. Omit when the gas fee is irrelevant or unknown.
      */
     txKind?: TxSpec;
+    /**
+     * The fee estimate the caller already computed for this fee (e.g. the swap form's, with its
+     * reserved and received coins). The row and its dialog show it instead of making their own,
+     * so they cannot disagree with the form's fee summary and affordability check.
+     */
+    estimate?: UseFeeEstimateResult;
 }
 
 /**
@@ -42,10 +51,11 @@ export interface FeeEstimateRowProps {
  *
  * Shared by every app; the math lives in `useFeeEstimate` / `utils/fee_conversion`.
  */
-export const FeeEstimateRow = ({fee, label, description, isLoading, size = 'sm', txKind}: FeeEstimateRowProps) => {
+export const FeeEstimateRow = ({fee, label, description, isLoading, size = 'sm', txKind, estimate: providedEstimate}: FeeEstimateRowProps) => {
     const [isOpen, setIsOpen] = useState(false);
     const gasFee = useGasFeeEstimate(txKind);
-    const estimate = useFeeEstimate(fee, {gasFee: txKind ? gasFee.estimate : undefined});
+    const ownEstimate = useFeeEstimate(fee, {gasFee: txKind ? gasFee.estimate : undefined});
+    const estimate = providedEstimate ?? ownEstimate;
     const loading = Boolean(isLoading) || (Boolean(fee) && estimate.isLoading && !estimate.nativeAsset);
     const iconSize = size === 'xs' ? 12 : 14;
 
@@ -103,6 +113,8 @@ interface FeeAmountProps {
 }
 
 const FeeAmount = ({estimate, fee, loading, size}: FeeAmountProps) => {
+    const preferredDenom = estimate.preferredAsset?.denom ?? '';
+    const configs = useDenomConfigs(useMemo(() => [preferredDenom], [preferredDenom]));
     if (loading) {
         return <Shimmer h={size === 'xs' ? '12px' : '14px'} w="64px" borderRadius="6px"/>;
     }
@@ -114,6 +126,8 @@ const FeeAmount = ({estimate, fee, loading, size}: FeeAmountProps) => {
     const nativeTicker = estimate.nativeAsset?.ticker ?? fee.denom;
     const nativeText = `${estimate.nativeDisplayAmount ? prettyAmount(estimate.nativeDisplayAmount) : fee.amount} ${nativeTicker}`;
 
+    const surchargeNote = feeSurchargeNote(estimate.preferredAsset?.ticker ?? '', configs.get(preferredDenom));
+
     if (estimate.estimate.reason === 'estimated' && estimate.preferredDisplayAmount && estimate.preferredAsset) {
         return (
             <VStack align="end" gap={0}>
@@ -121,6 +135,7 @@ const FeeAmount = ({estimate, fee, loading, size}: FeeAmountProps) => {
                     ≈ {prettyAmount(estimate.preferredDisplayAmount)} {estimate.preferredAsset.ticker}
                 </Text>
                 <Text fontSize="xs" color="fg.subtle" fontFamily="mono">({nativeText})</Text>
+                {surchargeNote && <Text fontSize="xs" color="fg.subtle">{surchargeNote}</Text>}
             </VStack>
         );
     }
@@ -150,10 +165,11 @@ const FeeDetailsDialog = ({isOpen, onClose, label, description, fee, estimate}: 
         ? `≈ ${prettyAmount(estimate.preferredDisplayAmount)} ${preferredTicker}`
         : '';
     const poolName = `${preferredTicker}/${nativeTicker}`;
-    // "plus ≈ 0.0045 BZE gas" — only when the row knows which transaction it belongs to.
-    const gasText = estimate.gasFee && estimate.gasFeeDisplayAmount
-        ? `≈ ${prettyAmount(estimate.gasFeeDisplayAmount)} ${estimate.gasFeeTicker} gas`
+    // "up to 0.0045 BZE" (a gas-table ceiling) — only when the row knows which transaction it belongs to.
+    const gasFeeText = estimate.gasFee && estimate.gasFeeDisplayAmount
+        ? networkFeeText({amount: prettyAmount(estimate.gasFeeDisplayAmount), ticker: estimate.gasFeeTicker ?? estimate.gasFee.denom})
         : '';
+    const gasText = gasFeeText ? `${gasFeeText} gas` : '';
 
     return (
         <Dialog.Root open={isOpen} onOpenChange={(e) => !e.open && onClose()} size="md">
@@ -196,7 +212,7 @@ const FeeDetailsDialog = ({isOpen, onClose, label, description, fee, estimate}: 
 
                                         {gasText && (
                                             <Text fontSize="sm" color="fg.muted">
-                                                The transaction also pays a network gas fee of {gasText.replace(' gas', '')} — it is
+                                                The transaction also pays a network gas fee of {gasFeeText} — it is
                                                 taken before this fee, from the same balance.
                                             </Text>
                                         )}
@@ -315,7 +331,7 @@ interface BalanceStatusProps {
     preferredTicker: string;
     nativeBalance: string;
     preferredBalance: string;
-    /** "≈ 0.0045 BZE gas" when the gas fee is known, empty otherwise. */
+    /** "up to 0.0045 BZE gas" when the gas fee is known, empty otherwise. */
     gasText: string;
 }
 

@@ -48,6 +48,7 @@ vi.mock("@/hooks/useFeePayment", () => ({
         canPayFee: payment.canPayFee,
         isLoading: false,
         method: payment.canPayFee ? "native" : "insufficient",
+        shortMessage: payment.canPayFee ? undefined : "Not enough BZE: 24 BZE short.",
         gasFee: {
             denom: "ubze",
             amount: new BigNumber(payment.gasAmount),
@@ -244,7 +245,7 @@ describe("Create an order-book market (/market/new)", { timeout: 20_000 }, () =>
             const review = step("Review");
             const leaves = within(review).getByRole("region", { name: "You pay" });
             expect(leaves).toHaveTextContent(/Creation fee\s*BZE\s*25 BZE/);
-            expect(leaves).toHaveTextContent("Network fee≈ 0.004000 BZE");
+            expect(leaves).toHaveTextContent("Network feeup to 0.004 BZE");
             expect(within(review).getByRole("region", { name: "You get" })).toHaveTextContent("Order-book marketTOK/BZE");
             expect(within(review).getByRole("region", { name: "Permanent" })).toHaveTextContent("This action can't be undone");
             expect(within(review).queryByText("A new market is empty. Nothing trades until people place orders. Pairs with a pool usually fill faster.")).not.toBeInTheDocument();
@@ -268,7 +269,7 @@ describe("Create an order-book market (/market/new)", { timeout: 20_000 }, () =>
             payment.canPayFee = false;
             queryParams.current = new URLSearchParams({ base: "utok", quote: "ubze" });
             renderPage();
-            expect(screen.getByText("Not enough BZE: you hold 1,000 BZE.")).toBeInTheDocument();
+            expect(screen.getByText("Not enough BZE: 24 BZE short.")).toBeInTheDocument();
             expect(createButton()).toBeDisabled();
         });
 
@@ -289,7 +290,7 @@ describe("Create an order-book market (/market/new)", { timeout: 20_000 }, () =>
             queryParams.current = new URLSearchParams({ base: "utok", quote: "ubze" });
             renderPage();
             await userEvent.click(createButton());
-            expect(screen.getByRole("heading", { name: "You declined in the wallet" })).toBeInTheDocument();
+            expect(screen.getByRole("heading", { name: "Not sent" })).toBeInTheDocument();
             await userEvent.click(screen.getByRole("button", { name: "Edit answers" }));
             expect(step("Pair")).toHaveTextContent("TOK priced in BZE");
             expect(createButton()).toBeEnabled();

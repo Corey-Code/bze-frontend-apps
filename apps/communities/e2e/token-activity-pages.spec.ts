@@ -46,7 +46,7 @@ test("the Holders tab splits the supply and ranks the holders", async ({page}) =
     await expect(split.getByTestId("supply-part-staked")).toContainText("20 NOAD");
     await expect(split.getByTestId("supply-part-budgets")).toContainText("7,036 NOAD");
     await expect(split.getByTestId("supply-part-dex")).toContainText("964.433611 NOAD");
-    await expect(split.getByTestId("supply-part-top10")).toContainText("99.20 %");
+    await expect(split.getByTestId("supply-part-top10")).toContainText("99.20%");
     await expect(split.getByTestId("supply-part-rest")).toContainText("14.01 NOAD");
 
     const holders = page.getByTestId("holder-row");
@@ -55,6 +55,46 @@ test("the Holders tab splits the supply and ranks the holders", async ({page}) =
     await expect(holders.first()).toContainText("965,105.382489");
     await expect(holders.nth(3)).toContainText("Rewards");
     await expect(holders.first().getByRole("link", {name: "bze1z3…qwg3l"})).toHaveAttribute("href", holderPage(CREATOR));
+});
+
+test("a holders pool unstake shows among the rows with its amount, and its page says when it comes back", async ({page, network}) => {
+    // A locked unstake moves no coins: it comes from Scan's stake-exit list, its amount from the exit event.
+    const exit = "9924F74615E7E30C868DE9BB26C983ACC3B0620BCEF14A6FE90531A712A37506";
+    const time = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    const fee = [{denom: "ubze", amount: "13155"}];
+    network.use("scan", {
+        path: "/api/scan/txs", query: {type: "/bze.rewards.MsgExitDenomReward", status: "success", limit: "100"}, status: 200,
+        body: {
+            items: [{
+                height: 4500000, tx_index: 0, hash: exit, time, success: true, msg_count: 1, msg_types: ["/bze.rewards.MsgExitDenomReward"], fee,
+                signer: CREATOR, first_message: {type_url: "/bze.rewards.MsgExitDenomReward", module: "rewards", body: {creator: CREATOR, denom: NOAD}},
+            }],
+            next_cursor: null,
+        },
+    });
+    network.use("scan", {
+        path: `/api/scan/txs/${exit}`, status: 200,
+        body: {
+            height: 4500000, tx_index: 0, hash: exit, time, success: true, msg_count: 1, msg_types: ["/bze.rewards.MsgExitDenomReward"], fee,
+            signer: CREATOR, signers: [CREATOR], fee_payer: CREATOR, memo: null, code: 0, error_log: null, gas_wanted: 0, gas_used: 0,
+            messages: [{
+                msg_index: 0, type_url: "/bze.rewards.MsgExitDenomReward", sender: CREATOR, module: "rewards", body: {creator: CREATOR, denom: NOAD},
+                events: [{type: "bze.rewards.DenomRewardExitEvent", attrs: {denom: NOAD, amount: "700000", address: CREATOR}}],
+            }],
+            transfers: [{seq: 0, msg_index: null, kind: "transfer", sender: CREATOR, sender_label: null, recipient: "bze17xpfvakm2amg962yls6f84z3kell8c5lda0te2", recipient_label: {name: "Fee collector", kind: "module"}, denom: "ubze", amount: "13155", symbol: "BZE", exponent: 6}],
+            dex: null, ibc_transfers: null,
+        },
+    });
+    await page.goto(activityPage);
+
+    const rows = page.getByRole("list", {name: "NOAD activity"}).getByRole("listitem");
+    await expect(rows).toHaveCount(7);
+    await expect(rows.nth(0)).toContainText("Unstaked from the holders pool");
+    await expect(rows.nth(0)).toContainText("0.7 NOAD");
+
+    await page.goto(txPage(exit));
+    await expect(page.getByRole("heading", {level: 1, name: "Unstaked from the holders pool"})).toBeVisible();
+    await expect(page.getByTestId("tx-unlock")).toContainText("Unlocking 0.7 NOAD, back on");
 });
 
 test("the History tab lists the token's events", async ({page}) => {
@@ -87,7 +127,7 @@ test("the holder page shows the balance, the stake and the holder's own NOAD mov
     await expect(page.getByText(CREATOR, {exact: true})).toBeVisible();
 
     await expect(page.getByTestId("holder-balance")).toContainText("965,105.382489 NOAD");
-    await expect(page.getByTestId("holder-balance")).toContainText("96.43 % of the supply");
+    await expect(page.getByTestId("holder-balance")).toContainText("96.43% of the supply");
     const staked = page.getByTestId("holder-staked");
     await expect(staked).toContainText("20 NOAD");
     await expect(staked.getByTestId("holder-position")).toContainText("Holders pool");

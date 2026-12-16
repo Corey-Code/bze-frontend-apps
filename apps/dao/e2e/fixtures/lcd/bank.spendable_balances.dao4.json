@@ -1,0 +1,21 @@
+{
+  "source": "hand-written (DAO page, BFE-372: testnet has no DAO yet)",
+  "recorded": "2026-11-26",
+  "method": "GET",
+  "path": "/cosmos/bank/v1beta1/spendable_balances/bze1qp5pkg3fxqmnu32v2ddxz6r0we7cfzuje6lt2s",
+  "query": {
+    "pagination.count_total": "false",
+    "pagination.key": "",
+    "pagination.offset": "0",
+    "pagination.limit": "500",
+    "pagination.reverse": "false"
+  },
+  "status": 200,
+  "body": {
+    "balances": [],
+    "pagination": {
+      "next_key": null,
+      "total": "0"
+    }
+  }
+}

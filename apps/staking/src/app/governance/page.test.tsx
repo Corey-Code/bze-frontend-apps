@@ -183,7 +183,7 @@ describe("Governance page", () => {
         expect(card).toHaveTextContent("Ends in 2 days 22 hours · Oct 20, 2026, 10:13 UTC");
         expect(within(card).getByRole("img", { name: "Tally: Yes 100%, No 0%, No with veto 0%, Abstain 0%" })).toBeInTheDocument();
         expect(card).toHaveTextContent("Turnout 74.3% · quorum 33.4% reached");
-        expect(within(card).getByText("Connect a wallet with staked BZE to vote.")).toBeInTheDocument();
+        expect(within(card).getByText("Connect your wallet with staked BZE to vote.")).toBeInTheDocument();
         expect(within(card).getByRole("link", { name: "View proposal" })).toHaveAttribute("href", "/governance/48");
         expect(screen.getByText("Connect your wallet to see your voting power and vote.")).toBeInTheDocument();
     });
@@ -194,7 +194,7 @@ describe("Governance page", () => {
         renderPage();
 
         expect(useVoterMock).toHaveBeenCalledWith(ME, ["48"]);
-        expect(screen.queryByText("Connect a wallet with staked BZE to vote.")).not.toBeInTheDocument();
+        expect(screen.queryByText("Connect your wallet with staked BZE to vote.")).not.toBeInTheDocument();
         expect(screen.queryByText("Connect your wallet to see your voting power and vote.")).not.toBeInTheDocument();
     });
 

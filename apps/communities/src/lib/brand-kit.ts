@@ -83,7 +83,8 @@ type Clock = () => number;
 
 /**
  * A per-denom cache of brand kits in front of `fetchKit`. Fails open: a failed query resolves to
- * `null` (default theme) and is not cached, so the next visit retries.
+ * `null` (default theme) and is not cached, so the next visit retries. Callers asking for a denom
+ * while its query is still under way share that one query.
  */
 export function createBrandKitCache(
     fetchKit: (denom: string) => Promise<DenomBranding | null>,
@@ -98,10 +99,9 @@ export function createBrandKitCache(
         return entry.kit;
     };
 
-    const get = async (denom: string): Promise<DenomBranding | null> => {
-        const cached = peek(denom);
-        if (cached !== undefined) return cached;
+    const reading = new Map<string, Promise<DenomBranding | null>>();
 
+    const read = async (denom: string): Promise<DenomBranding | null> => {
         try {
             const kit = await fetchKit(denom);
             entries.set(denom, {kit, at: now()});
@@ -112,13 +112,29 @@ export function createBrandKitCache(
         }
     };
 
+    const get = (denom: string): Promise<DenomBranding | null> => {
+        const cached = peek(denom);
+        if (cached !== undefined) return Promise.resolve(cached);
+
+        const pending = reading.get(denom);
+        if (pending) return pending;
+
+        // Forgotten only once it is stored and settled, also when the query failed at once.
+        const started = read(denom);
+        reading.set(denom, started);
+        void started.then(() => {
+            if (reading.get(denom) === started) reading.delete(denom);
+        });
+        return started;
+    };
+
     return {get, peek};
 }
 
 /**
  * Every stored kit by denom, fetched with one query and cached for `ttlMs` (the directory cards).
  * Fails open like the per-denom cache: a failed query resolves to an empty map (every card gets
- * the neutral strip) and is not cached.
+ * the neutral strip) and is not cached. Callers asking while the query is under way share it.
  */
 export function createBrandKitListCache(
     fetchAll: () => Promise<DenomBrandingRecord[]>,
@@ -127,9 +143,9 @@ export function createBrandKitListCache(
 ) {
     let entry: { kits: Map<string, DenomBranding>; at: number } | undefined;
 
-    const get = async (): Promise<Map<string, DenomBranding>> => {
-        if (entry && now() - entry.at < ttlMs) return entry.kits;
+    let reading: Promise<Map<string, DenomBranding>> | undefined;
 
+    const read = async (): Promise<Map<string, DenomBranding>> => {
         try {
             const records = await fetchAll();
             entry = {kits: new Map(records.map((record) => [record.denom, record.branding])), at: now()};
@@ -138,6 +154,19 @@ export function createBrandKitListCache(
             console.error("failed to load the brand kits", e);
             return new Map();
         }
+    };
+
+    const get = (): Promise<Map<string, DenomBranding>> => {
+        if (entry && now() - entry.at < ttlMs) return Promise.resolve(entry.kits);
+
+        if (reading) return reading;
+
+        const started = read();
+        reading = started;
+        void started.then(() => {
+            if (reading === started) reading = undefined;
+        });
+        return started;
     };
 
     return {get};

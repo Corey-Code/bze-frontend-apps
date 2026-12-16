@@ -1,0 +1,50 @@
+{
+  "source": "hand-written (BFE-354 shape + numbered pages, not recorded)",
+  "recorded": "2026-11-26",
+  "method": "GET",
+  "path": "/api/scan/dao-proposals/9/votes",
+  "query": {
+    "page": "1",
+    "limit": "20"
+  },
+  "status": 200,
+  "body": {
+    "items": [
+      {
+        "voter": "bze1qqq3kg3fxqmnu32v2ddxz6r0we7cfzujuzps7g",
+        "voter_label": {
+          "name": "Hive founder",
+          "kind": "user"
+        },
+        "option": "YES",
+        "weight": "7500000000",
+        "effective_weight": "4000000000",
+        "height": 150,
+        "tx_hash": "EF56",
+        "time": "2026-10-28T10:00:00Z"
+      },
+      {
+        "voter": "bze1qqqpkg3fxqmnu32v2ddxz6r0we7cfzuju395lw",
+        "voter_label": null,
+        "option": "NO",
+        "weight": "500000000",
+        "effective_weight": "500000000",
+        "height": 150,
+        "tx_hash": "EF56",
+        "time": "2026-10-28T10:00:00Z"
+      }
+    ],
+    "next_cursor": null,
+    "weight_denom": {
+      "denom": "ubze",
+      "symbol": "BZE",
+      "exponent": 6
+    },
+    "total": 2,
+    "option_counts": {
+      "yes": 1,
+      "no": 1,
+      "abstain": 0
+    }
+  }
+}

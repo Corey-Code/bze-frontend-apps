@@ -9,7 +9,8 @@ import { AppLink, getExplorerTxURL, hgVariant } from '@bze/bze-ui-kit'
  * - `confirm`: waiting for the wallet (before broadcast);
  * - `submitted`: broadcast, waiting for a block;
  * - `confirmed`: included and executed;
- * - `declined`: the wallet didn't sign it, nothing was broadcast;
+ * - `declined`: not sent: the wallet didn't sign it, or something before the broadcast stopped it
+ *   (`error` says why);
  * - `failed`: refused (by the chain, or by a check before the wallet opened);
  * - `slow`: 60 s after broadcast with no result yet.
  */
@@ -136,7 +137,7 @@ export function TxPanel({ status, hash, height, error, checking, onRetry, onEdit
                 <Shell
                     tone="warning"
                     icon={<LuUndo2 size={20} />}
-                    title="You declined in the wallet"
+                    title="Not sent"
                     actions={
                         <>
                             <Button variant={hgVariant('primary')} onClick={onRetry}>Try again</Button>
@@ -144,7 +145,8 @@ export function TxPanel({ status, hash, height, error, checking, onRetry, onEdit
                         </>
                     }
                 >
-                    <Text>Nothing left your wallet. Your answers are still here.</Text>
+                    {error?.reason && <Text color="fg" fontWeight="600">{error.reason}</Text>}
+                    <Text>Your answers are still here.</Text>
                 </Shell>
             )
         case 'failed':
@@ -173,7 +175,7 @@ export function TxPanel({ status, hash, height, error, checking, onRetry, onEdit
                     <Text>
                         {error?.feeSpent
                             ? 'Only the network fee was spent. Your answers are still here.'
-                            : 'Nothing left your wallet. Your answers are still here.'}
+                            : 'Your answers are still here.'}
                     </Text>
                     {hash && <HashLine hash={hash} />}
                     {error?.details && showDetails && (

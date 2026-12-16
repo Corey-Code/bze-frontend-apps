@@ -71,6 +71,16 @@ beforeEach(() => {
 });
 
 describe("StakedTokenPicker", () => {
+    it("every row shows its logo: the token's own, or a letter disc when it has none", () => {
+        data.assets = [asset("HONEY", "factory/bze1me/uhoney", { logo: "https://cdn.example/honey.png" }), asset("MOON", "factory/bze1other/umoon", { logo: "/images/token.svg" })];
+        data.mine = [];
+        renderPicker();
+        const rows = screen.getAllByTestId("picker-row");
+        expect(within(rows[0]).getByRole("img", { name: "HONEY logo" })).toHaveAttribute("src", "https://cdn.example/honey.png");
+        expect(within(rows[1]).getByTestId("token-letter-disc")).toHaveTextContent("M");
+        expect(within(rows[1]).queryByRole("img")).not.toBeInTheDocument();
+    });
+
     it("groups your tokens with their admin line, then every other token by staked value, then A–Z", () => {
         renderPicker();
         expect(rowNames("Created by you")).toEqual(["HONEY Token · HONEY", "JAR Token · JAR", "WAX Token · WAX"]);

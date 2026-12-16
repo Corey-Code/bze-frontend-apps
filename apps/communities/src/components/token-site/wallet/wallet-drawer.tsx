@@ -29,7 +29,7 @@ function ConnectPrompt({asset}: { asset: Asset }) {
             {tab === "get" && <NotTradableNotice asset={asset}/>}
             {tab === "get" && <BzeFeeNotice asset={asset}/>}
             <chakra.p m="0" color={ts.muted} lineHeight="1.55">
-                Connect a wallet to see your {asset.ticker} balance, claim your rewards and send {asset.ticker}.
+                Connect your wallet to see your {asset.ticker} balance, claim your rewards and send {asset.ticker}.
             </chakra.p>
             <TsButton variant="primary" minH="52px" fontSize="16px" onClick={connect}>Connect wallet</TsButton>
         </Flex>

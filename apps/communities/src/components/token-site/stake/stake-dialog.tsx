@@ -9,6 +9,9 @@ import {
     amountToBigNumberUAmount,
     type Asset,
     claimableCoins,
+    DaoSourceNotice,
+    daoDenomRewardSource,
+    daoStakingRewardSource,
     type DenomRewardHolderItem,
     denomRewardUnlockDate,
     getChainName,
@@ -20,7 +23,10 @@ import {
     useBZETx,
     useCanAffordTx,
     useMaxSpendable,
+    usePausedMessages,
+    PausedActionNotice,
     validateDenomRewardStake,
+    networkFeeText,
 } from "@bze/bze-ui-kit";
 
 import {type FixedTermProgram, programMessage} from "@/lib/token-site/fixed-term";
@@ -167,6 +173,8 @@ export function StakeDialog({asset, target, action, onClose, onDone}: StakeDialo
     const {address} = useChain(getChainName());
     const {updateBalances} = useAssetsContext();
     const {tx, progressTrack} = useBZETx();
+    // The message type this action sends (holders pool or fixed-term program): the chain refuses it while paused.
+    const {isPaused} = usePausedMessages([targetMessage(target, action, "", undefined).typeUrl]);
     const [input, setInput] = useState("");
     const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -184,7 +192,7 @@ export function StakeDialog({asset, target, action, onClose, onDone}: StakeDialo
         spend: action === "stake" && ready && uAmount ? {denom, amount: uAmount} : undefined,
     });
     const error = stakeProblem || (ready && !afford.isLoading && !afford.canAfford ? afford.message : "");
-    const canSubmit = Boolean(address) && ready && error === "" && !afford.isLoading && !isSubmitting;
+    const canSubmit = Boolean(address) && ready && error === "" && !afford.isLoading && !isSubmitting && !isPaused;
 
     const submit = async (event: React.FormEvent) => {
         event.preventDefault();
@@ -204,6 +212,16 @@ export function StakeDialog({asset, target, action, onClose, onDone}: StakeDialo
 
     const stake = `${walletAmount(uAmountToBigNumberAmount(terms.stake ?? 0, asset.decimals))} ${asset.ticker}`;
     const unlockDate = denomRewardUnlockDate(lock);
+    const daoSource = target.kind === "dr" ? daoDenomRewardSource(target.stakingDenom) : daoStakingRewardSource(target.rewardId);
+    const daoNotice = (action === "stake" || action === "unstake") && (
+        <DaoSourceNotice
+            source={daoSource}
+            action={action === "stake" ? "stake" : "exit"}
+            render={({tone, body}) => tone === "warning"
+                ? <TsNotice tone="warning" data-testid="dao-source-notice">{body}</TsNotice>
+                : <chakra.p m="0" color={ts.muted} fontSize="13px" data-testid="dao-source-notice">{body}</chakra.p>}
+        />
+    );
 
     return (
         <TsDialog open onClose={onClose} title={TITLES[action](asset.ticker, staked)}>
@@ -247,6 +265,7 @@ export function StakeDialog({asset, target, action, onClose, onDone}: StakeDialo
                                 Max
                             </chakra.button>
                         </Flex>
+                        {daoNotice}
                         {staked && pending.length > 0 && (
                             <TsNotice>
                                 Staking more pays out your pending rewards first, in the same transaction.
@@ -281,6 +300,7 @@ export function StakeDialog({asset, target, action, onClose, onDone}: StakeDialo
                                 </>
                             )}
                         </Flex>
+                        {daoNotice}
                         <TsNotice tone="danger" data-testid="stake-dialog-unlock">
                             {unlockDate
                                 ? `Your whole stake leaves ${terms.place} and comes back to your wallet in ${formatDays(lock)}. It earns nothing meanwhile.`
@@ -289,9 +309,10 @@ export function StakeDialog({asset, target, action, onClose, onDone}: StakeDialo
                     </>
                 )}
 
+                {isPaused && <PausedActionNotice />}
                 {error && <chakra.span id="stake-dialog-error" role="alert" fontSize="13px" color={ts.danger}>{error}</chakra.span>}
                 {ready && afford.gasFee.displayAmount.gt(0) && (
-                    <Row label="Network fee">≈ {walletAmount(afford.gasFee.displayAmount)} {afford.gasFee.ticker}</Row>
+                    <Row label="Network fee">{networkFeeText({amount: walletAmount(afford.gasFee.displayAmount), ticker: afford.gasFee.ticker})}</Row>
                 )}
 
                 <TsButton type="submit" variant={action === "unstake" ? "danger" : "primary"} w="100%" minH="52px" fontSize="16px" disabled={!canSubmit}>

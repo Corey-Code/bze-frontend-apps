@@ -1,5 +1,7 @@
 import type {Metadata} from "next";
 
+import {appRobots} from "@bze/bze-ui-kit/server";
+
 import {SITE_DESCRIPTION, SITE_NAME, SITE_OG_IMAGE, SITE_TITLE} from "@/lib/site-head";
 
 /** What a token page's head needs from the chain's bank denom metadata. */
@@ -76,17 +78,27 @@ function pageDescription({name, ticker, description}: TokenHeadData): string {
     return text.length <= DESCRIPTION_MAX ? text : `${text.slice(0, DESCRIPTION_MAX - 1).trimEnd()}…`;
 }
 
+/** A page under the token's site (Activity, a transaction, a holder): its name in the tab and its own URL. */
+export interface TokenSubpage {
+    /** Put before the token in the title: "Activity · CoinTrunk (CTR) | BeeZee Communities". */
+    title: string;
+    /** The page's own URL, relative to `metadataBase`. */
+    path: string;
+}
+
 /**
  * The token page's head. A known token gets its own title, description and canonical URL (OG and
  * Twitter follow); anything that isn't a factory denom has no site and is kept out of search; a
- * factory denom without metadata keeps the site-wide texts with its own URL.
+ * factory denom without metadata keeps the site-wide texts with its own URL. A page under the token's
+ * site passes `page`: the same head, its name before the token's and its own URL.
  */
-export async function tokenPageMetadata(denom: string | undefined, source: TokenHeadSource): Promise<Metadata> {
+export async function tokenPageMetadata(denom: string | undefined, source: TokenHeadSource, page?: TokenSubpage): Promise<Metadata> {
     if (!denom || !denom.startsWith("factory/")) {
-        return {robots: {index: false, follow: true}};
+        // Never looser than the build: on testnet this is noindex, nofollow too.
+        return {robots: appRobots({index: false, follow: true})};
     }
 
-    const url = tokenPagePath(denom);
+    const url = page?.path ?? tokenPagePath(denom);
     const head = await source.get(denom);
     if (!head) {
         // openGraph replaces the layout's whole block, so it repeats the site-wide texts.
@@ -96,7 +108,7 @@ export async function tokenPageMetadata(denom: string | undefined, source: Token
         };
     }
 
-    const title = `${head.name} (${head.ticker}) | ${SITE_NAME}`;
+    const title = `${page ? `${page.title} · ` : ""}${head.name} (${head.ticker}) | ${SITE_NAME}`;
     const description = pageDescription(head);
 
     return {
@@ -114,3 +126,4 @@ export async function tokenPageMetadata(denom: string | undefined, source: Token
         twitter: {card: "summary_large_image", title, description, images: [SITE_OG_IMAGE.url]},
     };
 }
+

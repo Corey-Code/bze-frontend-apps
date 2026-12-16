@@ -294,7 +294,7 @@ export function GetBzePanel({onBack}: { onBack: () => void }) {
                 <GetBzeForm ticker={ticker} onDone={onBack}/>
             ) : (
                 <Flex direction="column" gap="14px">
-                    <chakra.p m="0" color={ts.muted} lineHeight="1.55">Connect a wallet to receive the {ticker}.</chakra.p>
+                    <chakra.p m="0" color={ts.muted} lineHeight="1.55">Connect your wallet to receive the {ticker}.</chakra.p>
                     <TsButton variant="primary" minH="52px" fontSize="16px" onClick={connect}>Connect wallet</TsButton>
                 </Flex>
             )}

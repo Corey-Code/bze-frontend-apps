@@ -30,7 +30,7 @@ const VALIDATOR = {
     description: { moniker: "Alice Node" },
 } as unknown as ValidatorSDKType;
 
-function renderModal(unbondingDays?: string) {
+function renderModal(unbondingSeconds?: number) {
     return render(
         <UndelegateModal
             isOpen
@@ -38,7 +38,7 @@ function renderModal(unbondingDays?: string) {
             validator={VALIDATOR}
             delegatedAmount={new BigNumber("5000000")}
             onSuccess={vi.fn()}
-            unbondingDays={unbondingDays}
+            unbondingSeconds={unbondingSeconds}
         />,
         {
             wrapper: ({ children }: { children: ReactNode }) => (
@@ -54,10 +54,17 @@ beforeEach(() => {
 
 describe("UndelegateModal", () => {
     it("states the unbonding period length", async () => {
-        renderModal("14");
+        renderModal(14 * 86400);
 
         expect(await screen.findByText("14 days")).toBeInTheDocument();
         expect(screen.getByText(/the unbonding period\) and earn no rewards/)).toBeInTheDocument();
+    });
+
+    // a testnet's unbonding can be an hour: it used to read "0 days"
+    it("states an unbonding period under a day in hours", async () => {
+        renderModal(3600);
+
+        expect(await screen.findByText("1 hour")).toBeInTheDocument();
     });
 
     it("falls back to the generic wording when the length is not loaded", async () => {
@@ -66,7 +73,7 @@ describe("UndelegateModal", () => {
         expect(
             await screen.findByText("Unstaked tokens will be locked for the unbonding period before becoming available."),
         ).toBeInTheDocument();
-        expect(screen.queryByText(/days/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/are locked for/)).not.toBeInTheDocument();
     });
 
     // sanitizeNumberInput lets a lone "." through; BigNumber reads it as NaN, which is not

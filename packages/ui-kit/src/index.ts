@@ -37,6 +37,12 @@ export type {
     GovProposalStatus, GovVoteOption, GovCoin, GovProposalMessage, GovTally, GovProposal,
     GovWeightedVoteOption, GovVote, GovParams, GovProposalsPage
 } from './types/gov';
+export type {
+    DaoType, DaoDepositRefundPolicy, DaoFundsDestination, DaoVoteOption, DaoProposalStatus,
+    DaoControllerEndReason, DaoCoin, DaoConfig, DaoStakeElectorate, Dao, DaoProposalMessage,
+    DaoProposal, DaoBallotShare, DaoBallot, DaoParams, DaoProposalResponse, DaoProposalVotingPower,
+    DaoVotingPowerResponse, DaoControllerResponse, DaoPage, DaoPageRequest
+} from './types/dao';
 export type { AddressValidationResult } from './types/validation';
 export type { BurnHistoryItem, NextBurn } from './types/burn';
 export type { BlockResults } from './types/block';
@@ -61,6 +67,7 @@ export {
     getNoOfIntervalsNeeded, getChartIntervalsLimit, getChartMinutes
 } from './utils/charts';
 export { addDebounce, addMultipleDebounce, cancelDebounce } from './utils/debounce';
+export type { DebounceOptions } from './utils/debounce';
 export {
     isFactoryDenom, isIbcDenom, isLpDenom, isNativeDenom,
     getDenomType, truncateDenom, isIbcAsset
@@ -71,7 +78,10 @@ export {
     isAddressTransfer, isOrderBookEvent, isOrderExecutedEvent, isSwapEvent,
     isCoinbaseEvent, isBurnEvent, isBurnerCoinsBurnedEvent, isEpochStartEvent, getMintedAmount,
     getNewBlockEvents, blockHasAddressTransfer,
+    hasMaxFillsReachedRefund, getTxResponseEvents, parseMaxFillsPerOrder,
+    MAX_FILLS_REACHED_REASON, DEFAULT_MAX_FILLS_PER_ORDER,
 } from './utils/events';
+export { getMaxFillsPerOrder, getTxEventsByHash } from './query/tradebin_order_params';
 export {
     formatUsdAmount, shortNumberFormat, intlDateFormat,
     formatDate, formatTimeRemaining, formatTimeRemainingFromEpochs
@@ -95,11 +105,11 @@ export {
 export { poolData, poolTickers } from './utils/pool_data';
 export { assetUsdPrice } from './utils/usd_price';
 export {
-    calculateOptimalInputForOutput, estimateFeeInPreferredDenom, resolveFeePayment, maxSpendFeeReserve
+    calculateOptimalInputForOutput, estimateFeeInPreferredDenom, resolveFeePayment, maxSpendFeeReserve, preferredTotal
 } from './utils/fee_conversion';
 export type { FeeEstimate, FeeEstimateInput, FeeEstimateReason, FeePaymentMethod, FeeReserves } from './utils/fee_conversion';
 export {
-    GAS_ESTIMATES, FEE_SWAP_GAS, estimateGasUsed, estimateGasFee, resolveGasPrice, computeNativeGasFee, computeForeignGasFee,
+    GAS_ESTIMATES, FEE_SWAP_GAS, SURCHARGE_SPLIT_GAS, addSurchargeSplitGas, estimateGasUsed, estimateGasFee, resolveGasPrice, computeNativeGasFee, computeForeignGasFee,
     maxSpendableAmount, canAffordTx
 } from './utils/gas_fee';
 export type {
@@ -112,11 +122,12 @@ export {
 } from './utils/market';
 export { sanitizeNumberInput, sanitizeIntegerInput, toPercentage } from './utils/number';
 export {
-    calcNativeStakingApr, parseUnbondingDays,
+    calcNativeStakingApr, calcNativeStakingDailyDistribution,
     calculateRewardsStakingApr, calculateRewardsStakingPendingRewards
 } from './utils/staking';
 export { stringTruncateFromCenter, removeLeadingZeros } from './utils/strings';
 export { prettyError } from './utils/user_errors';
+export { RAFFLE_MAX_TICKETS_PER_TX, RAFFLE_MAX_TICKETS_ERROR, RAFFLE_POT_STORY, RAFFLE_ODDS_NOTE, RAFFLE_ENTRY_PRICE_LABEL, raffleEntriesLimitError } from './utils/raffle';
 export {
     validateRestEndpoint, validateRpcEndpoint, validateEndpoints, convertToWebSocketUrl
 } from './utils/validation';
@@ -170,12 +181,13 @@ export {
 export { TOKEN_LOGO_PLACEHOLDER, BZE_CIRCLE_LOGO, DEFAULT_TX_MEMO } from './constants/placeholders';
 export { SETTINGS_STORAGE_KEY, DEFAULT_SETTINGS, VALIDATION_ERRORS, getAppName } from './constants/settings';
 export { EXCLUDED_MARKETS } from './constants/market';
-export { ECOSYSTEM_MENU_LABEL, getEcosystemApps, getEcosystemApp, getWebsiteApp, getStakingApp, getDexApp, getBurnerApp, getFactoryApp, getCommunitiesApp, getExplorerApp } from './constants/ecosystem';
+export { ECOSYSTEM_MENU_LABEL, getEcosystemApps, getEcosystemApp, getWebsiteApp, getStakingApp, getDexApp, getBurnerApp, getFactoryApp, getCommunitiesApp, getDaoApp, getExplorerApp } from './constants/ecosystem';
 export type { EcosystemApp } from './constants/ecosystem';
 export { appIdentity, appAccentColor } from './constants/app-identity';
 export type { AppKey, BrandedAppKey, AppAccent, AppIdentity } from './constants/app-identity';
 export { MAINNET_CHAIN_INFO_FALLBACK, TESTNET_CHAIN_INFO_FALLBACK } from './constants/keplr';
 export { BZE_TESTNET_2_SUGGEST_CHAIN, BZE_TESTNET_NETWORK } from './constants/testnet';
+export { TESTNET_RIBBON_HEIGHT, testnetRibbonHeight } from './constants/testnet_ribbon';
 export {
     BZE_SKIP_CHAIN_ID, BZE_NATIVE_DENOM,
     getSkipProxyUrl, isCrossChainEnabled, isSkipEnabled,
@@ -204,7 +216,7 @@ export type { WalletConnectAppOptions } from './utils/create_wallet_connect';
 
 // === Query ===
 export { getRestClient, createRestClient, getPageRequestWithLimit } from './query/client';
-export { getAddressBalances, getLockedBalances } from './query/bank';
+export { getAddressBalances, getLockedBalances, getAddressDenomBalance } from './query/bank';
 export { getBurnerParams, getBurnerParamsWithClient, getAllBurnedCoins, getNextBurning } from './query/burner';
 export { getBlockDetailsByHeight, getBlockTimeByHeight, getBlockResults } from './query/block';
 export { getHardcodedLockAddress, getBurnerModuleAddress, getRaffleModuleAddress, getModuleAddress } from './query/module';
@@ -215,7 +227,8 @@ export {
     getCurrentWeekEpochEndTime, getPeriodicWeekEpochEndTime, getPeriodicEpochEndTime,
     getEpochDurationByIdentifier
 } from './query/epoch';
-export { getFactoryDenomAdmin, getFactoryDenomAdminAddress } from './query/factory';
+export { getFactoryDenomAdmin, getFactoryDenomAdminAddress, getFactoryDenomAuthority } from './query/factory';
+export type { FactoryDenomAuthority } from './query/factory';
 export { getDenomBranding, getAllDenomBranding } from './query/branding';
 export type { DenomBranding, BrandingColors, DenomBrandingRecord, BrandingPalette, BrandingColorKey, BrandingTemplate, BrandingTemplateMood } from './types/branding';
 export { BRANDING_FONTS, BRANDING_PALETTES, BRANDING_COLOR_KEYS, DEFAULT_DENOM_BRANDING } from './constants/branding';
@@ -224,6 +237,13 @@ export { BRANDING_TEMPLATES, BRANDING_TEMPLATE_MOODS, brandingFromTemplate } fro
 export { isValidBrandingFont, isValidBrandingColor, brandingFont, brandingFontsStylesheetUrl, validateDenomBranding, contrastRatio, contrastText } from './utils/branding';
 export type { BrandingField } from './utils/branding';
 export { getIBCTraces, getHashIBCTrace, counterpartyChainForChannel } from './query/ibc';
+export { getClosedChannels, getBlockedDenoms, getAutomationPaused, invalidateAutomationPaused, invalidateGuardianReads } from './query/guardian';
+export { getDisabledMessages, invalidateDisabledMessages, pausedAmong } from './query/circuit';
+export { usePausedMessages } from './hooks/usePausedMessages';
+export type { UsePausedMessagesResult } from './hooks/usePausedMessages';
+export { PausedActionNotice } from './components/paused-action-notice';
+export { getRateLimit, clearRateLimitCache, nextRateLimitReset } from './query/rate_limit';
+export type { RateLimit } from './query/rate_limit';
 export { skipGetChains, skipGetAssets, skipGetRoute, skipGetMsgs, skipGetTxStatus } from './query/skip';
 export { getLiquidityPools, getLiquidityPool } from './query/liquidity_pools';
 export {
@@ -232,7 +252,9 @@ export {
 } from './query/markets';
 export { getBZEUSDPrice } from './query/prices';
 export { getTradebinParams } from './query/tradebin_params';
-export { getHaltedDenoms } from './query/halted_denoms';
+export { getHaltedDenoms, invalidateHaltedDenoms } from './query/halted_denoms';
+export { getDenomConfig, getDenomConfigInfo } from './query/denom_config';
+export type { DenomConfigRatios, DenomConfigInfo, DenomConfigInfoOptions } from './query/denom_config';
 export type { TradebinParamsCache } from './query/tradebin_params';
 export { getTxFeeCollectorParams } from './query/txfeecollector_params';
 export type { TxFeeCollectorParamsCache, BlockedIbcInbound } from './query/txfeecollector_params';
@@ -259,6 +281,8 @@ export {
     getStakingRewards, getAddressPendingUnlock, getPendingUnlockParticipants,
     getStakingRewardParticipantByAddress, getAddressStakingRewards
 } from './query/rewards';
+export { getStakedAmount, sumStakedAmount } from './query/staked_amount';
+export type { StakedAmount, StakedAmountQueries, StakingRewardStake } from './query/staked_amount';
 export {
     getAddressDelegations, getAddressNativeDelegatedBalance,
     getAddressUnbondingDelegations, getAddressUnbondingDelegationsSummary,
@@ -269,6 +293,72 @@ export {
 export {
     getGovParams, getOpenProposals, getFinishedProposals, getProposal, getProposalTally, getProposalVote
 } from './query/gov';
+export {
+    DaoQueryError, DaoModuleNotSupportedError,
+    getDaoParams, getDao, getDaoByAddress, getDaoController, getDaos, getDaosByAdmin,
+    getDaoProposal, getDaoProposals, getDaoBallot, getDaoBallots, getDaoVotingPower,
+    daoStakingRewardSource, daoDenomRewardSource,
+    isDaoModuleSupported
+} from './query/dao';
+export { encodeMsgValue, hasMsgCodec, msgValueFromJson, msgValueToJson, registeredMsgTypeUrls } from './utils/signing_client_setup';
+export {
+    daoTxOptions, ratioFromPercent, percentFromRatio, secondsFromDaysHours, durationString,
+    durationSeconds, daysHoursFromDuration, durationFromSeconds, daoConfigFromWire,
+    packDaoMsgs, daoMsgsSize,
+    buildCreateDaoMsg, buildAdminExecuteMsg, buildNominateAdminMsg, buildAcceptAdminNominationMsg,
+    buildWithdrawAdminNominationMsg, buildSubmitProposalMsg, buildDaoVoteMsg, buildCancelDaoProposalMsg,
+    buildSettleDaoProposalMsg, buildCleanupDaoProposalMsg, buildUpdateDaoConfigMsg,
+    buildUpdateDaoMetadataMsg, buildUpdateDaoElectorateMsg, buildUpdateDaoMembersMsg
+} from './utils/dao/msgs';
+export {
+    DAO_MAX_NAME_BYTES, DAO_MAX_DESCRIPTION_BYTES, utf8Length, canonicalAddress,
+    validateDaoName, validateDaoDescription, validateDaoConfig, validateDaoMembers,
+    validateDaoMemberChanges, validateDaoElectorate, validateDaoElectorateKind, validateDaoProposalContent, validateDaoAdminExecute
+} from './utils/dao/validate';
+export {textCount} from './utils/text-count';
+export type {TextCount} from './utils/text-count';
+export {
+    CREATE_DAO_STEPS, DAO_RULE_PRESETS, presetRules, rulesToConfig, rulesFromConfig, freeProposalsWarning,
+    initialDraft, restoreDraft, withPresetDeposit, describeProposalMoney, validateCreateDaoStep, firstInvalidStep, liveElectorateError, buildCreateDaoFromDraft,
+    memberRows, parseMemberTokens, validMembers, validateDaoAdminAddress, daoCreationFeeText, daoFeeDestinationText, daoFeeDestinationTail, rulesSentence,
+    CREATE_SUBDAO_STEPS, initialSubDaoDraft, subDaoHasNoVoters, withoutVotersDeposit, validateSubDaoStep, subDaoArgsFromDraft, rulesPresetName,
+    alignHiddenRules, daoRulesPresets, rulesPresetLabel, DAO_RULE_NAMES, daoSupplyOf, isRulesEdited
+} from './utils/dao/create';
+export type {
+    CreateDaoStep, CreateDaoDraft, CreateDaoPreset, CreateDaoLocked, CreateDaoContext, DaoRulesDraft, DaoRulePresetId, DaoAdminChoice, MemberRow, CreateDaoArgs,
+    DaoRulesPreset, DaoSupplyOf, DaoPresetMatchContext, DaoDurationUnit
+} from './utils/dao/create';
+export {
+    daoSourceKey, daoSourceRows, toggleDaoSource, validateDaoSources, summarizeDaoElectorate, electorateStakingDenom
+} from './utils/dao/create-sources';
+export type {DaoStakeSource, DaoSourceRow, DaoElectorateSummary} from './utils/dao/create-sources';
+export {daoCreatedFromEvents, readDaoCreated} from './utils/dao/created';
+export type {DaoCreated, FetchTxEvents} from './utils/dao/created';
+export {getDaoStakeSources, getTxEvents, getTxLanding} from './query/dao_sources';
+export type {TxLanding} from './query/dao_sources';
+export {useCreateDao} from './hooks/useCreateDao';
+export type {CreateDaoTx, CreateDaoStatus, UseCreateDaoDeps} from './hooks/useCreateDao';
+export {WizardStep, WizardBackButton, WizardChoiceCard, DaoVotersChoice} from './components/wizard-steps';
+export type {WizardStepProps, WizardStepState, WizardStepAction, DaoVoterKind} from './components/wizard-steps';
+export {CreateDaoFlow, defaultCreateDaoServices} from './components/dao/create-dao-flow';
+export type {CreateDaoFlowProps, CreateDaoServices, CreateDaoPanel, SubDaoMode, SubDaoAdded} from './components/dao/create-dao-flow';
+export {DaoNameField, governedByText} from './components/dao/dao-name-field';
+export type {DaoNameSearch, DaoNameSearchAnswer, FoundDao} from './components/dao/dao-name-field';
+export {DaoRulesForm} from './components/dao/dao-rules-form';
+export type {DaoRulesFormProps} from './components/dao/dao-rules-form';
+export {DaoSourcePicker} from './components/dao/dao-source-picker';
+export type {DaoSourcePickerProps} from './components/dao/dao-source-picker';
+export {readMemberCsv, memberCsvWarning, MEMBER_CSV_EXAMPLE} from './utils/dao/create';
+export type {MemberCsvRead} from './utils/dao/create';
+export {MemberCsvImport} from './components/dao/member-csv-import';
+export type {MemberCsvImportProps, MemberCsvFile} from './components/dao/member-csv-import';
+export {
+    ratioAtomics, daoRegularTally, daoExpediteTally, daoRemainingWeight,
+    daoYesNeededRegular, daoYesNeededExpedite
+} from './utils/dao/tally';
+export type {
+    DaoWeight, DaoTallyInput, DaoRegularTallyResult, DaoExpediteTallyResult
+} from './utils/dao/tally';
 export {
     getAllTickers, getMarketOrdersHistory, getAddressHistory,
     getTradingViewIntervals, getAddressSwapHistory
@@ -288,6 +378,7 @@ export { useWalletHealthCheck } from './hooks/useWalletHealthCheck';
 export { useTabResume } from './hooks/useTabResume';
 export { useAssetPrice } from './hooks/usePrices';
 export { useSettings } from './hooks/useSettings';
+export { usePageFeeDenom } from './hooks/usePageFeeDenom';
 export { useBalances, useBalance } from './hooks/useBalances';
 export { useWalletButtonLabel } from './hooks/useWalletButtonLabel';
 export type { AssetBalance } from './hooks/useBalances';
@@ -297,13 +388,28 @@ export { useEpochs, useEpochsManager } from './hooks/useEpochs';
 export { useLiquidityPools, useAssetLiquidityPools, useLiquidityPool } from './hooks/useLiquidityPools';
 export { useAssetsValue } from './hooks/useAssetsValue';
 export { useFeeTokens } from './hooks/useFeeTokens';
+export { useDenomConfigs } from './hooks/useDenomConfigs';
+export { useDenomConfig } from './hooks/useDenomConfig';
+export { formatRatioPercent, formatSurchargePercent, hasSurcharge, hasTransferFee, feeTokenOptionNote, feeTokenExplanation, feeSurchargeNote } from './utils/fee_token_notes';
 export { useHaltedDenoms } from './hooks/useHaltedDenoms';
 export type { UseHaltedDenomsResult } from './hooks/useHaltedDenoms';
+export { useDaoSourceUsage } from './hooks/useDaoSourceUsage';
+export type { UseDaoSourceUsageResult } from './hooks/useDaoSourceUsage';
+export { useDaoAdmin, useDaoAdmins } from './hooks/useDaoAdmin';
+export type { UseDaoAdminResult, UseDaoAdminsResult } from './hooks/useDaoAdmin';
+export { lookupDaoAdmin, daoOfAdminLookup, daoPageHref, defaultDaoAdminLookupServices, DAO_ADMIN_CACHE_TTL_SECONDS } from './utils/dao/admin-lookup';
+export type { DaoAdminLookup, DaoAdminLookupServices } from './utils/dao/admin-lookup';
+export { createDaoSourceUsageReader } from './query/dao_source_usage';
+export type { DaoSourceUsage, DaoSourceUsageReader } from './query/dao_source_usage';
+export { DaoSourceNotice, buildDaoSourceNotice } from './components/dao-source-notice';
+export type { DaoSourceNoticeAction, DaoSourceNoticeContent, DaoSourceNoticeProps } from './components/dao-source-notice';
 export { useCreationFees } from './hooks/useCreationFees';
 export { useDenomRewardsData, loadDenomRewardsData } from './hooks/useDenomRewardsData';
 export type { UseDenomRewardsDataResult, DenomRewardsQueries } from './hooks/useDenomRewardsData';
 export { useTokenDenomReward, loadTokenDenomReward } from './hooks/useTokenDenomReward';
 export type { UseTokenDenomRewardResult, TokenDenomRewardQueries, TokenDenomReward } from './hooks/useTokenDenomReward';
+export { useStakedAmount } from './hooks/useStakedAmount';
+export type { UseStakedAmountResult } from './hooks/useStakedAmount';
 export type { CreationFees, DenomRewardLimits } from './hooks/useCreationFees';
 export { useTradingFees } from './hooks/useTradingFees';
 export type { TradingFees } from './hooks/useTradingFees';
@@ -313,6 +419,8 @@ export { useTxFeeDenom } from './hooks/useTxFeeDenom';
 export type { UseTxFeeDenomResult } from './hooks/useTxFeeDenom';
 export { useGasPrice, useGasFeeEstimator, useGasFeeEstimate } from './hooks/useGasFeeEstimate';
 export type { UseGasFeeEstimatorResult, UseGasFeeEstimateResult } from './hooks/useGasFeeEstimate';
+export { useReviewGasFee, messagesKey } from './hooks/useReviewGasFee';
+export type { UseReviewGasFeeOptions, UseReviewGasFeeResult, SimulateFee } from './hooks/useReviewGasFee';
 export { useMaxSpendable } from './hooks/useMaxSpendable';
 export type { UseMaxSpendableResult, UseMaxSpendableOptions } from './hooks/useMaxSpendable';
 export { useCanAffordTx } from './hooks/useCanAffordTx';
@@ -337,6 +445,10 @@ export type { UseBuyBzeOptions, UseBuyBzeResult, SkipAssetWithBalance } from './
 export type { UseBuyRouteResult } from './hooks/useBuyRoute';
 export { useBridgeableAssets } from './hooks/useBridgeableAssets';
 export { useBlockedIbcInbound } from './hooks/useBlockedIbcInbound';
+export { useIbcRouteStatus } from './hooks/useIbcRouteStatus';
+export type { UseIbcRouteStatusResult } from './hooks/useIbcRouteStatus';
+export { useRouteLimit } from './hooks/useRouteLimit';
+export type { UseRouteLimitResult, RouteLimitDirection } from './hooks/useRouteLimit';
 export type { BridgeableAsset, BridgeableAssetKind, BridgeableChain, UseBridgeableAssetsResult } from './hooks/useBridgeableAssets';
 export { useWithdrawableBalances } from './hooks/useWithdrawableBalances';
 export { useBridgeAvailability } from './hooks/useBridgeAvailability';
@@ -350,13 +462,28 @@ export type { ToasterTheme } from './components/toaster';
 export { HighlightText } from './components/highlight';
 export { ImageWithFallback } from './components/image';
 export { TokenLogo } from './components/token-logo';
+export { CoinPicker } from './components/coin-picker';
+export type { CoinPickerProps, CoinPickerSize } from './components/coin-picker';
+export {
+    unknownCoinOption, buildCoinOptions, byCoinName, byCoinBalance, orderCoins, searchCoins
+} from './utils/coin-options';
+export type { CoinOption, CoinPin, OrderedCoins, BuildCoinOptionsInput, OrderCoinsInput } from './utils/coin-options';
+export { useCoinOptions } from './hooks/useCoinOptions';
 export { LegacyAssetNoticeBox } from './components/legacy-asset-notice';
 export { HaltedBadge, HaltedNotice } from './components/halted-denom';
 export { VerifiedBadge, VERIFIED_TITLE, VERIFIED_SUMMARY, VERIFIED_DISCLAIMER, verifiedReason } from './components/verified-badge';
 export type { VerifiedBadgeProps, VerifiedAsset } from './components/verified-badge';
 export { Tooltip } from './components/tooltip';
+export { InfoTip } from './components/info-tip';
+export type { InfoTipProps } from './components/info-tip';
 export type { TooltipProps } from './components/tooltip';
 export { FeeEstimateRow } from './components/fee-estimate';
+export { SwapFeeSummary } from './components/swap-fee-summary';
+export type { SwapFeeSummaryProps, SwapFeeRowProps } from './components/swap-fee-summary';
+export { DEFAULT_MAX_SLIPPAGE, swapFeeInPayToken, buildSwapFeeLines } from './utils/swap_fee_summary';
+export { networkFeeText } from './utils/network_fee';
+export type { NetworkFeeTextInput } from './utils/network_fee';
+export type { SwapFeeLine, SwapFeeLinesInput, SwapFeeAssetLookup } from './utils/swap_fee_summary';
 export type { FeeEstimateRowProps } from './components/fee-estimate';
 export {
     DenomRewardCoinLine, DenomRewardStakePanel, DenomRewardClaimPanel, DenomRewardClaimAllPanel, DenomRewardExitPanel
@@ -382,6 +509,12 @@ export { AppsMenu } from './components/app-identity/apps-menu';
 export type { AppsMenuProps } from './components/app-identity/apps-menu';
 export { BridgeForm } from './components/sidebar/bridge-form';
 export { BuyForm } from './components/sidebar/buy-form';
+
+// === Date-time, duration and plural text ===
+export { dateTimeText, dateText, timeText } from './utils/datetime';
+export type { DateTimeTextOptions } from './utils/datetime';
+export { durationText, parseDurationSeconds, protoDurationText, shortDurationText } from './utils/duration';
+export { plural } from './utils/plural';
 
 // === Hive Glow theme ===
 export * from './theme';

@@ -2,10 +2,14 @@
 
 import {Suspense, useCallback, useMemo} from 'react';
 import {Box, Button, chakra, Flex, IconButton, Skeleton} from '@chakra-ui/react';
-import {LuArrowLeft, LuLink, LuSearchX} from 'react-icons/lu';
+import NextLink from 'next/link';
+import {LuArrowLeft, LuLink} from 'react-icons/lu';
 import {
     AppLink,
     Asset,
+    ASSET_TYPE_FACTORY,
+    getCommunitiesApp,
+    getFactoryApp,
     getExplorerTokenURL,
     useAsset,
     useAssetPrice,
@@ -17,7 +21,7 @@ import {
     getLegacyAssetNotice,
     LegacyAssetNoticeBox,
     HaltedBadge, HaltedNotice,
-    hgVariant, FeaturedCard, HgCard, HeroGlow, IconTile, PageContainer, Shimmer,
+    hgVariant, FeaturedCard, HgCard, HeroGlow, NotFoundCard, PageContainer, Shimmer,
     VerifiedBadge,
 } from "@bze/bze-ui-kit";
 import {useNavigationWithParams, assetPagePath} from "@/hooks/useNavigation";
@@ -26,10 +30,11 @@ import {PriceChange} from "@/components/ui/assets/price-change";
 import {KindTag} from "@/components/ui/staking/staking-card-parts";
 
 const AssetHeader = ({ asset }: { asset: Asset }) => {
-    const { price, change, isLoading: priceLoading } = useAssetPrice(asset.denom)
+    const { price, change, hasChange, hasPrice, isLoading: priceLoading } = useAssetPrice(asset.denom)
     const {toast} = useToast()
 
-    const formattedPrice = useMemo(() => formatUsdAmount(price), [price])
+    // No price → "—" and no change figure; no order-book market → no change figure either.
+    const formattedPrice = useMemo(() => hasPrice ? `$${formatUsdAmount(price)}` : '—', [price, hasPrice])
 
     const copyAssetLink = useCallback(async () => {
         try {
@@ -74,13 +79,22 @@ const AssetHeader = ({ asset }: { asset: Asset }) => {
                         <Flex direction="column" align="flex-end" gap="2px">
                             <Skeleton asChild loading={priceLoading}>
                                 <HighlightText fontWeight="700" fontSize="20px">
-                                    ${formattedPrice}
+                                    {formattedPrice}
                                 </HighlightText>
                             </Skeleton>
-                            <Skeleton asChild loading={priceLoading}>
-                                <PriceChange change={change} fontSize="13px"/>
-                            </Skeleton>
+                            {hasPrice && hasChange && (
+                                <Skeleton asChild loading={priceLoading}>
+                                    <PriceChange change={change} fontSize="13px"/>
+                                </Skeleton>
+                            )}
                         </Flex>
+                        {/* A Factory token also has its Communities site and its Factory page. */}
+                        {asset.type === ASSET_TYPE_FACTORY && (
+                            <>
+                                <AppLink app="communities" href={`${getCommunitiesApp().href}/token?denom=${encodeURIComponent(asset.denom)}`}>Communities</AppLink>
+                                <AppLink app="factory" href={`${getFactoryApp().href}/tokens/token?denom=${encodeURIComponent(asset.denom)}`}>Factory</AppLink>
+                            </>
+                        )}
                         <AppLink app="explorer" href={getExplorerTokenURL(asset.denom)}>Explorer</AppLink>
                         <IconButton
                             aria-label="Copy link to this asset"
@@ -134,18 +148,13 @@ const AssetDetailsPageContent = () => {
                     )}
 
                     {notFound && (
-                        <HgCard borderRadius="22px">
-                            <Flex direction="column" align="center" textAlign="center" gap="8px" py="10px">
-                                <IconTile icon={<LuSearchX/>} variant="outline" size={48}/>
-                                <chakra.strong fontSize="17px">Asset not found</chakra.strong>
-                                <chakra.span fontSize="14px" color="fg.muted" maxW="360px" lineHeight="1.5">
-                                    We couldn&apos;t find an asset for this link. It may have been removed or the link is incorrect.
-                                </chakra.span>
-                                <Button mt="4px" size="md" variant={hgVariant('secondary')} onClick={() => toAssetsPage()}>
-                                    <LuArrowLeft aria-hidden="true"/>Browse all assets
-                                </Button>
-                            </Flex>
-                        </HgCard>
+                        <NotFoundCard
+                            title="Asset not found"
+                            description="We couldn't find one for this link. It may be on mainnet or testnet only."
+                            actionLabel="Browse all assets"
+                            href="/assets"
+                            linkAs={NextLink}
+                        />
                     )}
 
                     {!isLoading && asset && asset.denom !== '' && (

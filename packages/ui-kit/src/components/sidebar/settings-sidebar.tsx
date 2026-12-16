@@ -10,9 +10,7 @@ import {
     Box,
     Flex,
     Input,
-    createListCollection,
 } from '@chakra-ui/react'
-import { Select, Portal } from '@chakra-ui/react'
 import { useTheme } from "next-themes"
 import {useState, useEffect, useMemo, useCallback, useId} from 'react'
 import { useSettings } from '../../hooks/useSettings'
@@ -26,10 +24,20 @@ import type { EndpointValidationResults } from '../../types/settings'
 import {useToast} from "../../hooks/useToast"
 import {useConnectionType} from "../../hooks/useConnectionType"
 import {useFeeTokens} from "../../hooks/useFeeTokens"
+import {useAssetsContext} from "../../hooks/useAssets"
+import {useDenomConfigs} from "../../hooks/useDenomConfigs"
+import {
+    FEE_TOKEN_NOT_USABLE_NOTE,
+    feeTokenExplanation,
+    feeTokenNotUsableExplanation,
+    feeTokenOptionNote,
+} from "../../utils/fee_token_notes"
 import {getChainNativeAssetDenom} from "../../constants/assets"
 import {Notice, StatusPill, type NoticeStatus} from "../hive-glow/status"
 import {hgVariant} from "../../theme/variants"
 import {DrawerHelper, DrawerSectionTitle} from "./drawer-kit"
+import {CoinPicker} from "../coin-picker"
+import {coinOptionFromAsset, unknownCoinOption} from "../../utils/coin-options"
 
 export const SettingsSidebarContent = () => {
     const { setTheme, resolvedTheme} = useTheme()
@@ -38,6 +46,7 @@ export const SettingsSidebarContent = () => {
     const { settings, isLoaded, updateEndpoints, updatePreferredFeeDenom, defaultSettings } = useSettings()
     const {connectionType} = useConnectionType()
     const { feeTokens, isLoading: feeTokensLoading } = useFeeTokens()
+    const { assetsMap } = useAssetsContext()
 
     // Local form state
     const [restEndpoint, setRestEndpoint] = useState('')
@@ -133,14 +142,42 @@ export const SettingsSidebarContent = () => {
         }
     }, [connectionType])
 
-    // Create fee tokens collection for select
-    const feeTokensCollection = useMemo(() => createListCollection({
-        items: feeTokens.map(token => ({
-            label: token.ticker || token.name,
-            value: token.denom,
-            name: token.ticker || token.name,
+    // v8.3.0 factory token settings (gas surcharge, transfer fee) shown before the user picks the token
+    const feeTokenConfigs = useDenomConfigs(useMemo(() => feeTokens.map(token => token.denom), [feeTokens]))
+
+    // The saved fee token while it cannot pay fees (pool too shallow, or halted). It stays saved and listed;
+    // transactions pay in BZE until it can pay again. Nothing here rewrites the saved choice.
+    const savedFeeDenom = settings.preferredFeeDenom
+    const notUsableFeeDenom = !feeTokensLoading && feeTokens.length > 0 && savedFeeDenom
+        && savedFeeDenom !== getChainNativeAssetDenom() && !feeTokens.some(token => token.denom === savedFeeDenom)
+        ? savedFeeDenom
+        : undefined
+    const notUsableFeeAsset = notUsableFeeDenom ? assetsMap.get(notUsableFeeDenom) : undefined
+
+    // The picker's options: the fee tokens in their order (BZE first), each with its fee note, then the saved one
+    // that can't pay fees right now
+    const feeTokenOptions = useMemo(() => {
+        const options = feeTokens.map(token => coinOptionFromAsset(token, {
+            ticker: token.ticker || token.name,
+            note: feeTokenOptionNote(feeTokenConfigs.get(token.denom)),
         }))
-    }), [feeTokens])
+        if (notUsableFeeDenom) {
+            options.push(notUsableFeeAsset
+                ? coinOptionFromAsset(notUsableFeeAsset, {ticker: notUsableFeeAsset.ticker || notUsableFeeAsset.name, note: FEE_TOKEN_NOT_USABLE_NOTE})
+                : {...unknownCoinOption(notUsableFeeDenom), note: FEE_TOKEN_NOT_USABLE_NOTE})
+        }
+        return options
+    }, [feeTokens, feeTokenConfigs, notUsableFeeDenom, notUsableFeeAsset])
+
+    const selectedFeeToken = feeTokens.find(token => token.denom === preferredFeeDenom)
+    const notUsableSelected = notUsableFeeDenom !== undefined && preferredFeeDenom === notUsableFeeDenom
+    const notUsableOption = notUsableSelected ? feeTokenOptions[feeTokenOptions.length - 1] : undefined
+    const feeTokenExplanationText = notUsableOption
+        ? feeTokenNotUsableExplanation(notUsableOption.ticker)
+        : selectedFeeToken
+            ? feeTokenExplanation(selectedFeeToken.ticker || selectedFeeToken.name, feeTokenConfigs.get(selectedFeeToken.denom))
+            : ''
+
 
     const handleFeeTokenChange = useCallback((denom: string) => {
         setPreferredFeeDenom(denom || undefined)
@@ -190,36 +227,22 @@ export const SettingsSidebarContent = () => {
             {/* Fee Token Preference Section */}
             <VStack as="section" gap="8px" align="stretch">
                 <DrawerSectionTitle>Fee Token Preference</DrawerSectionTitle>
-                <Select.Root
-                    collection={feeTokensCollection}
+                {fieldLabel('Preferred Fee Token')}
+                <CoinPicker
+                    value={feeTokensLoading ? '' : preferredFeeDenom ?? ''}
+                    onChange={handleFeeTokenChange}
+                    options={feeTokenOptions}
+                    compare={null}
+                    ariaLabel="Preferred fee token"
+                    placeholder="Native Token (default)"
+                    showType={false}
                     size="sm"
-                    value={preferredFeeDenom ? [preferredFeeDenom] : ['']}
-                    onValueChange={(details) => handleFeeTokenChange(details.value[0] || '')}
                     disabled={feeTokensLoading}
-                >
-                    <Select.Label fontSize="13px" fontWeight="600" color="hg.text.secondary">Preferred Fee Token</Select.Label>
-                    <Select.HiddenSelect />
-                    <Select.Control>
-                        <Select.Trigger>
-                            <Select.ValueText placeholder="Native Token (default)" />
-                        </Select.Trigger>
-                        <Select.IndicatorGroup>
-                            <Select.Indicator />
-                        </Select.IndicatorGroup>
-                    </Select.Control>
-                    <Portal>
-                        <Select.Positioner>
-                            <Select.Content>
-                                {feeTokensCollection.items.map((item) => (
-                                    <Select.Item key={item.value} item={item}>
-                                        <Text>{item.label}</Text>
-                                        <Select.ItemIndicator />
-                                    </Select.Item>
-                                ))}
-                            </Select.Content>
-                        </Select.Positioner>
-                    </Portal>
-                </Select.Root>
+                    testId="fee-token-picker"
+                />
+                {notUsableOption
+                    ? <Box data-testid="fee-token-not-usable"><Notice status="warning">{feeTokenExplanationText}</Notice></Box>
+                    : feeTokenExplanationText && <DrawerHelper>{feeTokenExplanationText}</DrawerHelper>}
                 <DrawerHelper>
                     Select your preferred token for paying transaction fees. Only tokens with liquidity pools paired with the native token are available.
                 </DrawerHelper>

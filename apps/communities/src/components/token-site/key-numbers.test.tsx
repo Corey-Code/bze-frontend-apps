@@ -14,19 +14,28 @@ const useAssetPrice = vi.fn();
 const useAssetLiquidityPools = vi.fn();
 const getDenomReward = vi.fn();
 const getStakingRewards = vi.fn();
-vi.mock("@bze/bze-ui-kit", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@bze/bze-ui-kit")>()),
-    useAsset: (denom: string) => useAsset(denom),
-    useAssetPrice: (denom: string) => useAssetPrice(denom),
-    useAssetLiquidityPools: (denom: string) => useAssetLiquidityPools(denom),
-    getDenomReward: (denom: string) => getDenomReward(denom),
-    getStakingRewards: () => getStakingRewards(),
-}));
+// The staked amount is ui-kit's real `useStakedAmount`, fed by the mocked chain reads.
+vi.mock("@bze/bze-ui-kit", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("@bze/bze-ui-kit")>();
+    const stakedQueries = {
+        getDenomReward: (d: string) => getDenomReward(d),
+        getStakingRewards: () => getStakingRewards(),
+    };
+    return {
+        ...actual,
+        useAsset: (denom: string) => useAsset(denom),
+        useAssetPrice: (denom: string) => useAssetPrice(denom),
+        useAssetLiquidityPools: (denom: string) => useAssetLiquidityPools(denom),
+        useStakedAmount: (denom: string) => actual.useStakedAmount(denom, stakedQueries),
+    };
+});
 
 const useBurningHistory = vi.fn();
 vi.mock("@/hooks/useBurningHistory", () => ({
     useBurningHistory: (denom: string) => useBurningHistory(denom),
 }));
+
+import {fakeTokenTxFeed, newBlock, transferEvent} from "@/test-support/token-tx-feed";
 
 import {KeyNumbers} from "./key-numbers";
 
@@ -42,15 +51,22 @@ const POOL = {id: `${TOKEN}_ubze`, base: TOKEN, quote: "ubze"};
 const program = (staking_denom: string, staked_amount: string, payouts: number, duration = 10) =>
     ({reward_id: `${staking_denom}-${payouts}`, staking_denom, staked_amount, payouts, duration});
 
+// Every render listens to a fake chain feed (no hidden subscriptions); tests push blocks into it.
+let feed = fakeTokenTxFeed();
+
 function renderNumbers() {
+    const {Provider} = feed;
     return render(<KeyNumbers denom={TOKEN}/>, {
-        wrapper: ({children}: { children: ReactNode }) => <ChakraProvider value={defaultSystem}>{children}</ChakraProvider>,
+        wrapper: ({children}: { children: ReactNode }) => (
+            <ChakraProvider value={defaultSystem}><Provider>{children}</Provider></ChakraProvider>
+        ),
     });
 }
 
 const stat = (key: string) => screen.queryByTestId(`key-number-${key}`);
 
 beforeEach(() => {
+    feed = fakeTokenTxFeed();
     useAsset.mockReturnValue({asset: ASSET, isLoading: false});
     useAssetPrice.mockReturnValue({price: new BigNumber("0.5"), change: 0, hasPrice: true});
     useAssetLiquidityPools.mockReturnValue({
@@ -78,8 +94,8 @@ describe("KeyNumbers", () => {
         expect(stat("supply")).toHaveTextContent("Supply2M");
         expect(stat("burned")).toHaveTextContent("Burned1.25K");
         expect(stat("volume")).toHaveTextContent("24h volume$1.5K");
-        // Holders pool + the active program staking PAGE only.
-        await waitFor(() => expect(stat("staked")).toHaveTextContent("Staked400"));
+        // Holders pool + both programs staking PAGE (the finished one still holds 900 PAGE).
+        await waitFor(() => expect(stat("staked")).toHaveTextContent("Staked1.3K"));
         expect(getDenomReward).toHaveBeenCalledWith(TOKEN);
     });
 
@@ -128,4 +144,29 @@ describe("KeyNumbers", () => {
 
         expect(stat("burned")).not.toBeInTheDocument();
     });
+
+    it("reads Staked again after a transaction touching the token", async () => {
+        renderNumbers();
+        await waitFor(() => expect(stat("staked")).toHaveTextContent("Staked1.3K"));
+        getDenomReward.mockClear();
+
+        // The holders pool grew by 1,000 PAGE.
+        getDenomReward.mockResolvedValue({staking_denom: TOKEN, staked_amount: "1300000000"});
+        await feed.push(newBlock(100, [transferEvent(`1000000000${TOKEN}`)]));
+
+        // Debounced: read once, a couple of seconds after the transaction.
+        await waitFor(() => expect(stat("staked")).toHaveTextContent("Staked2.3K"), {timeout: 5_000});
+        expect(getDenomReward).toHaveBeenCalledTimes(1);
+    }, 10_000);
+
+    it("ignores transactions of other tokens", async () => {
+        renderNumbers();
+        await waitFor(() => expect(stat("staked")).toHaveTextContent("Staked1.3K"));
+        getDenomReward.mockClear();
+
+        await feed.push(newBlock(100, [transferEvent("5ubze")]));
+        await new Promise((resolve) => setTimeout(resolve, 2_500));
+
+        expect(getDenomReward).not.toHaveBeenCalled();
+    }, 10_000);
 });

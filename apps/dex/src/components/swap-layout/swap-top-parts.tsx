@@ -6,7 +6,7 @@ import type { ReactNode } from 'react';
 import { HgCard, Shimmer, TokenLogo } from '@bze/bze-ui-kit';
 import { inLayout, showOnlyIn } from './swap-layout';
 
-/** One swap (one hop) of the wallet's history, ready to display. */
+/** One swap of the wallet's history (a swap over several pools joined into one), ready to display. */
 export interface RecentSwap {
     key: string;
     paidAmount: string;
@@ -15,18 +15,18 @@ export interface RecentSwap {
     gotAmount: string;
     gotTicker: string;
     gotLogo?: string;
-    /** The pool's pair, "BZE / USDC". */
+    /** The pools it went through, first hop first: "BZE / USDC" or "CTR / BZE, VDL / BZE". */
     pool: string;
 }
 
-/** The swaps of one transaction (a multi-hop swap shares one timestamp). */
+/** The swaps of one block (they share one timestamp). */
 export interface RecentSwapGroup {
     key: string;
-    /** "Sep 9, 2026" */
+    /** When it ran, as ui-kit's dateTimeText: "9 Sep, 11:26" ("9 Sep 2025, 11:26" in another year). */
+    when: string;
+    /** Its date part, ui-kit's dateText: "9 Sep" ("9 Sep 2025" in another year). */
     day: string;
-    /** "Sep 9" */
-    shortDay: string;
-    /** "11:26 AM" */
+    /** Its time part, ui-kit's timeText: "11:26". */
     time: string;
     swaps: RecentSwap[];
 }
@@ -70,7 +70,7 @@ const SwapsTable = ({ groups }: { groups: RecentSwapGroup[] }) => (
                 {groups.flatMap((group) => group.swaps.map((swap) => (
                     <tr key={swap.key}>
                         <chakra.td {...td} fontFamily="mono" fontSize="12px" color="hg.text.muted" whiteSpace="nowrap">
-                            {group.shortDay} · {group.time}
+                            {group.when}
                         </chakra.td>
                         <chakra.td {...td}><Paid swap={swap} /></chakra.td>
                         <chakra.td {...td}><Got swap={swap} /></chakra.td>
@@ -87,7 +87,7 @@ const SwapsLines = ({ groups }: { groups: RecentSwapGroup[] }) => (
     <Flex direction="column" maxH="400px" overflowY="auto" css={showOnlyIn(['centered'])}>
         {groups.flatMap((group) => group.swaps.map((swap) => (
             <Flex key={swap.key} justify="space-between" align="center" gap="4px 12px" wrap="wrap" px="4px" py="12px" borderTopWidth="1px" borderColor="hg.divider" fontSize="14px">
-                <chakra.span fontFamily="mono" fontSize="12px" color="hg.text.muted">{group.shortDay} · {group.time}</chakra.span>
+                <chakra.span fontFamily="mono" fontSize="12px" color="hg.text.muted">{group.when}</chakra.span>
                 <chakra.span textAlign="end"><Paid swap={swap} /> → <Got swap={swap} /></chakra.span>
             </Flex>
         )))}
@@ -161,7 +161,7 @@ export const RecentSwapsCard = ({ groups, isLoading }: RecentSwapsCardProps) => 
 /** C-3 without a wallet: the empty state that fills the activity column under the stats. */
 export const ConnectForSwaps = () => (
     <EmptyBox
-        title="Connect a wallet to see your swaps"
+        title="Connect your wallet to see your swaps"
         hint="Your swaps will appear here"
         flex="1"
         css={showOnlyIn(['split'], 'flex')}

@@ -13,6 +13,7 @@ import {
     Tooltip,
     TxSpec,
     getChainName,
+    networkFeeText,
     prettyAmount,
     toBigNumber,
     uAmountToBigNumberAmount,
@@ -22,6 +23,9 @@ import {
 } from '@bze/bze-ui-kit'
 import { useChain } from '@interchain-kit/react'
 import { useFeePayment } from '@/hooks/useFeePayment'
+import { notEnoughShortText } from '@/lib/format'
+import { TokenDisc } from '@/components/ui/token-disc'
+import { useShownNetworkFee } from './review-fee'
 
 export interface PayRow {
     label: string;
@@ -45,7 +49,13 @@ const TIPS: Record<string, string> = {
     'Airdrop': 'Shared among the stakers right away.',
     'Sent to wallets': 'Sent to the wallets on your list right away.',
     'Starting pot': "The pot the raffle starts with. Winners are paid from it, and what's left at the end is burned.",
-    'Network fee': 'The amount shown is an estimate.',
+}
+
+/** The tooltip of the network fee row: what its amount is (see `networkFeeText`). */
+export function networkFeeTip(simulated: boolean): string {
+    return simulated
+        ? 'Simulated for this exact transaction.'
+        : 'The most this transaction can cost. The actual fee is usually lower.'
 }
 
 /** The tooltip of a pay row: its own, or the one for its label. */
@@ -92,7 +102,8 @@ interface PayPanelProps {
     feeFirst?: boolean;
 }
 
-function PanelShell({ children }: { children: React.ReactNode }) {
+/** The "You will pay" box itself: the frame and its heading, around the rows or an empty-state line. */
+export function PanelShell({ children }: { children: React.ReactNode }) {
     return (
         <VStack
             as="section"
@@ -129,7 +140,7 @@ export function CoinRow({ row, altText }: { row: PayRow & { coin: FeeCoin }; alt
             <HStack justify="space-between" align="start" gap="12px">
                 <RowLabel label={row.label} tip={row.tip} />
                 <HStack gap="6px" flexShrink={0}>
-                    <TokenLogo src={asset?.logo} symbol={ticker} size="4" />
+                    <TokenLogo src={asset?.logo} symbol={ticker} size="4" customFallback={<TokenDisc ticker={ticker} size={16} />} />
                     <Text fontSize="14px" fontWeight="600">{display} {ticker}</Text>
                 </HStack>
             </HStack>
@@ -151,12 +162,16 @@ export function TextRow({ label, value, info, tip }: { label: string; value: Rea
     )
 }
 
-/** One line of the total: an amount of one token. */
-function TotalCoin({ coin, approx }: { coin: FeeCoin; approx: boolean }) {
+/**
+ * One line of the total: an amount of one token. When it includes the network fee it is worded
+ * like that fee: "up to" with the gas table's ceiling, "≈" with the simulated fee.
+ */
+function TotalCoin({ coin, gas }: { coin: FeeCoin; gas?: 'ceiling' | 'simulated' }) {
     const { asset } = useAsset(coin.denom)
     const ticker = asset?.ticker ?? coin.denom
     const display = asset ? prettyAmount(uAmountToBigNumberAmount(coin.amount, asset.decimals)) : coin.amount
-    return <Text fontSize="15px" fontWeight="700" textAlign="right">{`${approx ? '≈ ' : ''}${display} ${ticker}`}</Text>
+    const text = gas ? networkFeeText({ amount: display, ticker, simulated: gas === 'simulated' }) : `${display} ${ticker}`
+    return <Text fontSize="15px" fontWeight="700" textAlign="right">{text}</Text>
 }
 
 /** Every coin row plus the network fee, summed per token, in the order they first appear. */
@@ -206,8 +221,10 @@ export function spentBesidesFee(rows: PayRow[], moduleFee?: FeeCoin): FeeCoin[] 
 export function PayPanel({ rows, moduleFee, txKind, isLoading, feeUnknown, footer, feeFirst }: PayPanelProps) {
     const { address } = useChain(getChainName())
     const { asset: feeAsset } = useAsset(moduleFee?.denom ?? '')
-    const { balance, isLoading: isBalanceLoading } = useBalance(moduleFee?.denom ?? '')
+    const { isLoading: isBalanceLoading } = useBalance(moduleFee?.denom ?? '')
     const payment = useFeePayment(moduleFee, txKind, spentBesidesFee(rows, moduleFee), { feeFirst })
+    // The gas table's ceiling, or the fee the Review step simulated once it has (display only).
+    const gas = useShownNetworkFee(txKind, payment.gasFee)
 
     if (isLoading) {
         return (
@@ -233,14 +250,13 @@ export function PayPanel({ rows, moduleFee, txKind, isLoading, feeUnknown, foote
 
     const nativeTicker = feeAsset?.ticker ?? moduleFee?.denom ?? ''
     const altTicker = payment.altAsset?.ticker ?? ''
-    const hasGas = Boolean(txKind) && payment.gasFee.amount.gt(0)
-    const gasText = hasGas ? `≈ ${prettyAmount(payment.gasFee.displayAmount)} ${payment.gasFee.ticker}` : ''
+    const hasGas = Boolean(txKind) && gas.amount.gt(0)
+    const gasText = hasGas ? networkFeeText({ amount: prettyAmount(gas.displayAmount), ticker: gas.ticker, simulated: gas.isSimulated }) : ''
     const altText = payment.altAmount && altTicker ? `${prettyAmount(payment.altAmount)} ${altTicker}` : undefined
 
     // The ≈ ALT estimate belongs to the module fee row only (the first row carrying it).
     const moduleRowIndex = moduleFeeRowIndex(rows, moduleFee)
-    const totals = payTotals(rows, hasGas ? { denom: payment.gasFee.denom, amount: payment.gasFee.amount.toFixed(0) } : undefined)
-    const nativeBalance = prettyAmount(uAmountToBigNumberAmount(balance.amount, feeAsset?.decimals ?? 6))
+    const totals = payTotals(rows, hasGas ? { denom: gas.denom, amount: gas.amount.toFixed(0) } : undefined)
 
     return (
         <PanelShell>
@@ -250,7 +266,7 @@ export function PayPanel({ rows, moduleFee, txKind, isLoading, feeUnknown, foote
                     : <TextRow key={`${row.label}-${i}`} label={row.label} value={row.text ?? ''} info={row.info} tip={row.tip} />
                 )}
                 {gasText && (
-                    <TextRow label="Network fee" value={gasText} />
+                    <TextRow label="Network fee" value={gasText} tip={networkFeeTip(gas.isSimulated)} />
                 )}
             </VStack>
 
@@ -269,7 +285,7 @@ export function PayPanel({ rows, moduleFee, txKind, isLoading, feeUnknown, foote
                 >
                     <Text fontSize="15px" fontWeight="700">Total</Text>
                     <VStack align="end" gap="2px">
-                        {totals.map(coin => <TotalCoin key={coin.denom} coin={coin} approx={hasGas && coin.denom === payment.gasFee.denom} />)}
+                        {totals.map(coin => <TotalCoin key={coin.denom} coin={coin} gas={hasGas && coin.denom === gas.denom ? (gas.isSimulated ? 'simulated' : 'ceiling') : undefined} />)}
                     </VStack>
                 </HStack>
             )}
@@ -322,9 +338,7 @@ export function PayPanel({ rows, moduleFee, txKind, isLoading, feeUnknown, foote
                         <HStack gap="8px" color="hg.danger.text" align="start">
                             <Box mt="3px" flexShrink={0}><LuCircleAlert size={16} /></Box>
                             <Text fontSize="14px" lineHeight="1.5">
-                                {payment.shortMessage ?? (payment.isAltSelected
-                                    ? `Not enough ${altTicker} or ${nativeTicker}: you hold ${prettyAmount(payment.altBalanceDisplay)} ${altTicker} and ${nativeBalance} ${nativeTicker}.`
-                                    : `Not enough ${nativeTicker}: you hold ${nativeBalance} ${nativeTicker}.`)}
+                                {payment.shortMessage ?? notEnoughShortText(nativeTicker)}
                             </Text>
                         </HStack>
                     )}

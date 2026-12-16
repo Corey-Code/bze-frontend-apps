@@ -2,11 +2,11 @@
 
 import React from "react";
 import {Box, chakra, Grid} from "@chakra-ui/react";
-import {shortAddress} from "@/lib/token-activity";
 import {formatShare} from "@/lib/token-activity/supply-split";
 
 import {TsLink, ts, tsLabel, tsMix} from "../kit";
 import {ListCard} from "./parts";
+import {truncateAddress} from "@bze/bze-ui-kit";
 
 /** A holder as the snapshot lists it. */
 export interface HolderRow {
@@ -89,7 +89,7 @@ export function AddressChip({address, href}: { address: string; href: string }) 
             textDecoration="none"
             whiteSpace="nowrap"
         >
-            {shortAddress(address)}
+            {truncateAddress(address)}
         </TsLink>
     );
 }

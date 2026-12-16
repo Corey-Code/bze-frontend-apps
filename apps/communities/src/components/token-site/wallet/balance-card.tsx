@@ -3,13 +3,11 @@
 import React, {useEffect, useState} from "react";
 import BigNumber from "bignumber.js";
 import {chakra, Flex, Grid} from "@chakra-ui/react";
-import {type Asset, uAmountToBigNumberAmount, useAssetPrice, useBalance} from "@bze/bze-ui-kit";
+import {type Asset, truncateAddress, uAmountToBigNumberAmount, useAssetPrice, useBalance} from "@bze/bze-ui-kit";
 
 import {type TokenWalletPositions, walletAmount, walletUsd} from "@/lib/token-site/wallet";
 
 import {TsFeaturedCard, ts, tsLabel} from "../kit";
-
-const shortAddress = (address: string) => `${address.slice(0, 7)}…${address.slice(-4)}`;
 
 function CopyAddress({address}: { address: string }) {
     const [copied, setCopied] = useState(false);
@@ -40,7 +38,7 @@ function CopyAddress({address}: { address: string }) {
             cursor="pointer"
             minH="32px"
         >
-            {shortAddress(address)} · {copied ? "Copied" : "Copy"}
+            {truncateAddress(address)} · {copied ? "Copied" : "Copy"}
         </chakra.button>
     );
 }

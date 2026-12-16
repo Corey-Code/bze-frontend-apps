@@ -45,6 +45,12 @@ export function createAppVitestConfig(appDir: string): UserConfig {
             // CI runs every app's suite in parallel on a shared runner, so a test that takes
             // ~1 s on a laptop can take several there: allow 20 s before calling it hung.
             testTimeout: 20_000,
+            // next.config.ts inlines the share image's version (the hash of public/images/og-image.png)
+            // at build time; Vitest never loads next.config, so the modules that build the share image
+            // URL get a stand-in here. Each app's share-image test checks the real value next.config sets.
+            env: {
+                NEXT_PUBLIC_OG_IMAGE_VERSION: "0000000f",
+            },
         },
     };
 }

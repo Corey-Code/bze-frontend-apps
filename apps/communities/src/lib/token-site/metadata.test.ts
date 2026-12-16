@@ -1,4 +1,4 @@
-import {describe, it, expect, vi} from "vitest";
+import {afterEach, describe, it, expect, vi} from "vitest";
 
 import {SITE_DESCRIPTION, SITE_OG_IMAGE, SITE_TITLE} from "@/lib/site-head";
 
@@ -57,6 +57,53 @@ describe("tokenPageMetadata", () => {
             expect(await tokenPageMetadata(denom, src)).toEqual({robots: {index: false, follow: true}});
             expect(src.get).not.toHaveBeenCalled();
         }
+    });
+});
+
+describe("tokenPageMetadata for a page under the token's site", () => {
+    const ACTIVITY = {title: "Activity", path: "/token/activity?denom=factory%2Fbze13gzq40che93tgfm9kzmkpjamah5nj0j73pyhqk%2Fuvdl"};
+
+    it("puts the page's name before the token's and uses the page's own URL", async () => {
+        const meta = await tokenPageMetadata(VDL, source({name: "Vidulum", ticker: "VDL", description: "Vidulum App Token"}), ACTIVITY);
+
+        expect(meta.title).toBe("Activity · Vidulum (VDL) | BeeZee Communities");
+        expect(meta.description).toBe("Vidulum App Token. Stake, earn and burn VDL on the BeeZee blockchain.");
+        expect(meta.alternates?.canonical).toBe(ACTIVITY.path);
+        expect(meta.openGraph).toMatchObject({url: ACTIVITY.path, title: meta.title});
+        expect(meta.twitter).toMatchObject({title: meta.title});
+    });
+
+    it("keeps the site-wide texts, with the page's own URL, when the token has no metadata", async () => {
+        const meta = await tokenPageMetadata(VDL, source(undefined), ACTIVITY);
+
+        expect(meta.title).toBeUndefined();
+        expect(meta.alternates?.canonical).toBe(ACTIVITY.path);
+    });
+
+    it("keeps pages without a factory denom out of search, like the token page", async () => {
+        const src = source();
+        expect(await tokenPageMetadata("ibc/ABC", src, ACTIVITY)).toEqual({robots: {index: false, follow: true}});
+        expect(src.get).not.toHaveBeenCalled();
+    });
+});
+
+describe("tokenPageMetadata on a testnet build", () => {
+    afterEach(() => vi.unstubAllEnvs());
+
+    it("keeps an unknown token's page noindex AND nofollow, never looser than the layout", async () => {
+        vi.stubEnv("NEXT_PUBLIC_CHAIN_IS_TESTNET", "true");
+
+        for (const denom of [undefined, "ubze", "ibc/ABC"]) {
+            expect(await tokenPageMetadata(denom, source())).toEqual({robots: {index: false, follow: false}});
+            expect(await tokenPageMetadata(denom, source(), {title: "Activity", path: "/token/activity"})).toEqual({robots: {index: false, follow: false}});
+        }
+    });
+
+    it("sets no robots of its own for a known token, so the layout's testnet noindex, nofollow stays", async () => {
+        vi.stubEnv("NEXT_PUBLIC_CHAIN_IS_TESTNET", "true");
+
+        expect((await tokenPageMetadata(VDL, source({name: "Vidulum", ticker: "VDL", description: ""}))).robots).toBeUndefined();
+        expect((await tokenPageMetadata(VDL, source(undefined))).robots).toBeUndefined();
     });
 });
 

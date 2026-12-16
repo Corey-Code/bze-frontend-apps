@@ -3,21 +3,48 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev --webpack -p 3005",
-    "build": "next build --webpack",
+    "dev": "node ../../packages/ui-kit/scripts/copy-chain-feed-worker.mjs && next dev --webpack -p 3005",
+    "build": "node ../../packages/ui-kit/scripts/copy-chain-feed-worker.mjs && next build --webpack",
     "start": "next start",
     "lint": "eslint .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "e2e:build": "node e2e/support/build.mjs",
+    "e2e:typecheck": "tsc -p e2e/tsconfig.json",
+    "e2e": "playwright test"
   },
   "dependencies": {
+    "@bze/beepocket-connector": "0.1.0",
+    "@bze/bze-ui-kit": "workspace:*",
+    "@bze/bzejs": "4.0.1",
+    "@chain-registry/utils": "^2.0.291",
+    "@chakra-ui/react": "^3.22.0",
+    "@emotion/react": "^11.14.0",
+    "@interchain-kit/core": "0.11.0",
+    "@interchain-kit/cosmostation-extension": "0.11.0",
+    "@interchain-kit/keplr-extension": "0.11.0",
+    "@interchain-kit/leap-extension": "0.11.0",
+    "@interchain-kit/react": "0.11.1",
+    "@interchain-ui/react": "1.26.3",
+    "@tanstack/react-query": "^5.96.2",
+    "@wagmi/core": "^3.4.1",
+    "@walletconnect/ethereum-provider": "^2.23.9",
+    "bignumber.js": "^9.3.1",
+    "chain-registry": "^2.0.291",
     "next": "16.4.5",
+    "next-themes": "^0.4.6",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "react-icons": "^5.5.0",
+    "viem": "^2.47.10",
+    "wagmi": "^3.6.0"
   },
   "devDependencies": {
     "@bze/vitest-preset": "workspace:*",
+    "@eslint/eslintrc": "^3",
+    "@playwright/test": "catalog:",
     "@testing-library/jest-dom": "catalog:",
     "@testing-library/react": "catalog:",
+    "@testing-library/user-event": "catalog:",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
@@ -26,5 +53,8 @@
     "jsdom": "catalog:",
     "typescript": "^5",
     "vitest": "catalog:"
+  },
+  "overrides": {
+    "axios": "1.13.2"
   }
 }

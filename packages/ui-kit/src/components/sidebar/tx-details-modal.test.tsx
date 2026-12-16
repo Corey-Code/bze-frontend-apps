@@ -43,3 +43,18 @@ describe('TxDetailsModal explorer link', () => {
         expect(document.querySelector('[data-app]')).toBeNull();
     });
 });
+
+describe('TxDetailsModal Submitted time', () => {
+    const submitted = () => screen.getByText('Submitted').nextElementSibling?.textContent;
+
+    it('prints the shared date-time text in local time, 24 h, with the year when it is not this year', () => {
+        // Built from local fields, so the text is the same in every time zone.
+        render(<TxDetailsModal tx={record({ timestamp: new Date(2025, 11, 3, 23, 31).getTime() })} onClose={() => {}} />, { wrapper });
+        expect(submitted()).toBe('3 Dec 2025, 23:31');
+    });
+
+    it('leaves the year out in the current year', () => {
+        render(<TxDetailsModal tx={record({ timestamp: new Date(new Date().getFullYear(), 2, 5, 9, 7).getTime() })} onClose={() => {}} />, { wrapper });
+        expect(submitted()).toBe('5 Mar, 09:07');
+    });
+});

@@ -18,8 +18,10 @@ const HASH = "EDA31BBD24F96E51707CCC623670317FDE5AE23DC5F9EEB46E8B224AB159B3C0";
 
 const getDenomReward = vi.fn();
 const getStakingRewards = vi.fn();
+const getFactoryDenomAuthority = vi.fn();
 vi.mock("@bze/bze-ui-kit", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@bze/bze-ui-kit")>()),
+    getFactoryDenomAuthority: (denom: string) => getFactoryDenomAuthority(denom),
     getDenomReward: (denom: string) => getDenomReward(denom),
     getStakingRewards: () => getStakingRewards(),
     useAssets: () => ({denomTicker: (denom: string) => (denom === "ubze" ? "BZE" : denom), denomDecimals: () => 6}),
@@ -102,6 +104,7 @@ function client(over: Parameters<typeof scanClient>[0] = {}) {
 
 beforeEach(() => {
     asset = NOAD_ASSET;
+    getFactoryDenomAuthority.mockReset().mockResolvedValue({admin: CREATOR, mintable: true, mintableKnown: true});
     getDenomReward.mockResolvedValue({staking_denom: NOAD, lock: 7, min_stake: "1", staked_amount: "20000000"});
     getStakingRewards.mockResolvedValue({list: [{reward_id: "1", staking_denom: NOAD, staked_amount: "5000000"}, {reward_id: "2", staking_denom: "ubze", staked_amount: "999"}]});
 });
@@ -110,27 +113,65 @@ describe("activityStats", () => {
     it("shows a factory token's holders, 24h moves, supply and creation", () => {
         const stats = activityStats(token({created_time: "2026-10-09T10:00:00Z"}), "NOAD", 6, false);
 
-        expect(stats.map((stat) => [stat.label, stat.value])).toEqual([
-            ["Holders", "8"],
-            ["Transfers · 24h", "9"],
-            ["Moved · 24h", "1,198.87 NOAD"],
-            ["Supply", "1,000,880 NOAD"],
-            ["Created", "Oct 9, 2026"],
+        expect(stats.map((stat) => [stat.label, stat.value, stat.unit])).toEqual([
+            ["Holders", "8", undefined],
+            ["Transfers · 24h", "9", undefined],
+            ["Moved · 24h", "1,198.87", "NOAD"],
+            ["Supply", "1,000,880", "NOAD"],
+            ["Created", "Oct 9, 2026", undefined],
         ]);
+        expect(stats.every((stat) => stat.title === undefined)).toBe(true);
+    });
+
+    it("gives a number too long for a tile the short form, with the full one on hover", () => {
+        const stats = activityStats(token({supply: "21000000123456", transfers_24h: {count: 1, amount: "99999999999"}}), "NOAD", 6, false);
+
+        expect(stats.find((stat) => stat.id === "supply")).toMatchObject({value: "21M", unit: "NOAD", title: "21,000,000.123456 NOAD"});
+        expect(stats.find((stat) => stat.id === "moved")).toMatchObject({value: "99,999.999999", unit: "NOAD"});
+        expect(stats.find((stat) => stat.id === "moved")?.title).toBeUndefined();
+    });
+
+    it("shows Moved · 24h as Scan sums it: every transfer once, at its gross amount, never a row's net", () => {
+        // A 0.01 NOAD stake that paid 5.120186 NOAD in rewards: Scan counts both moves, 5.130186.
+        const stats = activityStats(token({transfers_24h: {count: 2, amount: "5130186"}}), "NOAD", 6, false);
+
+        expect(stats.find((stat) => stat.id === "transfers")).toMatchObject({value: "2"});
+        expect(stats.find((stat) => stat.id === "moved")).toMatchObject({value: "5.130186", unit: "NOAD"});
     });
 
     it("says what is unknown yet", () => {
-        const stats = activityStats(token({holders_count: null, admin: null}), "NOAD", 6, false);
+        const stats = activityStats(token({holders_count: null, admin: null}), "NOAD", 6, false, {denom: NOAD, admin: ""});
 
         expect(stats.find((stat) => stat.id === "holders")?.value).toBe("—");
         expect(stats.find((stat) => stat.id === "created")).toMatchObject({value: "—", note: "not indexed yet"});
         expect(stats.find((stat) => stat.id === "supply")?.note).toBe("fixed: no admin");
     });
 
+    it("reads the supply note from the chain's authority: minting on, minting off, no admin", () => {
+        const note = (authority: Parameters<typeof activityStats>[4]) =>
+            activityStats(token(), "NOAD", 6, false, authority).find((stat) => stat.id === "supply")?.note;
+
+        expect(note({denom: NOAD, admin: CREATOR, mintable: true})).toBe("admin can still mint");
+        expect(note({denom: NOAD, admin: CREATOR, mintable: false})).toBe("minting off");
+        expect(note({denom: NOAD, admin: "", mintable: false})).toBe("fixed: no admin");
+    });
+
+    it("shows no supply note while the chain's authority is loading", () => {
+        expect(activityStats(token(), "NOAD", 6, false).find((stat) => stat.id === "supply")?.note).toBeUndefined();
+    });
+
+    it("falls back to the admin BZE Scan indexed when the chain's authority couldn't be read", () => {
+        const note = (scanAdmin: string | null) =>
+            activityStats(token({admin: scanAdmin}), "NOAD", 6, false, {denom: NOAD}).find((stat) => stat.id === "supply")?.note;
+
+        expect(note(CREATOR)).toBe("admin can still mint");
+        expect(note(null)).toBe("fixed: no admin");
+    });
+
     it("shows where an IBC token comes from instead of its creation", () => {
         const stats = activityStats(token({origin_chain: {chain_id: "lumen-testnet", name: null, logo_url: null, status: null}}), "ULMN", 6, true);
 
-        expect(stats.slice(3).map((stat) => [stat.label, stat.value])).toEqual([["On BeeZee", "1,000,880 ULMN"], ["Comes from", "lumen-testnet"]]);
+        expect(stats.slice(3).map((stat) => [stat.label, stat.value, stat.unit])).toEqual([["On BeeZee", "1,000,880", "ULMN"], ["Comes from", "lumen-testnet", undefined]]);
     });
 });
 
@@ -144,6 +185,34 @@ describe("ActivityPage", () => {
         expect(row).toHaveTextContent("Sold NOAD");
         await waitFor(() => expect(row).toHaveTextContent("Fee 0.003823 BZE"));
         expect(screen.getByRole("link", {name: "NoAdminToken"})).toHaveAttribute("href", `/token?denom=${encodeURIComponent(NOAD)}`);
+    });
+
+    it("says minting is off when the chain says so, even though BZE Scan still lists an admin", async () => {
+        getFactoryDenomAuthority.mockResolvedValue({admin: CREATOR, mintable: false, mintableKnown: true});
+        renderWithScan(<ActivityPage/>, client());
+
+        await waitFor(() => expect(screen.getByTestId("activity-stat-supply")).toHaveTextContent("minting off"));
+        expect(screen.getByTestId("activity-stat-supply")).not.toHaveTextContent("admin can still mint");
+        expect(getFactoryDenomAuthority).toHaveBeenCalledWith(NOAD);
+    });
+
+    it("shows no supply note until the chain answers, then says minting is off", async () => {
+        let answer: (authority: unknown) => void = () => {};
+        getFactoryDenomAuthority.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+        renderWithScan(<ActivityPage/>, client());
+
+        const supply = await screen.findByTestId("activity-stat-supply");
+        expect(supply).toHaveTextContent("1,000,880 NOAD");
+        // The number stays whole on one line; the ticker after it may wrap under it.
+        const number = within(supply).getByText("1,000,880");
+        expect(number).toHaveStyle({whiteSpace: "nowrap"});
+        expect(within(supply).getByText("NOAD")).not.toHaveStyle({whiteSpace: "nowrap"});
+        expect(supply).not.toHaveTextContent("admin can still mint");
+        expect(supply).not.toHaveTextContent("minting off");
+
+        answer({admin: CREATOR, mintable: false, mintableKnown: true});
+        await waitFor(() => expect(screen.getByTestId("activity-stat-supply")).toHaveTextContent("minting off"));
+        expect(screen.getByTestId("activity-stat-supply")).not.toHaveTextContent("admin can still mint");
     });
 
     it("shows the empty state when Scan has no rows", async () => {
@@ -172,7 +241,7 @@ describe("ActivityPage", () => {
         expect(within(split).getByTestId("supply-part-staked")).toHaveTextContent("25 NOAD");
         expect(within(split).getByTestId("supply-part-budgets")).toHaveTextContent("7,031 NOAD");
         expect(within(split).getByTestId("supply-part-dex")).toHaveTextContent("964.433611 NOAD");
-        expect(within(split).getByTestId("supply-part-top10")).toHaveTextContent("99.20 %");
+        expect(within(split).getByTestId("supply-part-top10")).toHaveTextContent("99.20%");
         expect(getStakingRewards).toHaveBeenCalled();
 
         const rows = screen.getAllByTestId("holder-row");
@@ -181,6 +250,19 @@ describe("ActivityPage", () => {
         expect(rows[3]).toHaveTextContent("Rewards");
         expect(rows[3]).toHaveTextContent("Module");
         expect(within(rows[0]).getAllByRole("link")[0]).toHaveAttribute("href", `/token/holder?denom=${encodeURIComponent(NOAD)}&address=${CREATOR}`);
+        expect(screen.getByText(/^All 7 accounts of the snapshot shown\. “Holders” counts owners of 1 NOAD or more \(8\)\.$/)).toBeInTheDocument();
+    });
+
+    it("says the snapshot's only account is shown, in the singular", async () => {
+        renderWithScan(<ActivityPage/>, client({
+            token: vi.fn(async () => token({holders_count: 1})),
+            tokenHolders: vi.fn(async () => ({items: [holder(1, CREATOR, "1000880000000", "100")], next_cursor: null})),
+        }));
+
+        await userEvent.click(await screen.findByRole("tab", {name: /Holders/}));
+
+        expect(await screen.findByText(/^The only account of the snapshot is shown\. “Holders” counts owners of 1 NOAD or more \(1\)\.$/)).toBeInTheDocument();
+        expect(screen.queryByText(/All 1 accounts/)).not.toBeInTheDocument();
     });
 
     it("tells the split it can't be worked out when a module balance isn't live", async () => {
@@ -200,6 +282,19 @@ describe("ActivityPage", () => {
         expect(screen.getByText("Earlier history isn't indexed yet.")).toBeInTheDocument();
     });
 
+    it("leaves the earlier-history note out once the token's creation is listed", async () => {
+        const event = (kind: string, height: number) =>
+            ({height, tx_index: 0, seq: 0, tx_hash: HASH, kind, actor: CREATOR, actor_label: null, amount: null, details: null, time: "2026-11-04T20:59:28Z"});
+        renderWithScan(<ActivityPage/>, client({
+            tokenEvents: vi.fn(async () => ({items: [event("branding_changed", 4082925), event("created", 4000000)], next_cursor: null})),
+        }));
+
+        await userEvent.click(await screen.findByRole("tab", {name: "History"}));
+
+        expect(await screen.findByText("NOAD created")).toBeInTheDocument();
+        expect(screen.queryByText("Earlier history isn't indexed yet.")).not.toBeInTheDocument();
+    });
+
     it("has no History tab for an IBC token", async () => {
         asset = ULMN_ASSET;
         renderWithScan(<ActivityPage/>, client({token: vi.fn(async () => token({denom: ULMN, kind: "ibc"}))}));
@@ -207,5 +302,6 @@ describe("ActivityPage", () => {
         expect(await screen.findByRole("tab", {name: "Activity"})).toBeInTheDocument();
         expect(screen.queryByRole("tab", {name: "History"})).not.toBeInTheDocument();
         expect(await screen.findByTestId("activity-stat-origin")).toBeInTheDocument();
+        expect(getFactoryDenomAuthority).not.toHaveBeenCalled();
     });
 });

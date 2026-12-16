@@ -19,7 +19,9 @@ import { useChain } from '@interchain-kit/react'
 import { InnerHero } from '@/components/ui/inner-hero'
 import { FilterChip } from '@/components/ui/filter-chip'
 import { TokenDirectoryRow } from '@/components/tokens/token-directory-row'
+import { useDaoAdmins } from '@/hooks/useDaoAdmin'
 import { useMyTokens } from '@/hooks/useMyTokens'
+import { daoOf } from '@/lib/dao-admin'
 import { useNavigationWithParams } from '@/hooks/useNavigation'
 import {
     TOKENS_PAGE_SIZE,
@@ -130,6 +132,7 @@ function TokensDirectory() {
     const { usdPricesMap, updateAssets } = useAssetsContext()
     const { address } = useChain(getChainName())
     const { tokens: myTokens, isLoading: isMineLoading, refreshAdmins } = useMyTokens()
+    const { lookups: daoLookups } = useDaoAdmins(myTokens.map(t => t.admin === address ? undefined : t.admin))
     const denomRewards = useDenomRewardsByDenom()
     const drs = denomRewards.status === 'ready' ? denomRewards.byDenom : NO_DENOM_REWARDS
 
@@ -212,9 +215,12 @@ function TokensDirectory() {
             </Text>
         )
     } else {
+        // With "Created by you" above, the second group holds everyone else's tokens.
+        const showMine = !!address && mineRows.length > 0
+        const othersTitle = showMine ? 'Other tokens' : 'All tokens'
         body = (
             <VStack align="stretch" gap="32px">
-                {address && mineRows.length > 0 && (
+                {showMine && (
                     <VStack as="section" aria-label="Created by you" align="stretch" gap="10px">
                         <GroupTitle count={mineRows.length}>Created by you</GroupTitle>
                         <chakra.ul display="flex" flexDirection="column" gap="10px" m="0" p="0">
@@ -222,7 +228,7 @@ function TokensDirectory() {
                                 <TokenDirectoryRow
                                     key={row.asset.denom}
                                     row={row}
-                                    admin={{ badge: adminBadge(row.admin, address, isMineLoading), onRetry: () => void refreshAdmins() }}
+                                    admin={{ badge: adminBadge(row.admin, address, isMineLoading, row.admin ? daoOf(daoLookups[row.admin]) : undefined), onRetry: () => void refreshAdmins() }}
                                 />
                             ))}
                         </chakra.ul>
@@ -230,8 +236,8 @@ function TokensDirectory() {
                 )}
 
                 {showAll && allRows.length > 0 && (
-                    <VStack as="section" aria-label="All tokens" align="stretch" gap="10px">
-                        <GroupTitle count={allRows.length}>All tokens</GroupTitle>
+                    <VStack as="section" aria-label={othersTitle} align="stretch" gap="10px">
+                        <GroupTitle count={allRows.length}>{othersTitle}</GroupTitle>
                         <chakra.ul display="flex" flexDirection="column" gap="10px" m="0" p="0">
                             {shownRows.map((row, i) => (
                                 <TokenDirectoryRow key={row.asset.denom} row={row} phoneOnly={i < firstOfPage} />

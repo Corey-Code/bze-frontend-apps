@@ -35,7 +35,7 @@ export function SwapPanel({asset, notice}: { asset: Asset; notice?: React.ReactN
             ) : (
                 <Flex direction="column" gap="16px" flex="1" justify="space-between" data-testid="trade-connect-prompt">
                     <chakra.p m="0" color={ts.muted} lineHeight="1.55">
-                        Connect a wallet to {verb.toLowerCase()} {asset.ticker} with an instant swap.
+                        Connect your wallet to {verb.toLowerCase()} {asset.ticker} with an instant swap.
                     </chakra.p>
                     <TsButton variant="primary" w="100%" minH="52px" fontSize="16px" onClick={() => connect()}>Connect wallet</TsButton>
                 </Flex>
