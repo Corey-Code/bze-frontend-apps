@@ -20,21 +20,34 @@ export function useFeeTokens() {
     const nativeDenom = getChainNativeAssetDenom();
 
     const [minLiquidity, setMinLiquidity] = useState<number>(DEFAULT_MIN_LIQUIDITY_FOR_FEE_TOKEN);
+    // The threshold is unknown until the params fetch settles: eligibility judged on the default meanwhile
+    // could flip once the chain's value arrives. A failed fetch settles on the default.
+    const [paramsLoading, setParamsLoading] = useState(true);
 
     // Fetch on-chain min liquidity param (cached for 5 minutes)
     useEffect(() => {
-        getTradebinParams().then(params => {
-            if (params?.minNativeLiquidityForModuleSwap) {
+        let active = true;
+        getTradebinParams()
+            .then(params => {
+                if (!active || !params?.minNativeLiquidityForModuleSwap) return;
                 const val = Number(params.minNativeLiquidityForModuleSwap);
                 if (!isNaN(val) && val > 0) {
                     setMinLiquidity(val);
                 }
-            }
-        });
+            })
+            .catch(() => undefined)
+            .finally(() => {
+                if (active) setParamsLoading(false);
+            });
+        return () => {
+            active = false;
+        };
     }, []);
 
+    const isLoading = poolsLoading || assetsLoading || paramsLoading;
+
     const feeTokens = useMemo(() => {
-        if (poolsLoading || assetsLoading) {
+        if (isLoading) {
             return [];
         }
 
@@ -63,7 +76,7 @@ export function useFeeTokens() {
         }
 
         return [bzeAsset, ...tokens];
-    }, [pools, poolsLoading, assetsLoading, nativeDenom, assetsMap, minLiquidity]);
+    }, [pools, isLoading, nativeDenom, assetsMap, minLiquidity]);
 
     // Valid fee denoms derived from feeTokens
     const validFeeDenoms = useMemo(() => {
@@ -76,7 +89,7 @@ export function useFeeTokens() {
 
     return {
         feeTokens,
-        isLoading: poolsLoading || assetsLoading,
+        isLoading,
         nativeDenom,
         isValidFeeDenom,
         minLiquidity,

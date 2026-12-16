@@ -196,4 +196,14 @@ describe('SettingsSidebarContent saved fee token that cannot pay fees', () => {
         await renderDrawer('ubze', ALL)
         expect(screen.queryByTestId('fee-token-not-usable')).toBeNull()
     })
+
+    it('shows no warning while the fee tokens (or the min liquidity param) are still loading', async () => {
+        state.feeTokensLoading = true
+        try {
+            await renderDrawer('factory/a/gone', ALL)
+            expect(screen.queryByTestId('fee-token-not-usable')).toBeNull()
+        } finally {
+            state.feeTokensLoading = false
+        }
+    })
 })
