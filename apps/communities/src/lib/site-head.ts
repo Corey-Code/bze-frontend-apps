@@ -19,12 +19,3 @@ export const SITE_OG_IMAGE = {
     height: 630,
     alt: "BeeZee Communities logo, communities.getbze.com",
 };
-
-/**
- * A testnet build (`NEXT_PUBLIC_CHAIN_IS_TESTNET`, inlined at build time) asks search engines not to
- * index it, so testnet pages never compete with mainnet ones.
- */
-export function isTestnetBuild(): boolean {
-    const raw = process.env.NEXT_PUBLIC_CHAIN_IS_TESTNET;
-    return raw === "true" || raw === "1";
-}

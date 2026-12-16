@@ -1,6 +1,8 @@
 import type {Metadata, Viewport} from "next";
 import {Inter, JetBrains_Mono} from "next/font/google"
 
+import {appRobots} from "@bze/bze-ui-kit/server";
+
 import {Providers} from "./providers";
 import {pageMetadata, SITE_DESCRIPTION, SITE_NAME} from "@/lib/page-metadata";
 
@@ -21,6 +23,8 @@ const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "https://dao.getbze.com";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
+  // Testnet is never indexed nor followed; a page may only tighten this.
+  robots: appRobots(),
   ...pageMetadata(`DAOs | ${SITE_NAME}`, "/"),
   description: SITE_DESCRIPTION,
   icons: {
