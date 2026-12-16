@@ -1,4 +1,4 @@
-import {beforeEach, describe, expect, it, vi} from "vitest";
+import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import type {Metadata} from "next";
 
 import type {TokenHeadSource} from "@/lib/token-site/metadata";
@@ -38,6 +38,8 @@ beforeEach(() => {
     get.mockReset().mockResolvedValue({name: "CoinTrunk", ticker: "CTR", description: ""});
 });
 
+afterEach(() => vi.unstubAllEnvs());
+
 describe.each(routes)("the $route tab title", ({generate, extra, title, url}) => {
     it("names the page and its token, with the page's own URL", async () => {
         const metadata = await generate({searchParams: Promise.resolve({denom: CTR, ...extra})});
@@ -56,6 +58,12 @@ describe.each(routes)("the $route tab title", ({generate, extra, title, url}) =>
     it("keeps a page without a factory denom out of search, like the token page", async () => {
         expect(await generate({searchParams: Promise.resolve({denom: "ibc/ABC", ...extra})})).toEqual({robots: {index: false, follow: true}});
         expect(get).not.toHaveBeenCalled();
+    });
+
+    it("keeps a page without a factory denom noindex, nofollow on testnet", async () => {
+        vi.stubEnv("NEXT_PUBLIC_CHAIN_IS_TESTNET", "true");
+
+        expect(await generate({searchParams: Promise.resolve({denom: "ibc/ABC", ...extra})})).toEqual({robots: {index: false, follow: false}});
     });
 
     it("keeps the site-wide head on a hidden build, without asking the node", async () => {

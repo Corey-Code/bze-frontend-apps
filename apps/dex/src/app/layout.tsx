@@ -1,6 +1,8 @@
 import type {Metadata, Viewport} from "next";
 import {Inter, JetBrains_Mono} from "next/font/google"
 
+import {appRobots} from "@bze/bze-ui-kit/server";
+
 import {Providers} from "./providers";
 import {SHARE_IMAGE} from "@/lib/share-image";
 import {SWAP_LAYOUT_SCRIPT} from "@/components/swap-layout/swap-layout";
@@ -22,6 +24,8 @@ const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "https://dex.getbze.com";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
+  // Testnet is never indexed nor followed; a page may only tighten this.
+  robots: appRobots(),
   title: "BZE DEX - Decentralized Exchange | Swap, Trade, Stake & Earn",
   description: "BZE DEX is a comprehensive decentralized exchange platform on BeeZee blockchain. Swap tokens with AMM liquidity pools, trade on order book DEX, stake your coins, and provide liquidity to earn rewards. Fast, secure, and high-performance DeFi trading.",
   keywords: "BZE, BeeZee, DEX, decentralized exchange, AMM, automated market maker, order book, DeFi, swap tokens, stake, staking, liquidity provider, liquidity pools, crypto trading, blockchain, BZE coin",

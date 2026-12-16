@@ -1,10 +1,12 @@
 import type {Metadata, Viewport} from "next";
 import {Inter, JetBrains_Mono} from "next/font/google"
 
+import {appRobots} from "@bze/bze-ui-kit/server";
+
 import {Providers} from "./providers";
 import {UnderConstruction} from "@/components/under-construction/under-construction";
 import {isCommunitiesEnabled} from "@/lib/app-gate";
-import {HIDDEN_SITE_DESCRIPTION, isTestnetBuild, SITE_DESCRIPTION, SITE_NAME, SITE_OG_IMAGE, SITE_TITLE} from "@/lib/site-head";
+import {HIDDEN_SITE_DESCRIPTION, SITE_DESCRIPTION, SITE_NAME, SITE_OG_IMAGE, SITE_TITLE} from "@/lib/site-head";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -32,7 +34,8 @@ export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: SITE_TITLE,
   description: DESCRIPTION,
-  robots: isTestnetBuild() ? {index: false, follow: false} : undefined,
+  // Testnet is never indexed nor followed; a page may only tighten this.
+  robots: appRobots(),
   icons: {
     icon: [
       { url: "/favicon.ico", sizes: "48x48" },

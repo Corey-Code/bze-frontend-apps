@@ -1,6 +1,8 @@
 import type {Metadata, Viewport} from "next";
 import {Inter, JetBrains_Mono} from "next/font/google"
 
+import {appRobots} from "@bze/bze-ui-kit/server";
+
 import {Providers} from "./providers";
 import {SHARE_IMAGE} from "@/lib/share-image";
 
@@ -21,6 +23,8 @@ const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "https://staking.getbze.com
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
+  // Testnet is never indexed nor followed; a page may only tighten this.
+  robots: appRobots(),
   title: "Staking | BeeZee Blockchain",
   description: "Stake your BZE tokens on the BeeZee blockchain. Delegate to validators, earn staking rewards, manage your delegations, and participate in network security.",
   icons: {

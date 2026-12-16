@@ -106,6 +106,12 @@ export function ActivityRow({row, token, first, signed, hideActor}: ActivityRowP
                         {`${signed ? signOf(row.direction) : ""}${formatUnits(row.amount, token.exponent)} ${token.symbol}`}
                     </chakra.span>
                 )}
+                {/* What else the transaction moved for the actor, e.g. the rewards a stake paid out. */}
+                {row.sideEffects.map((effect) => (
+                    <chakra.span key={`${effect.direction}-${effect.label}`} data-testid="activity-row-side-effect" fontSize="13px" color={ts.muted} whiteSpace="nowrap">
+                        {`${signOf(effect.direction)}${formatUnits(effect.amount, token.exponent)} ${token.symbol} ${effect.label}`}
+                    </chakra.span>
+                ))}
                 {/* An empty fee: someone else paid it (a holder's row it didn't sign). */}
                 {row.fee ? (
                     row.fee.length > 0 && <chakra.span fontSize="13px" color={ts.muted} whiteSpace="nowrap">Fee {formatCoins(row.fee)}</chakra.span>

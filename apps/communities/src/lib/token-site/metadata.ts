@@ -1,5 +1,7 @@
 import type {Metadata} from "next";
 
+import {appRobots} from "@bze/bze-ui-kit/server";
+
 import {SITE_DESCRIPTION, SITE_NAME, SITE_OG_IMAGE, SITE_TITLE} from "@/lib/site-head";
 
 /** What a token page's head needs from the chain's bank denom metadata. */
@@ -92,7 +94,8 @@ export interface TokenSubpage {
  */
 export async function tokenPageMetadata(denom: string | undefined, source: TokenHeadSource, page?: TokenSubpage): Promise<Metadata> {
     if (!denom || !denom.startsWith("factory/")) {
-        return {robots: {index: false, follow: true}};
+        // Never looser than the build: on testnet this is noindex, nofollow too.
+        return {robots: appRobots({index: false, follow: true})};
     }
 
     const url = page?.path ?? tokenPagePath(denom);

@@ -10,3 +10,5 @@ export { createScanRouteProxyHandler } from './utils/scan_proxy';
 export type { ScanProxyFetcher, ScanProxyRoute, ScanRouteProxyOptions } from './utils/scan_proxy';
 export { SHARE_IMAGE_PATH, SHARE_IMAGE_VERSION_ENV, shareImageVersion, versionedShareImageUrl } from './utils/share_image';
 export { assertUsdTokenForBuild, PRODUCTION_BUILD_PHASE, USD_TOKEN_ENV } from './utils/build_guard';
+export { appRobots, isTestnetBuild, robotsFloor, TESTNET_ROBOTS, tightenRobots } from './utils/robots';
+export type { RobotsRules, RobotsValue } from './utils/robots';

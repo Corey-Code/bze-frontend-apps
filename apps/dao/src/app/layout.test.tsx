@@ -1,4 +1,4 @@
-import {describe, expect, it, vi} from "vitest";
+import {afterEach, describe, expect, it, vi} from "vitest";
 
 // The layout's fonts and wallet providers are irrelevant to its metadata.
 vi.mock("next/font/google", () => {
@@ -31,5 +31,26 @@ describe("layout metadata", () => {
 
         expect(urls).not.toHaveLength(0);
         for (const url of urls) expect(url).toMatch(VERSIONED_SHARE_IMAGE);
+    });
+});
+
+describe("layout robots", () => {
+    afterEach(() => {
+        vi.unstubAllEnvs();
+        vi.resetModules();
+    });
+
+    it("tells crawlers noindex, nofollow on a testnet build", async () => {
+        vi.stubEnv("NEXT_PUBLIC_CHAIN_IS_TESTNET", "true");
+        vi.resetModules();
+
+        expect((await import("./layout")).metadata.robots).toEqual({index: false, follow: false});
+    });
+
+    it("sets no robots on a mainnet build", async () => {
+        vi.stubEnv("NEXT_PUBLIC_CHAIN_IS_TESTNET", "false");
+        vi.resetModules();
+
+        expect((await import("./layout")).metadata.robots).toBeUndefined();
     });
 });

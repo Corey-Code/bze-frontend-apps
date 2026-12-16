@@ -5,7 +5,7 @@
 export * from "./types";
 export {createScanClient, ScanError, SCAN_PROXY_BASE, type ActivityParams, type PageParams, type ScanClient, type ScanClientOptions, type ScanFetcher, type TxsParams} from "./client";
 export {ACTIVITY_TAGS, MSG, tagOf, type ActivityTag} from "./tags";
-export {activityRow, activityRows, groupTransfers, type ActivityRow, type ActivityToken, type TxGroup} from "./rows";
+export {activityRow, activityRows, groupTransfers, type ActivityRow, type ActivitySideEffect, type ActivityToken, type TxGroup} from "./rows";
 export {formatCoin, formatCoins, formatUnits, formatWhen, shortHash} from "./format";
 export {ACTIVITY_PATH, ACTIVITY_SECTION_ID, HOLDER_PATH, TX_PATH, tokenActivityPath, tokenHolderPath, tokenSectionPath, tokenTxPath} from "./routes";
 export {
