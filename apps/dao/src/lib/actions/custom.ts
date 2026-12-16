@@ -53,7 +53,7 @@ const isDecimalOf = (typed: unknown, read: unknown): boolean =>
 /** A zero the codec writes back as a decimal ("0.000000000000000000"): protobuf's default for a ratio. */
 const isZeroDecimal = (v: unknown): boolean => typeof v === 'string' && /^0\.0+$/.test(v);
 
-/** The DAO config's ratios and the largest value the chain accepts for each (a threshold must stay below it). */
+/** The DAO config's ratios: the chain wants each above 0, a quorum at most 1 and a threshold below 1 (expedite ones too, even with expedite off). */
 const DAO_RATIOS = [
     {field: 'min_quorum', below: false},
     {field: 'threshold', below: true},
@@ -61,19 +61,32 @@ const DAO_RATIOS = [
     {field: 'expedite_threshold', below: true},
 ] as const;
 const DAO_CONFIG_TYPES = ['/bze.dao.MsgUpdateDaoConfig', '/bze.dao.MsgCreateDao'];
+/** The same messages' amino names, as a nested message is typed ({type, value}). */
+const DAO_CONFIG_AMINO_TYPES = ['bze/x/dao/MsgUpdateDaoConfig', 'bze/x/dao/MsgCreateDao'];
 
-/** The body with a DAO config ratio typed as a JSON number (0, 1) turned into the string the codec reads. */
-const withRatioStrings = (typeUrl: string, body: Record<string, unknown>): Record<string, unknown> => {
-    if (!DAO_CONFIG_TYPES.includes(typeUrl) || !isObject(body.config)) return body;
-    const config = {...body.config};
+/** A DAO config message with its ratios typed as JSON numbers (0, 1) turned into the strings the codec reads. */
+const configWithRatioStrings = (msg: Record<string, unknown>): Record<string, unknown> => {
+    if (!isObject(msg.config)) return msg;
+    const config = {...msg.config};
     for (const {field} of DAO_RATIOS) if (typeof config[field] === 'number') config[field] = String(config[field]);
-    return {...body, config};
+    return {...msg, config};
+};
+
+/** The typed value with every DAO config's numeric ratios as strings, at the top and in nested messages. */
+const withRatioStrings = (value: unknown, typeUrl?: string): unknown => {
+    if (Array.isArray(value)) return value.map((item) => withRatioStrings(item));
+    if (!isObject(value)) return value;
+    let next: Record<string, unknown> = Object.fromEntries(Object.entries(value).map(([key, item]) => [key, withRatioStrings(item)]));
+    if (DAO_CONFIG_TYPES.includes(String(typeUrl ?? next['@type']))) next = configWithRatioStrings(next);
+    if (DAO_CONFIG_AMINO_TYPES.includes(String(next.type)) && isObject(next.value)) next = {...next, value: configWithRatioStrings(next.value)};
+    return next;
 };
 
 /**
- * The first DAO config ratio above what the chain accepts, in the message as it reads back (nested
+ * The first DAO config ratio outside what the chain accepts, in the message as it reads back (nested
  * messages included), or null. A ratio typed in 18-decimal atomics ("400000000000000000" for 0.4) reads
- * as that huge number now, and is refused here with the way to write it.
+ * as that huge number now, and a zero (or a ratio left out) is refused by the chain: both are refused
+ * here with the way to write them.
  */
 const firstRatioOutOfRange = (read: unknown, path = ''): string | null => {
     if (Array.isArray(read)) {
@@ -86,12 +99,11 @@ const firstRatioOutOfRange = (read: unknown, path = ''): string | null => {
     if (!isObject(read)) return null;
     if (DAO_CONFIG_TYPES.includes(String(read['@type'])) && isObject(read.config)) {
         for (const {field, below} of DAO_RATIOS) {
-            const value = read.config[field];
-            if (value === undefined) continue;
+            const value = read.config[field] ?? '0';
             const ratio = new BigNumber(String(value));
-            if (ratio.isNaN() || ratio.isGreaterThan(1) || (below && ratio.isEqualTo(1))) {
+            if (ratio.isNaN() || !ratio.isGreaterThan(0) || ratio.isGreaterThan(1) || (below && ratio.isEqualTo(1))) {
                 const here = `${path ? `${path}.` : ''}config.${field}`;
-                return `"${here}" is ${show(value)}: ratios are decimals like 0.4, ${below ? 'below 1' : 'at most 1'}`;
+                return `"${here}" is ${show(value)}: ratios are decimals like 0.4, above 0 and ${below ? 'below 1' : 'at most 1'}`;
             }
         }
     }
@@ -191,21 +203,21 @@ export function parseCustomMessage(text: string, ctx: Pick<ActionContext, 'dao'>
     let value: unknown;
     let read: Record<string, unknown>;
     try {
-        value = msgValueFromJson(typeUrl, withRatioStrings(typeUrl, body));
+        value = msgValueFromJson(typeUrl, withRatioStrings(body, typeUrl) as Record<string, unknown>);
         encodeMsgValue(typeUrl, value);
         read = msgValueToJson(typeUrl, value);
     } catch (e) {
         return {ok: false, error: `The fields do not fit ${typeUrl}: ${(e as Error).message}. Write enums as numbers and durations as nanoseconds.`};
     }
 
+    const json = {'@type': typeUrl, ...read};
+    const outOfRange = firstRatioOutOfRange(json);
+    if (outOfRange) return {ok: false, error: `${outOfRange}.`};
+
     const mismatch = firstMismatch(body, read);
     if (mismatch) {
         return {ok: false, error: `${mismatch}. Use the protobuf field names in snake_case, enums as numbers and durations as nanoseconds.`};
     }
-
-    const json = {'@type': typeUrl, ...read};
-    const outOfRange = firstRatioOutOfRange(json);
-    if (outOfRange) return {ok: false, error: `${outOfRange}.`};
 
     return {ok: true, typeUrl, msg: {typeUrl, value}, json};
 }
