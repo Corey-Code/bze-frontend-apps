@@ -13,10 +13,12 @@ const MSG_PLACEHOLDER = '/cosmos.bank.v1beta1.MsgSend';
 const ADMIN_EXECUTE = '/bze.dao.MsgAdminExecute';
 const SETTLE = '/bze.dao.MsgSettleProposal';
 const AUTHZ_EXEC = '/cosmos.authz.v1beta1.MsgExec';
+/** The settle message's amino name, as a nested message is typed ({type, value}). */
+const SETTLE_AMINO = 'bze/x/dao/MsgSettleProposal';
 
 /** Whether a settle message type appears anywhere in the typed JSON (an authz exec nests its messages). */
 const mentionsSettle = (value: unknown): boolean => {
-    if (typeof value === 'string') return value === SETTLE || value === SETTLE.slice(1);
+    if (typeof value === 'string') return value === SETTLE || value === SETTLE.slice(1) || value === SETTLE_AMINO;
     if (Array.isArray(value)) return value.some(mentionsSettle);
     if (isObject(value)) return Object.values(value).some(mentionsSettle);
     return false;
@@ -43,6 +45,13 @@ const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 
 const isDefault = (v: unknown): boolean =>
     v === '' || v === 0 || v === '0' || v === false || v === null || (Array.isArray(v) && v.length === 0);
+
+/** A nested message the codec reads back with only defaults: what a null or left-out one becomes. */
+const isEmptyMessage = (v: unknown): boolean => isObject(v) && Object.values(v).every((item) => isDefault(item) || isZeroDecimal(item));
+
+/** A message typed in the amino form, {type, value}, as the codec reads a nested one. */
+const isAminoMsg = (v: unknown): v is {type: string; value: Record<string, unknown>} =>
+    isObject(v) && Object.keys(v).length === 2 && typeof v.type === 'string' && isObject(v.value);
 
 const PLAIN_DECIMAL = /^\d+(\.\d{1,18})?$/;
 
@@ -97,14 +106,23 @@ const firstRatioOutOfRange = (read: unknown, path = ''): string | null => {
         return null;
     }
     if (!isObject(read)) return null;
-    if (DAO_CONFIG_TYPES.includes(String(read['@type'])) && isObject(read.config)) {
+    if (DAO_CONFIG_TYPES.includes(String(read['@type']))) {
+        const config = isObject(read.config) ? read.config : {};
+        const at = (field: string) => `${path ? `${path}.` : ''}config.${field}`;
         for (const {field, below} of DAO_RATIOS) {
-            const value = read.config[field] ?? '0';
+            const value = config[field] ?? '0';
             const ratio = new BigNumber(String(value));
             if (ratio.isNaN() || !ratio.isGreaterThan(0) || ratio.isGreaterThan(1) || (below && ratio.isEqualTo(1))) {
-                const here = `${path ? `${path}.` : ''}config.${field}`;
-                return `"${here}" is ${show(value)}: ratios are decimals like 0.4, above 0 and ${below ? 'below 1' : 'at most 1'}`;
+                return `"${at(field)}" is ${show(value)}: ratios are decimals like 0.4, above 0 and ${below ? 'below 1' : 'at most 1'}`;
             }
+        }
+        // The chain's rules between fields, checked after the ratios as the chain does, with or without expedite on.
+        const num = (field: string) => new BigNumber(String(config[field] ?? '0'));
+        for (const [low, high] of [['min_quorum', 'expedite_quorum'], ['threshold', 'expedite_threshold']]) {
+            if (num(high).isLessThan(num(low))) return `"${at(high)}" is ${show(config[high])}, lower than ${low} ${show(config[low])}: the chain refuses it`;
+        }
+        if (num('expedited_period').isGreaterThan(num('voting_period'))) {
+            return `"${at('expedited_period')}" is ${show(config.expedited_period ?? '0')}, longer than voting_period ${show(config.voting_period ?? '0')}: the chain refuses it`;
         }
     }
     for (const [key, item] of Object.entries(read)) {
@@ -132,6 +150,13 @@ export function firstMismatch(typed: unknown, read: unknown, path = ''): string 
         }
         return null;
     }
+    if (isAminoMsg(typed) && isObject(read) && typeof read['@type'] === 'string') {
+        // A nested message typed in its amino form ({type, value}), read back as {"@type", ...fields}: the codec
+        // already picked the type from `type`, so compare the fields.
+        const {'@type': _nested, ...fields} = read;
+        void _nested;
+        return firstMismatch(typed.value, fields, path);
+    }
     if (typeof typed === 'object' && typed !== null) {
         const readObject = typeof read === 'object' && read !== null && !Array.isArray(read) ? (read as Record<string, unknown>) : {};
         for (const [key, value] of Object.entries(typed)) {
@@ -145,7 +170,7 @@ export function firstMismatch(typed: unknown, read: unknown, path = ''): string 
         }
         return null;
     }
-    if (String(typed) === String(read) || isDecimalOf(typed, read) || (isDefault(typed) && (read === undefined || isDefault(read) || isZeroDecimal(read)))) return null;
+    if (String(typed) === String(read) || isDecimalOf(typed, read) || (isDefault(typed) && (read === undefined || isDefault(read) || isZeroDecimal(read) || isEmptyMessage(read)))) return null;
     return `"${at}" is ${show(typed)} but the chain would read ${show(read)}`;
 }
 
@@ -210,14 +235,14 @@ export function parseCustomMessage(text: string, ctx: Pick<ActionContext, 'dao'>
         return {ok: false, error: `The fields do not fit ${typeUrl}: ${(e as Error).message}. Write enums as numbers and durations as nanoseconds.`};
     }
 
-    const json = {'@type': typeUrl, ...read};
-    const outOfRange = firstRatioOutOfRange(json);
-    if (outOfRange) return {ok: false, error: `${outOfRange}.`};
-
     const mismatch = firstMismatch(body, read);
     if (mismatch) {
         return {ok: false, error: `${mismatch}. Use the protobuf field names in snake_case, enums as numbers and durations as nanoseconds.`};
     }
+
+    const json = {'@type': typeUrl, ...read};
+    const outOfRange = firstRatioOutOfRange(json);
+    if (outOfRange) return {ok: false, error: `${outOfRange}.`};
 
     return {ok: true, typeUrl, msg: {typeUrl, value}, json};
 }

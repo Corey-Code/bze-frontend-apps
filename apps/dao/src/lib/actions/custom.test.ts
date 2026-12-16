@@ -192,7 +192,8 @@ describe("a custom message", () => {
         });
 
         it("a negative ratio never reaches the chain: the codec refuses it", () => {
-            expect(parseCustomMessage(update(config({expedite_quorum: "-0.1"})), ctxWith()).ok).toBe(false);
+            expect(parseCustomMessage(update(config({expedite_quorum: "-0.1"})), ctxWith()))
+                .toEqual({ok: false, error: expect.stringMatching(/^The fields do not fit \/bze\.dao\.MsgUpdateDaoConfig: /)});
         });
 
         it("a ratio left out is zero for the chain, and is refused too", () => {
@@ -225,8 +226,54 @@ describe("a custom message", () => {
             it("a ratio typed as a number is read by the codec, not refused as a field that does not fit", () => {
                 expect(parseCustomMessage(exec(config({expedite_quorum: 0})), ctxWith()))
                     .toEqual({ok: false, error: expect.stringMatching(/"msgs\[0\]\.config\.expedite_quorum" is .*above 0/)});
-                const one = parseCustomMessage(exec(config({min_quorum: 1, expedite_quorum: 1})), ctxWith());
-                expect(one.ok ? "" : one.error).not.toMatch(/do not fit/);
+                expect(parseCustomMessage(exec(config({min_quorum: 1, expedite_quorum: 1})), ctxWith()))
+                    .toMatchObject({ok: true, json: {msgs: [{"@type": "/bze.dao.MsgUpdateDaoConfig", config: {min_quorum: "1.000000000000000000"}}]}});
+            });
+
+            it("a valid nested config is accepted, and a typo in it is still refused by name", () => {
+                expect(parseCustomMessage(exec(config()), ctxWith())).toMatchObject({ok: true});
+                expect(parseCustomMessage(adminExecute(config({votng_period: "1"})), ctxWith())).toEqual({ok: false, error: expect.stringContaining("msgs[0].config.votng_period")});
+            });
+
+            it("a missing nested config is refused with the bounds of its first ratio", () => {
+                const text = JSON.stringify({"@type": "/cosmos.authz.v1beta1.MsgExec", grantee: DAO_ADDRESS, msgs: [{type: "bze/x/dao/MsgUpdateDaoConfig", value: {authority: OTHER, dao_id: "5"}}]});
+                expect(parseCustomMessage(text, ctxWith())).toEqual({ok: false, error: expect.stringMatching(/"msgs\[0\]\.config\.min_quorum" .*above 0/)});
+            });
+
+            it("a settle message typed in its amino form is refused too", () => {
+                const text = JSON.stringify({"@type": "/cosmos.authz.v1beta1.MsgExec", grantee: DAO_ADDRESS, msgs: [{type: "bze/x/dao/MsgSettleProposal", value: {sender: DAO_ADDRESS, proposal_id: "3"}}]});
+                expect(parseCustomMessage(text, ctxWith())).toEqual({ok: false, error: expect.stringMatching(/not even inside an authz exec/)});
+            });
+        });
+
+        it("a misnamed ratio gets the field-name hint, not a bounds error for the ratio it left out", () => {
+            const {min_quorum: _left, ...rest} = config();
+            void _left;
+            const result = parseCustomMessage(update({...rest, minQuorum: "0.4"}), ctxWith());
+            expect(result).toEqual({ok: false, error: expect.stringMatching(/"config.minQuorum" is not a field.*snake_case/)});
+        });
+
+        it.each([
+            ["left out", undefined],
+            ["null", null],
+        ])("a config %s is refused with the bounds of its first ratio", (_label, cfg) => {
+            const body: Record<string, unknown> = {"@type": "/bze.dao.MsgUpdateDaoConfig", authority: DAO_ADDRESS, dao_id: "4"};
+            if (cfg !== undefined) body.config = cfg;
+            expect(parseCustomMessage(JSON.stringify(body), ctxWith())).toEqual({ok: false, error: expect.stringMatching(/"config.min_quorum" .*above 0/)});
+        });
+
+        describe("the chain's rules between config fields, applied with expedite off too", () => {
+            it.each([
+                ["expedite_quorum", {expedite_quorum: "0.3"}, /"config.expedite_quorum" is "0.3\d*", lower than min_quorum/],
+                ["expedite_threshold", {expedite_threshold: "0.4"}, /"config.expedite_threshold" is "0.4\d*", lower than threshold/],
+                ["expedited_period", {expedited_period: "259200000000001"}, /"config.expedited_period" is "259200000000001", longer than voting_period/],
+            ])("a lower or longer %s is refused", (_label, over, error) => {
+                expect(parseCustomMessage(update(config(over)), ctxWith())).toEqual({ok: false, error: expect.stringMatching(error)});
+            });
+
+            it("equal values pass, as on the chain", () => {
+                const equal = config({expedite_quorum: "0.4", expedite_threshold: "0.5", expedited_period: "259200000000000"});
+                expect(parseCustomMessage(update(equal), ctxWith())).toMatchObject({ok: true});
             });
         });
 
