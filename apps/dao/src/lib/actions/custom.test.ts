@@ -161,10 +161,38 @@ describe("a custom message", () => {
             expect(parseCustomMessage(update(config({min_quorum: "0.400000000000000000"})), ctxWith())).toMatchObject({ok: true, json: {config: {min_quorum: "0.400000000000000000"}}});
         });
 
-        it("a ratio typed as 18-decimal atomics is read as that number, never as the ratio it once encoded", () => {
+        it("a ratio typed as 18-decimal atomics is refused with the way to write it, never signed as that huge number", () => {
             expect(firstMismatch({r: "0.4"}, {r: "400000000000000000"})).toMatch(/"r" is "0.4"/);
             const result = parseCustomMessage(update(config({min_quorum: "400000000000000000"})), ctxWith());
-            expect(result).toMatchObject({ok: true, json: {config: {min_quorum: "400000000000000000.000000000000000000"}}});
+            expect(result).toEqual({ok: false, error: expect.stringMatching(/"config.min_quorum" is "400000000000000000\.0+": ratios are decimals like 0\.4/)});
+        });
+
+        it.each([
+            ["min_quorum", "1.5"],
+            ["expedite_quorum", "2"],
+            ["threshold", "1"],
+            ["expedite_threshold", "1.000000000000000001"],
+        ])("a %s of %s is above what the chain accepts and is refused", (field, value) => {
+            const result = parseCustomMessage(update(config({[field]: value})), ctxWith());
+            expect(result).toEqual({ok: false, error: expect.stringContaining(`"config.${field}"`)});
+            if (!result.ok) expect(result.error).toMatch(/ratios are decimals like 0\.4/);
+        });
+
+        it("a quorum of exactly 1 is accepted, as the chain accepts it", () => {
+            expect(parseCustomMessage(update(config({min_quorum: "1", expedite_quorum: "1"})), ctxWith())).toMatchObject({ok: true, json: {config: {min_quorum: "1.000000000000000000"}}});
+        });
+
+        it.each([
+            ["the number 0", 0],
+            ['"0"', "0"],
+            ["an empty string", ""],
+        ])("a zero ratio typed as %s is accepted and reads back as the chain's zero", (_label, zero) => {
+            const result = parseCustomMessage(update(config({expedite_quorum: zero, expedite_threshold: zero})), ctxWith());
+            expect(result).toMatchObject({ok: true});
+            if (result.ok) {
+                const read = (result.json.config ?? {}) as Record<string, unknown>;
+                for (const field of ["expedite_quorum", "expedite_threshold"]) expect([undefined, "0.000000000000000000"]).toContain(read[field]);
+            }
         });
 
         it("a duration written in the REST form is refused with the way to write it", () => {

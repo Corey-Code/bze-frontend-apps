@@ -194,7 +194,7 @@ describe("Turn off minting dialog", () => {
 });
 
 describe("MsgDisableMinting amino (Ledger / amino wallets)", () => {
-    it("converts through the bzejs 4.0.0 converters", () => {
+    it("converts through the bzejs amino converters, with the chain's amino name", () => {
         const msg = bze.tokenfactory.MsgDisableMinting.toAminoMsg({ creator: OWNER, denom: DENOM });
         expect(msg).toEqual({ type: "bze/x/tokenfactory/MsgDisableMinting", value: { creator: OWNER, denom: DENOM } });
         expect(bze.tokenfactory.MsgDisableMinting.aminoType).toBe("bze/x/tokenfactory/MsgDisableMinting");

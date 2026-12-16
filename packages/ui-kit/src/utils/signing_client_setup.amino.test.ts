@@ -91,6 +91,8 @@ describe('amino JSON the wallet signs, as the chain rebuilds it', () => {
         // nested messages and interface values, packed as plain {typeUrl, value}
         ['/bze.dao.MsgAdminExecute', { admin: BZE, daoId: BigInt(3), msgs: [packedSend()] }],
         ['/bze.dao.MsgSubmitProposal', { proposer: BZE, daoId: BigInt(1), title: 't', summary: 's', msgs: [packedSend(), packedSend()], expedited: true }],
+        // the guardian's undo proposal
+        ['/cosmos.gov.v1.MsgSubmitProposal', { messages: [packedSend(), packedSend()], initialDeposit: [{ denom: 'ubze', amount: '1000' }], proposer: BZE, metadata: '', title: 't', summary: 's', expedited: false }],
         ['/cosmos.authz.v1beta1.MsgExec', { grantee: BZE, msgs: [packedSend()] }],
         ['/cosmos.authz.v1beta1.MsgGrant', { granter: BZE, grantee: OSMO, grant: { authorization: { typeUrl: GenericAuthorization.typeUrl, value: GenericAuthorization.encode({ msg: '/cosmos.bank.v1beta1.MsgSend' }).finish() } } }],
     ])('%s reads back from its amino JSON to the same bytes', (typeUrl, value) => {

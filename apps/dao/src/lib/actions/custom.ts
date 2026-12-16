@@ -48,7 +48,59 @@ const PLAIN_DECIMAL = /^\d+(\.\d{1,18})?$/;
 
 /** A ratio typed as a decimal ("0.4", "0") that the codec writes back in the chain's 18-decimal form ("0.400000000000000000"): the same number. */
 const isDecimalOf = (typed: unknown, read: unknown): boolean =>
-    typeof typed === 'string' && typeof read === 'string' && PLAIN_DECIMAL.test(typed) && PLAIN_DECIMAL.test(read) && read.includes('.') && new BigNumber(typed).isEqualTo(read);
+    (typeof typed === 'string' || typeof typed === 'number') && typeof read === 'string' && PLAIN_DECIMAL.test(String(typed)) && PLAIN_DECIMAL.test(read) && read.includes('.') && new BigNumber(String(typed)).isEqualTo(read);
+
+/** A zero the codec writes back as a decimal ("0.000000000000000000"): protobuf's default for a ratio. */
+const isZeroDecimal = (v: unknown): boolean => typeof v === 'string' && /^0\.0+$/.test(v);
+
+/** The DAO config's ratios and the largest value the chain accepts for each (a threshold must stay below it). */
+const DAO_RATIOS = [
+    {field: 'min_quorum', below: false},
+    {field: 'threshold', below: true},
+    {field: 'expedite_quorum', below: false},
+    {field: 'expedite_threshold', below: true},
+] as const;
+const DAO_CONFIG_TYPES = ['/bze.dao.MsgUpdateDaoConfig', '/bze.dao.MsgCreateDao'];
+
+/** The body with a DAO config ratio typed as a JSON number (0, 1) turned into the string the codec reads. */
+const withRatioStrings = (typeUrl: string, body: Record<string, unknown>): Record<string, unknown> => {
+    if (!DAO_CONFIG_TYPES.includes(typeUrl) || !isObject(body.config)) return body;
+    const config = {...body.config};
+    for (const {field} of DAO_RATIOS) if (typeof config[field] === 'number') config[field] = String(config[field]);
+    return {...body, config};
+};
+
+/**
+ * The first DAO config ratio above what the chain accepts, in the message as it reads back (nested
+ * messages included), or null. A ratio typed in 18-decimal atomics ("400000000000000000" for 0.4) reads
+ * as that huge number now, and is refused here with the way to write it.
+ */
+const firstRatioOutOfRange = (read: unknown, path = ''): string | null => {
+    if (Array.isArray(read)) {
+        for (let i = 0; i < read.length; i++) {
+            const found = firstRatioOutOfRange(read[i], `${path}[${i}]`);
+            if (found) return found;
+        }
+        return null;
+    }
+    if (!isObject(read)) return null;
+    if (DAO_CONFIG_TYPES.includes(String(read['@type'])) && isObject(read.config)) {
+        for (const {field, below} of DAO_RATIOS) {
+            const value = read.config[field];
+            if (value === undefined) continue;
+            const ratio = new BigNumber(String(value));
+            if (ratio.isNaN() || ratio.isGreaterThan(1) || (below && ratio.isEqualTo(1))) {
+                const here = `${path ? `${path}.` : ''}config.${field}`;
+                return `"${here}" is ${show(value)}: ratios are decimals like 0.4, ${below ? 'below 1' : 'at most 1'}`;
+            }
+        }
+    }
+    for (const [key, item] of Object.entries(read)) {
+        const found = firstRatioOutOfRange(item, path ? `${path}.${key}` : key);
+        if (found) return found;
+    }
+    return null;
+};
 
 const show = (v: unknown): string => (typeof v === 'string' ? `"${v}"` : JSON.stringify(v));
 
@@ -81,7 +133,7 @@ export function firstMismatch(typed: unknown, read: unknown, path = ''): string 
         }
         return null;
     }
-    if (String(typed) === String(read) || isDecimalOf(typed, read) || (isDefault(typed) && (read === undefined || isDefault(read)))) return null;
+    if (String(typed) === String(read) || isDecimalOf(typed, read) || (isDefault(typed) && (read === undefined || isDefault(read) || isZeroDecimal(read)))) return null;
     return `"${at}" is ${show(typed)} but the chain would read ${show(read)}`;
 }
 
@@ -139,7 +191,7 @@ export function parseCustomMessage(text: string, ctx: Pick<ActionContext, 'dao'>
     let value: unknown;
     let read: Record<string, unknown>;
     try {
-        value = msgValueFromJson(typeUrl, body);
+        value = msgValueFromJson(typeUrl, withRatioStrings(typeUrl, body));
         encodeMsgValue(typeUrl, value);
         read = msgValueToJson(typeUrl, value);
     } catch (e) {
@@ -151,7 +203,11 @@ export function parseCustomMessage(text: string, ctx: Pick<ActionContext, 'dao'>
         return {ok: false, error: `${mismatch}. Use the protobuf field names in snake_case, enums as numbers and durations as nanoseconds.`};
     }
 
-    return {ok: true, typeUrl, msg: {typeUrl, value}, json: {'@type': typeUrl, ...read}};
+    const json = {'@type': typeUrl, ...read};
+    const outOfRange = firstRatioOutOfRange(json);
+    if (outOfRange) return {ok: false, error: `${outOfRange}.`};
+
+    return {ok: true, typeUrl, msg: {typeUrl, value}, json};
 }
 
 /** What the editor shows while it is empty: a bank send from the DAO, with a recipient to fill in. */
