@@ -46,12 +46,44 @@ const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 const isDefault = (v: unknown): boolean =>
     v === '' || v === 0 || v === '0' || v === false || v === null || (Array.isArray(v) && v.length === 0);
 
-/** A nested message the codec reads back with only defaults: what a null or left-out one becomes. */
+/** A nested message the codec reads back with only defaults: what one typed as null becomes. */
 const isEmptyMessage = (v: unknown): boolean => isObject(v) && Object.values(v).every((item) => isDefault(item) || isZeroDecimal(item));
 
 /** A message typed in the amino form, {type, value}, as the codec reads a nested one. */
 const isAminoMsg = (v: unknown): v is {type: string; value: Record<string, unknown>} =>
     isObject(v) && Object.keys(v).length === 2 && typeof v.type === 'string' && isObject(v.value);
+
+/** The SDK's denom rule (sdk.ValidateDenom's default regex). */
+const COIN_DENOM = /^[a-zA-Z][a-zA-Z0-9/:._-]{2,127}$/;
+
+/** The DAO config's optional coins. Once set, each needs what the chain's Coin.Validate wants: a valid denom and a whole amount, not negative. */
+const PROPOSAL_COINS = ['proposal_cost', 'proposal_deposit'];
+const isValidCoin = (coin: unknown): boolean =>
+    isObject(coin) && typeof coin.denom === 'string' && COIN_DENOM.test(coin.denom) && typeof coin.amount === 'string' && /^\d+$/.test(coin.amount);
+const badCoin = (path: string, coin: unknown): string =>
+    `"${path}" is ${show(coin)}: a set coin needs a denom and a whole amount, like {"denom": "ubze", "amount": "1000000"}; leave it out for none`;
+
+/**
+ * The first DAO config coin typed as set but not valid, anywhere in the typed message, or null. Checked on
+ * the typed JSON too because the read-back cannot tell a left-out amount from "0".
+ */
+const firstBadTypedCoin = (typed: unknown, path = ''): string | null => {
+    if (Array.isArray(typed)) {
+        for (let i = 0; i < typed.length; i++) {
+            const found = firstBadTypedCoin(typed[i], `${path}[${i}]`);
+            if (found) return found;
+        }
+        return null;
+    }
+    if (!isObject(typed)) return null;
+    for (const [key, item] of Object.entries(typed)) {
+        const here = path ? `${path}.${key}` : key;
+        if (PROPOSAL_COINS.includes(key) && item !== null && !isValidCoin(item)) return badCoin(here, item);
+        const found = firstBadTypedCoin(item, here);
+        if (found) return found;
+    }
+    return null;
+};
 
 const PLAIN_DECIMAL = /^\d+(\.\d{1,18})?$/;
 
@@ -124,6 +156,10 @@ const firstRatioOutOfRange = (read: unknown, path = ''): string | null => {
         if (num('expedited_period').isGreaterThan(num('voting_period'))) {
             return `"${at('expedited_period')}" is ${show(config.expedited_period ?? '0')}, longer than voting_period ${show(config.voting_period ?? '0')}: the chain refuses it`;
         }
+        for (const field of PROPOSAL_COINS) {
+            const coin = config[field];
+            if (coin !== undefined && coin !== null && !isValidCoin(coin)) return badCoin(at(field), coin);
+        }
     }
     for (const [key, item] of Object.entries(read)) {
         const found = firstRatioOutOfRange(item, path ? `${path}.${key}` : key);
@@ -170,7 +206,7 @@ export function firstMismatch(typed: unknown, read: unknown, path = ''): string 
         }
         return null;
     }
-    if (String(typed) === String(read) || isDecimalOf(typed, read) || (isDefault(typed) && (read === undefined || isDefault(read) || isZeroDecimal(read) || isEmptyMessage(read)))) return null;
+    if (String(typed) === String(read) || isDecimalOf(typed, read) || (isDefault(typed) && (read === undefined || isDefault(read) || isZeroDecimal(read))) || (typed === null && isEmptyMessage(read))) return null;
     return `"${at}" is ${show(typed)} but the chain would read ${show(read)}`;
 }
 
@@ -239,6 +275,9 @@ export function parseCustomMessage(text: string, ctx: Pick<ActionContext, 'dao'>
     if (mismatch) {
         return {ok: false, error: `${mismatch}. Use the protobuf field names in snake_case, enums as numbers and durations as nanoseconds.`};
     }
+
+    const badTypedCoin = firstBadTypedCoin(body);
+    if (badTypedCoin) return {ok: false, error: `${badTypedCoin}.`};
 
     const json = {'@type': typeUrl, ...read};
     const outOfRange = firstRatioOutOfRange(json);

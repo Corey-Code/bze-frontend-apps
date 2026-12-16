@@ -240,6 +240,11 @@ describe("a custom message", () => {
                 expect(parseCustomMessage(text, ctxWith())).toEqual({ok: false, error: expect.stringMatching(/"msgs\[0\]\.config\.min_quorum" .*above 0/)});
             });
 
+            it("a nested message whose value the codec would change is refused, not signed as changed", () => {
+                const text = JSON.stringify({"@type": "/cosmos.authz.v1beta1.MsgExec", grantee: DAO_ADDRESS, msgs: [{type: "bze/x/dao/MsgUpdateDaoConfig", value: {authority: OTHER, dao_id: "5", config: config({deposit_refund_policy: "NEVER"})}}]});
+                expect(parseCustomMessage(text, ctxWith())).toEqual({ok: false, error: expect.stringContaining("msgs[0].config.deposit_refund_policy")});
+            });
+
             it("a settle message typed in its amino form is refused too", () => {
                 const text = JSON.stringify({"@type": "/cosmos.authz.v1beta1.MsgExec", grantee: DAO_ADDRESS, msgs: [{type: "bze/x/dao/MsgSettleProposal", value: {sender: DAO_ADDRESS, proposal_id: "3"}}]});
                 expect(parseCustomMessage(text, ctxWith())).toEqual({ok: false, error: expect.stringMatching(/not even inside an authz exec/)});
@@ -260,6 +265,32 @@ describe("a custom message", () => {
             const body: Record<string, unknown> = {"@type": "/bze.dao.MsgUpdateDaoConfig", authority: DAO_ADDRESS, dao_id: "4"};
             if (cfg !== undefined) body.config = cfg;
             expect(parseCustomMessage(JSON.stringify(body), ctxWith())).toEqual({ok: false, error: expect.stringMatching(/"config.min_quorum" .*above 0/)});
+        });
+
+        describe("the optional proposal coins", () => {
+            it.each([
+                ["an empty string", ""],
+                ["the number 0", 0],
+                ["false", false],
+                ["an empty list", []],
+            ])("a proposal_cost typed as %s is refused, never signed as a set but empty coin", (_label, typed) => {
+                expect(parseCustomMessage(update(config({proposal_cost: typed})), ctxWith())).toMatchObject({ok: false, error: expect.stringContaining("proposal_cost")});
+            });
+
+            it.each([
+                ["{}", {}],
+                ["a coin without a denom", {denom: "", amount: "5"}],
+                ["a coin without an amount", {denom: "ubze"}],
+            ])("a proposal_deposit set as %s is refused, as the chain refuses it", (_label, coin) => {
+                expect(parseCustomMessage(update(config({proposal_deposit: coin})), ctxWith())).toEqual({ok: false, error: expect.stringContaining('"config.proposal_deposit"')});
+            });
+
+            it("valid coins are accepted, and null or left out means none", () => {
+                const coins = {proposal_cost: {denom: "ubze", amount: "1000000"}, proposal_deposit: {denom: "ubze", amount: "5000000"}};
+                expect(parseCustomMessage(update(config(coins)), ctxWith())).toMatchObject({ok: true, json: {config: coins}});
+                expect(parseCustomMessage(update(config({proposal_cost: null})), ctxWith())).toMatchObject({ok: true});
+                expect(parseCustomMessage(update(config()), ctxWith())).toMatchObject({ok: true});
+            });
         });
 
         describe("the chain's rules between config fields, applied with expedite off too", () => {
