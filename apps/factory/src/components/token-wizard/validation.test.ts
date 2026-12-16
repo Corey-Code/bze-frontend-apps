@@ -254,6 +254,35 @@ describe("checkTokenIdentity", () => {
         expect(checkTokenIdentity("", "", known)).toEqual({ nameError: "", symbolError: "", warnings: [] });
     });
 
+    it("names an LP share match as a pool share, not as a verified token", () => {
+        const withLp = [...known, { ticker: "ATOM/BZE LP", name: "ATOM/BZE LP Shares", verified: true, type: "LP" }];
+        const result = checkTokenIdentity("atom/bze lp shares", "HONEY", withLp);
+        expect(result.nameError).toBe("");
+        expect(result.warnings).toEqual([
+            "ATOM/BZE LP Shares is already the name of a BZE pool share. Holders may confuse the two.",
+        ]);
+        expect(checkTokenIdentity("Honey", "atom/bze lp", withLp).warnings).toEqual([
+            "ATOM/BZE LP is already the ticker of a BZE pool share. Holders may confuse the two.",
+        ]);
+    });
+
+    it("keeps the verified wording for a verified token next to an LP share", () => {
+        const withLp = [...known, { ticker: "ATOM/BZE LP", name: "ATOM/BZE LP Shares", verified: true, type: "LP" }];
+        expect(checkTokenIdentity("Vidulum", "ATOM", withLp).warnings).toEqual([
+            "ATOM is already the ticker of Cosmos Hub (verified). Holders may confuse the two.",
+            "Vidulum is already the name of VDL (verified). Holders may confuse the two.",
+        ]);
+    });
+
+    it("never compares the edited token with itself, but still with the others", () => {
+        const listed = [...known, { denom: "factory/bze1x/uvdl", ticker: "VDL", name: "Vidulum", verified: true }];
+        expect(checkTokenIdentity("Vidulum", "", listed.slice(3), "factory/bze1x/uvdl").warnings).toEqual([]);
+        expect(checkTokenIdentity("Cosmos Hub", "", listed, "factory/bze1x/uvdl").warnings).toEqual([
+            "Cosmos Hub is already the name of ATOM (verified). Holders may confuse the two.",
+        ]);
+        expect(checkTokenIdentity("BeeZee", "", listed, "factory/bze1x/uvdl").nameError).not.toBe("");
+    });
+
     it("tolerates listed tokens without a ticker or name", () => {
         expect(checkTokenIdentity("Honey", "HONEY", [{ verified: true }]).warnings).toEqual([]);
     });

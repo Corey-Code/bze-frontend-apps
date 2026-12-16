@@ -18,12 +18,14 @@ import { LuArrowRight, LuCircleCheck, LuLock, LuWallet } from 'react-icons/lu'
 import { Asset, HgCard, IconTile, Shimmer, getChainName, getExplorerTxURL, hgVariant } from '@bze/bze-ui-kit'
 import { useChain } from '@interchain-kit/react'
 import { useFactoryTx } from '@/hooks/useFactoryTx'
+import { WarningNote } from '@/components/guided/notes'
 import { softButton } from '@/components/ui/soft-button'
 import {
     MAX_DESCRIPTION_LENGTH,
     validateDescription,
     validateName,
 } from '@/components/token-wizard/validation'
+import { useTokenIdentity } from '@/components/token-wizard/useTokenIdentity'
 import { buildUpdatedMetadata, metadataChanges, type MetadataChange, type MetadataForm } from '@/lib/token-metadata'
 import type { AdminState } from '@/lib/workspace'
 
@@ -106,10 +108,16 @@ export function MetadataCard({
     const isAdmin = access === 'admin'
     const current: MetadataForm = { name: metadata?.name ?? asset.name, description: metadata?.description ?? '' }
 
+    // The create wizard's identity check on a new name: the native name blocks, a verified
+    // token's or a pool share's warns. Only when the name changes (an untouched name, even an
+    // old "BeeZee", never blocks a description edit); the ticker can't change here, and the
+    // token is never compared with itself.
+    const nameChanged = form.name.trim() !== current.name.trim()
+    const identity = useTokenIdentity(nameChanged ? form.name : '', '', asset.denom)
     const errors = useMemo(() => ({
-        name: validateName(form.name),
+        name: validateName(form.name) || identity.nameError,
         description: validateDescription(form.description),
-    }), [form])
+    }), [form, identity.nameError])
     const isValid = Object.values(errors).every(e => e === '')
     const changes = metadataChanges(current, form)
 
@@ -212,6 +220,7 @@ export function MetadataCard({
                         ) : (
                             <MetadataRow label="Name" value={current.name} />
                         )}
+                        {mode === 'edit' && identity.warnings.map(w => <WarningNote key={w}>{w}</WarningNote>)}
 
                         <MetadataRow label="Ticker" value={asset.ticker} />
 

@@ -13,6 +13,10 @@ vi.mock("@interchain-kit/react", () => ({ useChain: () => ({ address: "bze1owner
 vi.mock("@/hooks/useFactoryContext", () => ({ useFactoryContext: () => ({ refreshAssetsAfterTx: vi.fn() }) }));
 vi.mock("@/hooks/useRegistryListing", () => ({ useRegistryListing: () => ({ status: "not-listed" }) }));
 vi.mock("@/components/manage/brand-kit-card", () => ({ BrandKitCard: () => null }));
+vi.mock("@bze/bze-ui-kit", async (importActual) => ({
+    ...(await importActual<typeof import("@bze/bze-ui-kit")>()),
+    useAssets: () => ({ assets: [] }),
+}));
 vi.mock("@/hooks/useTokenMetadata", () => ({
     useTokenMetadata: () => ({
         metadata: {

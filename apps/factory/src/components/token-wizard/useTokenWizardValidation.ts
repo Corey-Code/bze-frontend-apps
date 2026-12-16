@@ -4,9 +4,9 @@ import { useMemo } from 'react'
 import { getChainName, useAssets } from '@bze/bze-ui-kit'
 import { useChain } from '@interchain-kit/react'
 import type { TokenForm } from '@/lib/token-draft'
+import { useTokenIdentity } from '@/components/token-wizard/useTokenIdentity'
 import {
     TOKEN_DECIMALS,
-    checkTokenIdentity,
     suggestSubdenom,
     validateAdminAddress,
     validateDescription,
@@ -43,10 +43,7 @@ export function useTokenWizardValidation(form: TokenForm) {
     )
 
     // Native ticker/name: blocking errors. Verified tokens' ticker/name: warnings only.
-    const identity = useMemo(
-        () => checkTokenIdentity(form.name, form.symbol, assets ?? []),
-        [assets, form.name, form.symbol]
-    )
+    const identity = useTokenIdentity(form.name, form.symbol)
 
     // The subdenom is derived from the symbol, so its problems (invalid chars,
     // duplicates) surface on the symbol field, the only thing the user can change.
@@ -70,7 +67,7 @@ export function useTokenWizardValidation(form: TokenForm) {
         errors,
         subdenom,
         resultingDenom,
-        /** Non-blocking notes: the ticker or name is already a verified token's. */
+        /** Non-blocking notes: the ticker or name is already a verified token's or a pool share's. */
         warnings: identity.warnings,
         isDetailsValid,
         isSupplyValid,

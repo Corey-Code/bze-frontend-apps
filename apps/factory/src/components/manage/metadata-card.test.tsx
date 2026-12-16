@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ChakraProvider, defaultSystem } from "@chakra-ui/react";
 import type { MetadataSDKType } from "@bze/bzejs/cosmos/bank/v1beta1/bank";
@@ -7,9 +7,17 @@ import type { Asset } from "@bze/bze-ui-kit";
 import type { AdminState } from "@/lib/workspace";
 
 // The card with the tx layer and wallet stubbed: it asserts the modes and the message it builds.
-const m = vi.hoisted(() => ({ tx: vi.fn() }));
+const m = vi.hoisted(() => ({
+    tx: vi.fn(),
+    // The app's listed tokens, for the identity check on the new name.
+    assets: [] as { denom: string; ticker: string; name: string; verified: boolean; type?: string }[],
+}));
 vi.mock("@/hooks/useFactoryTx", () => ({ useFactoryTx: () => ({ tx: m.tx }) }));
 vi.mock("@interchain-kit/react", () => ({ useChain: () => ({ address: "bze1owner" }) }));
+vi.mock("@bze/bze-ui-kit", async (importActual) => ({
+    ...(await importActual<typeof import("@bze/bze-ui-kit")>()),
+    useAssets: () => ({ assets: m.assets }),
+}));
 
 import { MetadataCard } from "./metadata-card";
 
@@ -62,6 +70,7 @@ const saveNewName = async (newName: string) => {
 };
 
 beforeEach(() => {
+    m.assets = [];
     m.tx.mockReset();
     m.tx.mockImplementation(async (_msgs, opts) => { opts?.onSuccess?.({ txhash: "HASH1", height: 10 }); return true; });
 });
@@ -131,6 +140,78 @@ describe("MetadataCard", () => {
         await userEvent.click(screen.getByRole("button", { name: "Review changes" }));
         await userEvent.click(screen.getByRole("button", { name: "Back" }));
         expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("XY");
+    });
+
+    it("blocks the native token's name, like the create wizard", async () => {
+        renderCard("admin");
+        await userEvent.click(screen.getByRole("button", { name: "Edit" }));
+        const name = screen.getByRole("textbox", { name: "Name" });
+        await userEvent.clear(name);
+        await userEvent.type(name, " beezee ");
+        await userEvent.tab();
+        expect(screen.getByText("BeeZee is the name of the chain's native token. Pick another one.")).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Review changes" })).toBeDisabled();
+    });
+
+    it("warns, without blocking, when the new name is a verified token's or a pool share's", async () => {
+        m.assets = [
+            { denom: "factory/bze1x/uvdl", ticker: "VDL", name: "Vidulum", verified: true },
+            { denom: "ulp_ibc/ATOM_ubze", ticker: "ATOM/BZE LP", name: "ATOM/BZE LP Shares", verified: true, type: "LP" },
+        ];
+        renderCard("admin");
+        await userEvent.click(screen.getByRole("button", { name: "Edit" }));
+        const name = screen.getByRole("textbox", { name: "Name" });
+        await userEvent.clear(name);
+        await userEvent.type(name, "vidulum");
+        expect(screen.getByText("Vidulum is already the name of VDL (verified). Holders may confuse the two.")).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Review changes" })).toBeEnabled();
+
+        await userEvent.clear(name);
+        await userEvent.type(name, "ATOM/BZE LP Shares");
+        expect(screen.getByText("ATOM/BZE LP Shares is already the name of a BZE pool share. Holders may confuse the two.")).toBeInTheDocument();
+        expect(screen.queryByText(/\(verified\)/)).not.toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Review changes" })).toBeEnabled();
+    });
+
+    it("never warns a verified token against its own current name", async () => {
+        m.assets = [{ denom: DENOM, ticker: "TOK", name: "Tok", verified: true }];
+        renderCard("admin");
+        await userEvent.click(screen.getByRole("button", { name: "Edit" }));
+        const name = screen.getByRole("textbox", { name: "Name" });
+        expect(name).toHaveValue("Tok");
+        await userEvent.clear(name);
+        await userEvent.type(name, "TOK");
+        expect(screen.queryByText(/Holders may confuse the two/)).not.toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Review changes" })).toBeEnabled();
+    });
+
+    it("checks the name only when it changes: an old native name doesn't block a description edit", async () => {
+        renderCard("admin", { metadata: { ...onChain, name: "BeeZee" } });
+        await userEvent.click(screen.getByRole("button", { name: "Edit" }));
+        const name = screen.getByRole("textbox", { name: "Name" });
+        expect(name).toHaveValue("BeeZee");
+        await userEvent.click(name);
+        await userEvent.tab();
+        const description = screen.getByRole("textbox", { name: "Description" });
+        await userEvent.clear(description);
+        await userEvent.type(description, "New words");
+        expect(screen.queryByText(/native token/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/Holders may confuse the two/)).not.toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Review changes" })).toBeEnabled();
+    });
+
+    it("doesn't warn while an unchanged name matches a verified token or a pool share", async () => {
+        m.assets = [
+            { denom: "factory/bze1x/uvdl", ticker: "VDL", name: "Vidulum", verified: true },
+            { denom: "ulp_ibc/ATOM_ubze", ticker: "ATOM/BZE LP", name: "ATOM/BZE LP Shares", verified: true, type: "LP" },
+        ];
+        for (const current of ["Vidulum", "ATOM/BZE LP Shares"]) {
+            renderCard("admin", { metadata: { ...onChain, name: current } });
+            await userEvent.click(screen.getByRole("button", { name: "Edit" }));
+            expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue(current);
+            expect(screen.queryByText(/Holders may confuse the two/)).not.toBeInTheDocument();
+            cleanup();
+        }
     });
 
     it("saves the wizard's layout when the token has no metadata", async () => {
