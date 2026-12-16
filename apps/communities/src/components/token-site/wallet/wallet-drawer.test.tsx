@@ -289,7 +289,7 @@ describe("WalletDrawer", () => {
         });
 
         it("refuses an amount that leaves nothing for the network fee", async () => {
-            feeMessage = "Not enough PAGE left for the network fee (≈ 0.5 PAGE)";
+            feeMessage = "Not enough PAGE left for the network fee (up to 0.5 PAGE)";
             const {user, drawer} = await renderDrawer();
 
             await user.type(within(drawer).getByLabelText("Amount"), "12480");

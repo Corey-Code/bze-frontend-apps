@@ -16,6 +16,7 @@ import {
     useBZETx,
     useCanAffordTx,
     useMaxSpendable,
+    networkFeeText,
 } from "@bze/bze-ui-kit";
 
 import {useNextBurning} from "@/hooks/useNextBurning";
@@ -161,7 +162,7 @@ export function BurnForm({asset, onDone, onConnect}: BurnFormProps) {
             {ready && afford.gasFee.displayAmount.gt(0) && (
                 <Flex justify="space-between" gap="12px" fontSize="14px" px="4px">
                     <chakra.span color={ts.muted}>Network fee</chakra.span>
-                    <chakra.span fontWeight={600} fontVariantNumeric="tabular-nums">≈ {walletAmount(afford.gasFee.displayAmount)} {afford.gasFee.ticker}</chakra.span>
+                    <chakra.span fontWeight={600} fontVariantNumeric="tabular-nums">{networkFeeText({amount: walletAmount(afford.gasFee.displayAmount), ticker: afford.gasFee.ticker})}</chakra.span>
                 </Flex>
             )}
 

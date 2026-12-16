@@ -141,6 +141,16 @@ describe("DelegateModal amount validation", () => {
         expect(screen.queryByText(/leaves less than the network fee/)).not.toBeInTheDocument();
     });
 
+    it("names the network fee as a ceiling when the amount leaves too little for it", async () => {
+        const user = userEvent.setup();
+        renderModal(validator({}));
+
+        // 9.5 of 10 BZE is more than the 9 BZE Max leaves after the 0.1 BZE gas-table fee.
+        await user.type(await screen.findByPlaceholderText("0.00"), "9.5");
+
+        expect(screen.getByText(/leaves less than the network fee/)).toHaveTextContent("leaves less than the network fee (up to 0.1 BZE) in your wallet");
+    });
+
     it("enables Stake for a positive amount", async () => {
         const user = userEvent.setup();
         renderModal(validator({}));

@@ -42,7 +42,7 @@ describe("buildSwapFeeLines", () => {
         // useFeeEstimate resolves to the native fee when the wallet cannot cover the token amount.
         const lines = buildSwapFeeLines({ ...base, payDenom: "uusdc", takerFee: { denom: "ubze", amount: "100000" }, networkFee: { denom: "ubze", amount: "20000" } });
         expect(text(lines, "taker")).toBe("≈ 0.1 BZE");
-        expect(text(lines, "network")).toBe("≈ 0.02 BZE");
+        expect(text(lines, "network")).toBe("up to 0.02 BZE");
     });
 
     it("keeps each fee in its own token: swap in the sold token, taker and network apart", () => {
@@ -52,7 +52,7 @@ describe("buildSwapFeeLines", () => {
         expect(lines.map((l) => l.key)).toEqual(["swap", "taker", "network"]);
         expect(text(lines, "swap")).toContain("USDC");
         expect(text(lines, "taker")).toBe("≈ 0.25 CTR");
-        expect(text(lines, "network")).toBe("≈ 0.03 CTR");
+        expect(text(lines, "network")).toBe("up to 0.03 CTR");
     });
 
     it("leaves out rows that are not known yet", () => {

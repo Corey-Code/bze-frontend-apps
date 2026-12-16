@@ -2,7 +2,7 @@
 import BigNumber from 'bignumber.js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { ChakraProvider, defaultSystem } from '@chakra-ui/react'
 
 const { estimateMock, configsMock } = vi.hoisted(() => ({ estimateMock: vi.fn(), configsMock: vi.fn() }))
@@ -82,5 +82,20 @@ describe('FeeEstimateRow with a caller-supplied estimate', () => {
             />, { wrapper })
         expect(screen.getByText(/≈ 42 HONEY/)).toBeTruthy()
         expect(screen.queryByText(/≈ 10 HONEY/)).toBeNull()
+    })
+})
+
+describe('FeeEstimateRow details dialog', () => {
+    it('names the gas-table gas fee as a ceiling', async () => {
+        estimateMock.mockReturnValue({
+            ...estimated,
+            gasFee: { denom: 'ubze', amount: new BigNumber(4500) },
+            gasFeeDisplayAmount: new BigNumber('0.0045'),
+            gasFeeTicker: 'BZE',
+        })
+        configsMock.mockReturnValue(new Map())
+        renderRow()
+        fireEvent.click(screen.getByRole('button', { name: 'Fee details' }))
+        expect(await screen.findByText(/network gas fee of up to 0\.0045 BZE —/)).toBeTruthy()
     })
 })

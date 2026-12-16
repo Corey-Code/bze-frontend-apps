@@ -26,6 +26,7 @@ import {
     usePausedMessages,
     PausedActionNotice,
     validateDenomRewardStake,
+    networkFeeText,
 } from "@bze/bze-ui-kit";
 
 import {type FixedTermProgram, programMessage} from "@/lib/token-site/fixed-term";
@@ -311,7 +312,7 @@ export function StakeDialog({asset, target, action, onClose, onDone}: StakeDialo
                 {isPaused && <PausedActionNotice />}
                 {error && <chakra.span id="stake-dialog-error" role="alert" fontSize="13px" color={ts.danger}>{error}</chakra.span>}
                 {ready && afford.gasFee.displayAmount.gt(0) && (
-                    <Row label="Network fee">≈ {walletAmount(afford.gasFee.displayAmount)} {afford.gasFee.ticker}</Row>
+                    <Row label="Network fee">{networkFeeText({amount: walletAmount(afford.gasFee.displayAmount), ticker: afford.gasFee.ticker})}</Row>
                 )}
 
                 <TsButton type="submit" variant={action === "unstake" ? "danger" : "primary"} w="100%" minH="52px" fontSize="16px" disabled={!canSubmit}>

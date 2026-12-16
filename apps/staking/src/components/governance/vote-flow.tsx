@@ -9,6 +9,7 @@ import {cosmos} from '@bze/bzejs';
 import {
     getChainName, hgVariant, Notice, useGasFeeEstimate, useReviewGasFee, useSDKTx, useToast,
     type GovParams, type GovProposal, type GovVote,
+    networkFeeText,
 } from '@bze/bze-ui-kit';
 import {useIsPhone} from '@/hooks/useIsPhone';
 import {invalidateOpenProposalsSummary} from '@/hooks/useOpenProposalsSummary';
@@ -220,7 +221,7 @@ export function VoteFlow({proposal, params, power, currentVote, initialChoice, r
             <Box as="dl" display="grid" gridTemplateColumns="auto minmax(0, 1fr)" gap="8px 16px" fontSize="13px" m="0" data-testid="vote-confirm">
                 <Row label="Voting power"><chakra.span fontWeight="600">{powerText}</chakra.span></Row>
                 <Row label="Replaces">{replaces}</Row>
-                <Row label="Network fee">{`≈ ${fee.displayAmount.decimalPlaces(6, BigNumber.ROUND_UP).toFormat()} ${fee.ticker}`}</Row>
+                <Row label="Network fee">{networkFeeText({amount: fee.displayAmount.decimalPlaces(6, BigNumber.ROUND_UP).toFormat(), ticker: fee.ticker, simulated: fee.isSimulated})}</Row>
             </Box>
             {chosen.key === 'no_with_veto' && (
                 <Box data-testid="veto-warning">

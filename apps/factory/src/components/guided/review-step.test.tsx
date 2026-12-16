@@ -71,7 +71,7 @@ describe("ReviewStep", () => {
         expect(leaves.getByText("Factory fee")).toBeInTheDocument();
         expect(leaves.getByText("25,000 BZE")).toBeInTheDocument();
         expect(leaves.getByText("1 TOK")).toBeInTheDocument();
-        expect(leaves.getByText("≈ 0.004 BZE")).toBeInTheDocument();
+        expect(leaves.getByText("up to 0.004 BZE")).toBeInTheDocument();
         expect(within(screen.getByRole("region", { name: "You get" })).getByText("HONEY")).toBeInTheDocument();
         expect(screen.getByText("Admin")).toBeInTheDocument();
         expect(within(screen.getByRole("region", { name: "Permanent" })).getByText("The ticker can never change.")).toBeInTheDocument();
@@ -91,7 +91,7 @@ describe("ReviewStep", () => {
             const simulateFee = vi.fn().mockResolvedValue({ amount: [{ denom: "ubze", amount: "1500" }], gas: "150000" });
             renderReview({ buildMessages: () => MSGS, simulateFee });
             expect(await screen.findByText("≈ 0.0015 BZE")).toBeInTheDocument();
-            expect(screen.queryByText("≈ 0.004 BZE")).not.toBeInTheDocument();
+            expect(screen.queryByText("up to 0.004 BZE")).not.toBeInTheDocument();
             expect(simulateFee).toHaveBeenCalledTimes(1);
             expect(simulateFee.mock.calls[0][0]).toEqual(MSGS);
         });
@@ -100,7 +100,7 @@ describe("ReviewStep", () => {
             const simulateFee = vi.fn().mockRejectedValue(new Error("no"));
             renderReview({ buildMessages: () => MSGS, simulateFee });
             await vi.waitFor(() => expect(simulateFee).toHaveBeenCalledTimes(1));
-            expect(screen.getByText("≈ 0.004 BZE")).toBeInTheDocument();
+            expect(screen.getByText("up to 0.004 BZE")).toBeInTheDocument();
         });
 
         it("does not simulate while the step is not the active one", () => {

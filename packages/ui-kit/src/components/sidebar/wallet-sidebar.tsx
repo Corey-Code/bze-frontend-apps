@@ -28,6 +28,7 @@ import {useAsset} from "../../hooks/useAssets";
 import {isIbcDenom, isLpDenom} from "../../utils/denom";
 
 import {amountToUAmount, prettyAmount, uAmountToBigNumberAmount} from "../../utils/amount";
+import {networkFeeText} from "../../utils/network_fee";
 import {getChainNativeAssetDenom} from "../../constants/assets";
 import {sanitizeNumberInput} from "../../utils/number";
 import {truncateAddress, validateBZEBech32Address} from "../../utils/address";
@@ -387,7 +388,7 @@ export const WalletSendForm = ({balances, onClose, selectedTicker, defaultRecipi
                     <Field.ErrorText>{amountErrorText}</Field.ErrorText>
                     {maxSpendable.isReserving && amountErrorText === "" && (
                         <Field.HelperText>
-                            Max keeps ≈ {prettyAmount(maxSpendable.gasFee.displayAmount)} {maxSpendable.gasFee.ticker} for the network fee.
+                            Max leaves room for the network fee: {networkFeeText({amount: prettyAmount(maxSpendable.gasFee.displayAmount), ticker: maxSpendable.gasFee.ticker})}.
                         </Field.HelperText>
                     )}
                 </Field.Root>

@@ -61,8 +61,8 @@ describe('YourDaoPanel', () => {
         expect(box.getByRole('region', { name: 'You will pay' })).toBeInTheDocument()
         expect(box.getByText('Creation fee')).toBeInTheDocument()
         expect(box.getByText('Network fee')).toBeInTheDocument()
-        expect(box.getByText('≈ 0.4 BZE')).toBeInTheDocument()
-        expect(box.getByTestId('pay-total')).toHaveTextContent('≈ 50,000.4 BZE')
+        expect(box.getByText('up to 0.4 BZE')).toBeInTheDocument()
+        expect(box.getByTestId('pay-total')).toHaveTextContent('up to 50,000.4 BZE')
         expect(box.getByText('You hold enough BZE')).toBeInTheDocument()
         // the balance check is the raw fee coin plus the gas of a create-dao tx
         expect(feePaymentArgs.current.slice(0, 2)).toEqual([FEE, 'create-dao'])

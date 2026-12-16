@@ -135,7 +135,7 @@ describe("Wallet send form MAX button", () => {
         fireEvent.click(screen.getByRole("button", { name: "Max" }));
 
         await waitFor(() => expect(amountInput().value).toBe(EXPECTED_MAX_BZE));
-        expect(screen.getByText(/Max keeps ≈ .* BZE for the network fee/)).toBeInTheDocument();
+        expect(screen.getByText(/Max leaves room for the network fee: up to .* BZE\./)).toBeInTheDocument();
     });
 
     it("fills the full balance when sending another token", async () => {

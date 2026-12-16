@@ -19,6 +19,7 @@ import {
     sanitizeNumberInput,
     hgVariant,
     Notice,
+    networkFeeText,
 } from '@bze/bze-ui-kit';
 import {
     validateDelegationAmount,
@@ -90,7 +91,7 @@ export function DelegateModal({isOpen, onClose, validator, onSuccess, onConnectW
             if (amountError === 'insufficient-balance') {
                 toast.error('Insufficient balance', 'You do not have enough tokens');
             } else if (amountError === 'no-fee-reserve') {
-                toast.error('Not enough left for fees', `Keep ≈ ${prettyAmount(maxSpendable.gasFee.displayAmount)} ${maxSpendable.gasFee.ticker} for the network fee.`);
+                toast.error('Not enough left for fees', `Leave room for the network fee: ${networkFeeText({amount: prettyAmount(maxSpendable.gasFee.displayAmount), ticker: maxSpendable.gasFee.ticker})}.`);
             } else {
                 toast.error('Invalid amount', 'Please enter a valid amount to stake');
             }
@@ -188,7 +189,7 @@ export function DelegateModal({isOpen, onClose, validator, onSuccess, onConnectW
             {amountValid && exceedsSpendable && (
                 <Notice status="warning">
                     This amount leaves less than the network fee
-                    (≈ {prettyAmount(maxSpendable.gasFee.displayAmount)} {maxSpendable.gasFee.ticker}) in your wallet,
+                    ({networkFeeText({amount: prettyAmount(maxSpendable.gasFee.displayAmount), ticker: maxSpendable.gasFee.ticker})}) in your wallet,
                     so the transaction would fail.
                     {maxSpendable.amount.gt(0) && (
                         <Button

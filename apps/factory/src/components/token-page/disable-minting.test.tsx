@@ -139,10 +139,10 @@ describe("Turn off minting dialog", () => {
 
     it("shows the table fee until the ticker is typed, then the simulated fee, simulated once", async () => {
         const user = await openDialog();
-        expect(screen.getByTestId("disable-minting-network-fee")).toHaveTextContent("≈ 0.02 TBZE");
+        expect(screen.getByTestId("disable-minting-network-fee")).toHaveTextContent("Network fee: up to 0.02 TBZE");
         expect(m.simulate).not.toHaveBeenCalled();
         await user.type(screen.getByPlaceholderText("HONEY"), "HONEY");
-        expect(await screen.findByText("Network fee ≈ 0.007 TBZE")).toBeInTheDocument();
+        expect(await screen.findByText("Network fee: ≈ 0.007 TBZE")).toBeInTheDocument();
         expect(m.simulate).toHaveBeenCalledTimes(1);
         expect(m.simulate.mock.calls[0][0][0].typeUrl).toBe("/bze.tokenfactory.MsgDisableMinting");
     });
@@ -152,7 +152,7 @@ describe("Turn off minting dialog", () => {
         const user = await openDialog();
         await user.type(screen.getByPlaceholderText("HONEY"), "HONEY");
         await vi.waitFor(() => expect(m.simulate).toHaveBeenCalledTimes(1));
-        expect(screen.getByTestId("disable-minting-network-fee")).toHaveTextContent("≈ 0.02 TBZE");
+        expect(screen.getByTestId("disable-minting-network-fee")).toHaveTextContent("Network fee: up to 0.02 TBZE");
     });
 
     it("signs exactly one MsgDisableMinting with the wallet address and the page denom, then refreshes", async () => {

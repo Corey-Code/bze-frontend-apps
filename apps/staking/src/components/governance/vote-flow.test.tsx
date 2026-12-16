@@ -72,7 +72,7 @@ describe("VoteFlow", () => {
         expect(dialog()).toHaveTextContent("You're votingNo");
         expect(confirm).toHaveTextContent("Voting power25,400 BZE");
         expect(confirm).toHaveTextContent("ReplacesYour validators’ votes for your stake");
-        expect(confirm).toHaveTextContent("Network fee≈ 0.0045 BZE");
+        expect(confirm).toHaveTextContent("Network feeup to 0.0045 BZE");
         expect(screen.queryByTestId("veto-warning")).not.toBeInTheDocument();
 
         await userEvent.click(screen.getByRole("button", { name: "Sign and vote" }));
@@ -111,7 +111,7 @@ describe("VoteFlow", () => {
         await userEvent.click(screen.getByRole("radio", { name: /^No I'm against it/ }));
         await userEvent.click(screen.getByRole("button", { name: "Continue" }));
         await waitFor(() => expect(simulateMock).toHaveBeenCalledTimes(1));
-        expect(screen.getByTestId("vote-confirm")).toHaveTextContent("Network fee≈ 0.0045 BZE");
+        expect(screen.getByTestId("vote-confirm")).toHaveTextContent("Network feeup to 0.0045 BZE");
     });
 
     it("marks the current vote and says what the new one replaces", async () => {

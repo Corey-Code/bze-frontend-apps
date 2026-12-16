@@ -393,7 +393,7 @@ describe("Create a liquidity pool (/pool/new)", { timeout: 20_000 }, () => {
             expect(leaves).toHaveTextContent(/Creation fee\s*BZE\s*25 BZE/);
             expect(leaves).toHaveTextContent(/Starting TOK\s*TOK\s*1,000 TOK/);
             expect(leaves).toHaveTextContent(/Starting BZE\s*BZE\s*50 BZE/);
-            expect(leaves).toHaveTextContent("Network fee≈ 0.004 BZE");
+            expect(leaves).toHaveTextContent("Network feeup to 0.004 BZE");
             expect(within(review).getByRole("region", { name: "You get" })).toHaveTextContent("Liquidity poolTOK/BZE");
             expect(review).toHaveTextContent("Swap fee0.2% · 50% to providers, 25% burned, 25% treasury");
             const permanent = within(review).getByRole("region", { name: "Permanent" });

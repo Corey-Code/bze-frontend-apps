@@ -5,7 +5,7 @@ import { Box, Button, Field, Grid, HStack, Input, Text, VStack } from '@chakra-u
 import { bze } from '@bze/bzejs'
 import type BigNumber from 'bignumber.js'
 import { LuCheck, LuCircleAlert, LuX } from 'react-icons/lu'
-import { Asset, Shimmer, getChainName, hgVariant, prettyAmount, useGasFeeEstimate, useReviewGasFee, useToast } from '@bze/bze-ui-kit'
+import { Asset, Shimmer, getChainName, hgVariant, networkFeeText, prettyAmount, useGasFeeEstimate, useReviewGasFee, useToast } from '@bze/bze-ui-kit'
 import { useChain } from '@interchain-kit/react'
 import { FactoryDialog } from '@/components/ui/factory-dialog'
 import { TxPanel } from '@/components/guided/tx-panel'
@@ -135,7 +135,7 @@ function RenounceContent({ asset, admin, supply, supplyDisplay, open, onClose, o
                 <>
                     {gasFee.amount.gt(0) && (
                         <Text fontSize="13px" color="fg.muted" me="auto" data-testid="renounce-network-fee">
-                            {`Network fee ≈ ${prettyAmount(gasFee.displayAmount)} ${gasFee.ticker}`}
+                            {`Network fee: ${networkFeeText({ amount: prettyAmount(gasFee.displayAmount), ticker: gasFee.ticker, simulated: gasFee.isSimulated })}`}
                         </Text>
                     )}
                     <Button ref={keepRef} variant={hgVariant('secondary')} size="lg" onClick={onClose} flex={{ base: '1 1 100%', md: '0 0 auto' }}>

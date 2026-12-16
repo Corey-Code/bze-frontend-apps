@@ -177,6 +177,8 @@ describe("LiquidityPools", () => {
         expect(bze).toHaveValue("40");
         // 10 PAGE of 1,000 mints 1% of 1e9 shares: 10M of 1.01B after the deposit.
         expect(within(form).getByTestId("add-liquidity-share")).toHaveTextContent("you'd own ≈0.99% of the pool");
+        // A gas-table fee is a ceiling.
+        expect(within(form).getByText("up to 0.02 BZE")).toBeInTheDocument();
 
         await user.click(within(form).getByRole("button", {name: "Add liquidity"}));
 
@@ -266,6 +268,7 @@ describe("LiquidityPools", () => {
         const estimate = within(form).getByTestId("remove-liquidity-estimate");
         expect(estimate).toHaveTextContent("PAGE25");
         expect(estimate).toHaveTextContent("ABC100");
+        expect(within(form).getByText("up to 0.02 BZE")).toBeInTheDocument();
 
         await user.click(within(form).getByRole("button", {name: "Remove liquidity"}));
 

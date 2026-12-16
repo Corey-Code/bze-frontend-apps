@@ -3,10 +3,11 @@
 import React from 'react'
 import { Box, chakra, HStack, Text, VStack } from '@chakra-ui/react'
 import { LuCircleAlert, LuTriangleAlert } from 'react-icons/lu'
-import { FeeCoin, type SimulateFee, TxSpec, prettyAmount, useReviewGasFee } from '@bze/bze-ui-kit'
+import { FeeCoin, type SimulateFee, TxSpec, networkFeeText, prettyAmount, useReviewGasFee } from '@bze/bze-ui-kit'
 import { useFeePayment } from '@/hooks/useFeePayment'
-import { CoinRow, PayRow, TextRow, spentBesidesFee } from './pay-panel'
+import { CoinRow, PayRow, TextRow, networkFeeTip, spentBesidesFee } from './pay-panel'
 import { Question } from './question'
+import { usePublishReviewFee } from './review-fee'
 import type { StepDirection, StepState } from './use-guided-steps'
 
 /** A plain labelled row of the review: "You get", "Admin", … */
@@ -36,8 +37,9 @@ interface ReviewStepProps {
     /**
      * Builds the messages the wallet will sign. When given with `simulateFee`, the Network fee row
      * shows the real fee, simulated once while this step is the active one, instead of the table
-     * estimate; a failed simulation keeps the estimate. Only the row changes: the balance check
-     * keeps the estimate, which is a ceiling.
+     * estimate ("up to", a ceiling); a failed simulation keeps the estimate. Inside a GuidedForm the
+     * PayPanel shows the same simulated fee. Only the displayed fee changes: the balance check keeps
+     * the estimate.
      */
     buildMessages?: () => Parameters<SimulateFee>[0] | undefined;
     simulateFee?: SimulateFee;
@@ -94,6 +96,8 @@ export function ReviewStep({
         messages: state === 'active' && txKind && !feeUnknown ? buildMessages?.() : undefined,
         simulateFee,
     })
+    // The "You will pay" panel beside this step shows the same simulated fee (one fee per screen).
+    usePublishReviewFee(txKind, reviewFee)
     const hasGas = Boolean(txKind) && payment.gasFee.amount.gt(0)
 
     return (
@@ -123,7 +127,11 @@ export function ReviewStep({
                                 : <TextRow key={`${row.label}-${i}`} label={row.label} value={row.text ?? ''} info={row.info} />
                             )}
                             {hasGas && (
-                                <TextRow label="Network fee" value={`≈ ${prettyAmount(reviewFee.displayAmount)} ${reviewFee.ticker}`} />
+                                <TextRow
+                                    label="Network fee"
+                                    value={networkFeeText({ amount: prettyAmount(reviewFee.displayAmount), ticker: reviewFee.ticker, simulated: reviewFee.isSimulated })}
+                                    tip={networkFeeTip(reviewFee.isSimulated)}
+                                />
                             )}
                         </>
                     )}
