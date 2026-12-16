@@ -183,7 +183,7 @@ const decodedToJson = (typeUrl: string, bytes: Uint8Array): Record<string, unkno
         const list: unknown = decoded?.[f];
         return Array.isArray(list) && list.length > 0 && list.every((m) => typeof m?.typeUrl === 'string' && m.value instanceof Uint8Array);
     });
-    // the codec's own `toAmino` reads a packed message through a registry that is only filled for the types somebody registered: read them here, with the codecs this file knows
+    // the codec's own `toAmino` writes a packed message in the amino form ({type, value}): read them here instead, with the codecs this file knows, as {'@type', ...fields}
     const json = codec.toAmino(field ? {...decoded, [field]: []} : decoded);
     if (field) {
         json[field] = (decoded[field] as {typeUrl: string; value: Uint8Array}[]).map((m) => ({'@type': m.typeUrl, ...decodedToJson(m.typeUrl, m.value)}));

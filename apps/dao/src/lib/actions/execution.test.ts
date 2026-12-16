@@ -1,5 +1,6 @@
 import {describe, expect, it} from "vitest";
 import type {EncodeObject} from "@bze/bzejs/types";
+import {Any} from "@bze/bzejs/google/protobuf/any";
 import {buildAcceptAdminNominationMsg, buildAdminExecuteMsg, buildUpdateDaoMetadataMsg} from "@bze/bze-ui-kit";
 import {DAO_ADDRESS, OTHER, SUB_ADDRESS, THIRD} from "@/test/composer-fixtures";
 import {ADMIN_EXECUTE_TYPE, inspectExecution, MAX_EXECUTION_DEPTH} from "./execution";
@@ -11,7 +12,8 @@ const send = (): EncodeObject => ({
 const rename = (): EncodeObject => buildUpdateDaoMetadataMsg({daoAddress: DAO_ADDRESS, daoId: "4", name: "x", description: ""});
 const grant = (): EncodeObject => ({
     typeUrl: "/cosmos.authz.v1beta1.MsgGrant",
-    value: {granter: DAO_ADDRESS, grantee: OTHER, grant: {authorization: {typeUrl: "/cosmos.authz.v1beta1.GenericAuthorization", value: new Uint8Array()}}},
+    // packed the way the app packs (`Any.fromPartial`): bzejs 4.0.2 no longer reads a bare {typeUrl, value} here
+    value: {granter: DAO_ADDRESS, grantee: OTHER, grant: {authorization: Any.fromPartial({typeUrl: "/cosmos.authz.v1beta1.GenericAuthorization", value: new Uint8Array()})}},
 });
 const exec = (...msgs: EncodeObject[]): EncodeObject => buildAdminExecuteMsg({admin: DAO_ADDRESS, daoId: "7", msgs});
 const nest = (levels: number, inner: EncodeObject = send()): EncodeObject => (levels === 0 ? inner : exec(nest(levels - 1, inner)));

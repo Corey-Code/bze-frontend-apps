@@ -155,9 +155,16 @@ describe("a custom message", () => {
         });
 
         it("a ratio typed as a decimal is the same number the chain reads", () => {
-            expect(firstMismatch({r: "0.4"}, {r: "400000000000000000"})).toBeNull();
-            expect(firstMismatch({r: "0.4"}, {r: "400000000000000001"})).toMatch(/"r" is "0.4"/);
-            expect(parseCustomMessage(update(config({min_quorum: "400000000000000000"})), ctxWith()).ok).toBe(true);
+            expect(firstMismatch({r: "0.4"}, {r: "0.400000000000000000"})).toBeNull();
+            expect(firstMismatch({r: "0"}, {r: "0.000000000000000000"})).toBeNull();
+            expect(firstMismatch({r: "0.4"}, {r: "0.400000000000000001"})).toMatch(/"r" is "0.4"/);
+            expect(parseCustomMessage(update(config({min_quorum: "0.400000000000000000"})), ctxWith())).toMatchObject({ok: true, json: {config: {min_quorum: "0.400000000000000000"}}});
+        });
+
+        it("a ratio typed as 18-decimal atomics is read as that number, never as the ratio it once encoded", () => {
+            expect(firstMismatch({r: "0.4"}, {r: "400000000000000000"})).toMatch(/"r" is "0.4"/);
+            const result = parseCustomMessage(update(config({min_quorum: "400000000000000000"})), ctxWith());
+            expect(result).toMatchObject({ok: true, json: {config: {min_quorum: "400000000000000000.000000000000000000"}}});
         });
 
         it("a duration written in the REST form is refused with the way to write it", () => {

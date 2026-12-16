@@ -46,9 +46,9 @@ const isDefault = (v: unknown): boolean =>
 
 const PLAIN_DECIMAL = /^\d+(\.\d{1,18})?$/;
 
-/** A ratio typed as a decimal ("0.4") that the codec writes back as the chain's 18-decimal integer ("400000000000000000"): the same number. */
+/** A ratio typed as a decimal ("0.4", "0") that the codec writes back in the chain's 18-decimal form ("0.400000000000000000"): the same number. */
 const isDecimalOf = (typed: unknown, read: unknown): boolean =>
-    typeof typed === 'string' && typeof read === 'string' && PLAIN_DECIMAL.test(typed) && /^\d+$/.test(read) && new BigNumber(typed).shiftedBy(18).isEqualTo(read);
+    typeof typed === 'string' && typeof read === 'string' && PLAIN_DECIMAL.test(typed) && PLAIN_DECIMAL.test(read) && read.includes('.') && new BigNumber(typed).isEqualTo(read);
 
 const show = (v: unknown): string => (typeof v === 'string' ? `"${v}"` : JSON.stringify(v));
 
