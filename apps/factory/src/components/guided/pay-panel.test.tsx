@@ -93,7 +93,7 @@ describe("PayPanel", () => {
         render(<PayPanel rows={[{ label: "Creation fee", coin: FEE }, { label: "Rewards", coin: { denom: "utok", amount: "1000000" } }]} moduleFee={FEE} txKind="create-market" />, { wrapper });
         const total = within(screen.getByTestId("pay-total"));
         expect(total.getByText("Total")).toBeInTheDocument();
-        expect(total.getByText(/^≈ 25,000\.005\d* BZE$/)).toBeInTheDocument();
+        expect(total.getByText(/^up to 25,000\.005\d* BZE$/)).toBeInTheDocument();
         expect(total.getByText("1 TOK")).toBeInTheDocument();
     });
 
@@ -147,7 +147,7 @@ describe("PayPanel", () => {
         payment.current = pay({ gasFee: { amount: new BigNumber(5000), displayAmount: new BigNumber("0.005"), ticker: "BZE" } });
         renderPanel({ txKind: "create-market" });
         expect(screen.getByText("Network fee")).toBeInTheDocument();
-        expect(screen.getByText("≈ 0.005 BZE")).toBeInTheDocument();
+        expect(screen.getByText("up to 0.005 BZE")).toBeInTheDocument();
         expect(screen.queryByText("Taken first, from the same balance.")).not.toBeInTheDocument();
         expect(screen.getByText("You hold enough BZE")).toBeInTheDocument();
     });

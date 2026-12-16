@@ -2,6 +2,7 @@ import BigNumber from 'bignumber.js';
 import type {SwapRouteResult} from '../types/liquidity_pool';
 import type {FeeCoin} from '../types/fees';
 import {uAmountToBigNumberAmount, prettyAmount} from './amount';
+import {networkFeeText} from './network_fee';
 
 /** Max slippage, in percent, every swap form starts with. A setting the user saved wins over it. */
 export const DEFAULT_MAX_SLIPPAGE = 1;
@@ -39,7 +40,7 @@ export interface SwapFeeLinesInput {
     payDenom: string;
     /** The DEX (taker) fee as the chain will take it: `useFeeEstimate().resolvedFee`. */
     takerFee?: FeeCoin;
-    /** The transaction (gas) fee in the denom it is paid in, micro units. */
+    /** The transaction (gas) fee from the gas table, in the denom it is paid in, micro units. Shown as a ceiling ("up to"). */
     networkFee?: FeeCoin;
     assets: SwapFeeAssetLookup;
     /** Amount formatter; defaults to the kit's `prettyAmount`. */
@@ -63,7 +64,11 @@ export function buildSwapFeeLines(input: SwapFeeLinesInput): SwapFeeLine[] {
         lines.push({key: 'swap', label: 'Swap Fee', text: pools > 1 ? `${text} (${pools} pools)` : text});
     }
     if (takerFee) lines.push({key: 'taker', label: 'DEX fee', text: coinText(takerFee)});
-    if (networkFee) lines.push({key: 'network', label: 'Network fee', text: coinText(networkFee)});
+    if (networkFee) {
+        // From the gas table: a ceiling, never a simulated fee.
+        const amount = format(uAmountToBigNumberAmount(networkFee.amount, assets.decimals(networkFee.denom)));
+        lines.push({key: 'network', label: 'Network fee', text: networkFeeText({amount, ticker: assets.ticker(networkFee.denom)})});
+    }
 
     return lines;
 }

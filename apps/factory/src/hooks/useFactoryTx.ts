@@ -6,6 +6,7 @@ import {
     TxKindSpec,
     TxOptions,
     canAffordTx,
+    networkFeeText,
     prettyAmount,
     uAmountToBigNumberAmount,
     useAssets,
@@ -86,7 +87,7 @@ export function useFactoryTx() {
                     const feeDisplay = uAmountToBigNumberAmount(gasFee.amount, denomDecimals(gasFee.denom))
                     toast.error(
                         'Not enough for the network fee',
-                        `This transaction needs ≈ ${prettyAmount(feeDisplay)} ${ticker} for gas.`,
+                        `This transaction needs ${networkFeeText({ amount: prettyAmount(feeDisplay), ticker })} for gas.`,
                     )
                     return false
                 }

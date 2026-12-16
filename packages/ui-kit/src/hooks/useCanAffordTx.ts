@@ -2,6 +2,7 @@
 
 import {useCallback, useMemo} from 'react';
 import {prettyAmount, uAmountToBigNumberAmount} from '../utils/amount';
+import {networkFeeText} from '../utils/network_fee';
 import {canAffordTx, CanAffordTxResult, SpendCoin, TxSpec} from '../utils/gas_fee';
 import {useAssets} from './useAssets';
 import {useBalances} from './useBalances';
@@ -63,7 +64,7 @@ export function useCanAffordTx({spec, spend, moduleFee, receive}: UseCanAffordTx
         const ticker = denomTicker(worst.denom);
         if (result.shortOnFees) {
             const feeDisplay = uAmountToBigNumberAmount(gasFee.amount, denomDecimals(gasFee.denom));
-            return `Not enough ${ticker} left for the network fee (≈ ${prettyAmount(feeDisplay)} ${gasFee.ticker})`;
+            return `Not enough ${ticker} left for the network fee (${networkFeeText({amount: prettyAmount(feeDisplay), ticker: gasFee.ticker})})`;
         }
         const missing = uAmountToBigNumberAmount(worst.missing, denomDecimals(worst.denom));
         return `Insufficient ${ticker} balance (${prettyAmount(missing)} ${ticker} short)`;

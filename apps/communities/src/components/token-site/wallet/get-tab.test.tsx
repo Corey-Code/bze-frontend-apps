@@ -144,7 +144,7 @@ describe("GetTab", () => {
         expect(findOptimalRoute).toHaveBeenLastCalledWith("uusdc", T, new BigNumber("10000000"), 3);
         expect(screen.getByTestId("get-quote")).toHaveTextContent("1.23 PAGE");
         expect(screen.getByTestId("get-quote")).toHaveTextContent("Price impact0.42%");
-        expect(screen.getByTestId("get-quote")).toHaveTextContent("Network fee≈ 0.02 BZE");
+        expect(screen.getByTestId("get-quote")).toHaveTextContent("Network feeup to 0.02 BZE");
         expect(screen.getByTestId("get-quote")).toHaveTextContent("DEX fee≈ 0.1 BZE");
 
         await user.click(getButton());

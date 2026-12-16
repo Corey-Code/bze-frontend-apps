@@ -3,7 +3,7 @@
 import React, { useState } from 'react'
 import { Box, Button, Field, HStack, Input, Text, VStack } from '@chakra-ui/react'
 import { bze } from '@bze/bzejs'
-import { Asset, getChainName, hgVariant, prettyAmount, useMaxSpendable } from '@bze/bze-ui-kit'
+import { Asset, getChainName, hgVariant, networkFeeText, prettyAmount, useMaxSpendable } from '@bze/bze-ui-kit'
 import { useChain } from '@interchain-kit/react'
 import { softButton } from '@/components/ui/soft-button'
 import { useFactoryTx } from '@/hooks/useFactoryTx'
@@ -112,7 +112,7 @@ export function FeeSettingsForm({ asset, current, onDone }: {
                     </Button>
                     <Text fontSize="12px" fontFamily="mono" color="hg.text.faint" textAlign="center" data-testid="fee-settings-fee">
                         {gasFee.amount.gt(0)
-                            ? `Network fee ≈ ${prettyAmount(gasFee.displayAmount)} ${gasFee.ticker}`
+                            ? `Network fee: ${networkFeeText({ amount: prettyAmount(gasFee.displayAmount), ticker: gasFee.ticker })}`
                             : 'Network fee'}
                     </Text>
                 </VStack>

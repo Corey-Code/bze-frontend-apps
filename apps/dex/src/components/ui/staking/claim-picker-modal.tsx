@@ -5,6 +5,7 @@ import BigNumber from "bignumber.js";
 import {
     getChainName, prettyAmount, uAmountToBigNumberAmount, useAssets, useAssetsValue, useBZETx, useCanAffordTx, useToast,
     hgVariant, type TxKindSpec,
+    networkFeeText,
 } from "@bze/bze-ui-kit";
 import {bze, cosmos} from "@bze/bzejs";
 import {useChain} from "@interchain-kit/react";
@@ -134,7 +135,7 @@ export const ClaimPickerModal = ({rows, onClose, onDone}: ClaimPickerModalProps)
                     <Flex justify="space-between" fontSize="12px" color="hg.text.faint">
                         <span>{msgCount} message{msgCount === 1 ? '' : 's'} in one transaction</span>
                         <chakra.span fontFamily="mono">
-                            Fee {feeCheck.gasFee.isLoading ? '…' : `≈ ${prettyAmount(feeCheck.gasFee.displayAmount)} ${feeCheck.gasFee.ticker}`}
+                            Fee {feeCheck.gasFee.isLoading ? '…' : networkFeeText({amount: prettyAmount(feeCheck.gasFee.displayAmount), ticker: feeCheck.gasFee.ticker})}
                         </chakra.span>
                     </Flex>
                 </Flex>

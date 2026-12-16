@@ -11,6 +11,7 @@ import {useDenomConfigs} from '../hooks/useDenomConfigs';
 import {feeSurchargeNote} from '../utils/fee_token_notes';
 import {FeeCoin} from '../types/fees';
 import {prettyAmount} from '../utils/amount';
+import {networkFeeText} from '../utils/network_fee';
 import {TxSpec} from '../utils/gas_fee';
 import {TokenLogo} from './token-logo';
 import {Tooltip} from './tooltip';
@@ -164,10 +165,11 @@ const FeeDetailsDialog = ({isOpen, onClose, label, description, fee, estimate}: 
         ? `≈ ${prettyAmount(estimate.preferredDisplayAmount)} ${preferredTicker}`
         : '';
     const poolName = `${preferredTicker}/${nativeTicker}`;
-    // "plus ≈ 0.0045 BZE gas" — only when the row knows which transaction it belongs to.
-    const gasText = estimate.gasFee && estimate.gasFeeDisplayAmount
-        ? `≈ ${prettyAmount(estimate.gasFeeDisplayAmount)} ${estimate.gasFeeTicker} gas`
+    // "up to 0.0045 BZE" (a gas-table ceiling) — only when the row knows which transaction it belongs to.
+    const gasFeeText = estimate.gasFee && estimate.gasFeeDisplayAmount
+        ? networkFeeText({amount: prettyAmount(estimate.gasFeeDisplayAmount), ticker: estimate.gasFeeTicker ?? estimate.gasFee.denom})
         : '';
+    const gasText = gasFeeText ? `${gasFeeText} gas` : '';
 
     return (
         <Dialog.Root open={isOpen} onOpenChange={(e) => !e.open && onClose()} size="md">
@@ -210,7 +212,7 @@ const FeeDetailsDialog = ({isOpen, onClose, label, description, fee, estimate}: 
 
                                         {gasText && (
                                             <Text fontSize="sm" color="fg.muted">
-                                                The transaction also pays a network gas fee of {gasText.replace(' gas', '')} — it is
+                                                The transaction also pays a network gas fee of {gasFeeText} — it is
                                                 taken before this fee, from the same balance.
                                             </Text>
                                         )}
@@ -329,7 +331,7 @@ interface BalanceStatusProps {
     preferredTicker: string;
     nativeBalance: string;
     preferredBalance: string;
-    /** "≈ 0.0045 BZE gas" when the gas fee is known, empty otherwise. */
+    /** "up to 0.0045 BZE gas" when the gas fee is known, empty otherwise. */
     gasText: string;
 }
 

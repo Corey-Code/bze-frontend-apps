@@ -5,6 +5,7 @@ import { Box, chakra, Flex, Grid, GridItem, VStack } from '@chakra-ui/react'
 import { PageContainer } from '@bze/bze-ui-kit'
 import { useNavigation } from '@/hooks/useNavigation'
 import { useReturnTo } from './return-to'
+import { ReviewFeeProvider } from './review-fee'
 
 interface GuidedFormProps {
     /**
@@ -61,6 +62,7 @@ export function GuidedForm({ parent, crumb, title, subtitle, status, children, a
 
     return (
         <GuidedFormLocked.Provider value={locked}>
+            <ReviewFeeProvider>
             <FormFrame>
                 <Flex direction="column" gap="8px" mb={{ base: '18px', md: '26px' }}>
                     <Flex justify="space-between" align="center" gap="12px" wrap="wrap">
@@ -118,6 +120,7 @@ export function GuidedForm({ parent, crumb, title, subtitle, status, children, a
                     )}
                 </Grid>
             </FormFrame>
+            </ReviewFeeProvider>
         </GuidedFormLocked.Provider>
     )
 }

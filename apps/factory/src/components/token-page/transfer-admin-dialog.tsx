@@ -5,7 +5,7 @@ import NextLink from 'next/link'
 import { Box, Button, chakra, Field, HStack, Text, VStack } from '@chakra-ui/react'
 import { bze } from '@bze/bzejs'
 import { LuPencil, LuTriangleAlert } from 'react-icons/lu'
-import { Asset, type DaoNameSearch, getChainName, hgVariant, prettyAmount, truncateAddress, useGasFeeEstimate, useReviewGasFee, useToast } from '@bze/bze-ui-kit'
+import { Asset, type DaoNameSearch, getChainName, hgVariant, networkFeeText, prettyAmount, truncateAddress, useGasFeeEstimate, useReviewGasFee, useToast } from '@bze/bze-ui-kit'
 import { useChain } from '@interchain-kit/react'
 import { FactoryDialog } from '@/components/ui/factory-dialog'
 import { TxPanel } from '@/components/guided/tx-panel'
@@ -182,7 +182,7 @@ function TransferAdminContent({ asset, open, onClose, onTransferred, initialAddr
                 )}
                 <WarningNote>Triple-check the address.</WarningNote>
                 {gasFee.amount.gt(0) && (
-                    <Text fontSize="13px" color="fg.muted">{`Network fee ≈ ${prettyAmount(gasFee.displayAmount)} ${gasFee.ticker}`}</Text>
+                    <Text fontSize="13px" color="fg.muted">{`Network fee: ${networkFeeText({ amount: prettyAmount(gasFee.displayAmount), ticker: gasFee.ticker, simulated: gasFee.isSimulated })}`}</Text>
                 )}
             </VStack>
         )

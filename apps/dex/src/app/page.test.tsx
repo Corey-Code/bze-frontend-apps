@@ -243,7 +243,7 @@ describe("Swap page fee summary", () => {
         expect(row("Swap Fee").textContent).toMatch(/≈ (2\.99\d*|3) ubze$/);
         // The row (with its details dialog) is handed the page's own estimate, the one the summary line is built from.
         expect(row("Taker Fee")).toHaveTextContent("250000 uusdc");
-        expect(row("Network fee")).toHaveTextContent("≈ 0.02 ubze");
+        expect(row("Network fee")).toHaveTextContent("up to 0.02 ubze");
     });
 
     it("totals the pool fees of every hop in the sold token and counts the pools", () => {

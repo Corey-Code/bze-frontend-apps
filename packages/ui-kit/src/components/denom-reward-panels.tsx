@@ -14,6 +14,7 @@ import {useCanAffordTx} from '../hooks/useCanAffordTx';
 import {useMaxSpendable} from '../hooks/useMaxSpendable';
 import {DenomRewardCoin} from '../types/denom_rewards';
 import {amountToBigNumberUAmount, prettyAmount, uAmountToBigNumberAmount} from '../utils/amount';
+import {networkFeeText} from '../utils/network_fee';
 import {sanitizeNumberInput} from '../utils/number';
 import {hgVariant} from '../theme/variants';
 import {Notice} from './hive-glow/status';
@@ -75,7 +76,7 @@ const Note = ({children}: { children: ReactNode }) => (
 
 const NetworkFee = ({fee}: { fee: { displayAmount: BigNumber; ticker: string; isLoading: boolean } }) => (
     <Text fontSize="12px" color="hg.text.faint" w="full">
-        Network fee: {fee.isLoading ? '…' : <chakra.span fontFamily="mono">≈ {prettyAmount(fee.displayAmount)} {fee.ticker}</chakra.span>}
+        Network fee: {fee.isLoading ? '…' : <chakra.span fontFamily="mono">{networkFeeText({amount: prettyAmount(fee.displayAmount), ticker: fee.ticker})}</chakra.span>}
     </Text>
 );
 

@@ -28,6 +28,7 @@ import {useMaxSpendable} from '../../hooks/useMaxSpendable';
 import {useCanAffordTx} from '../../hooks/useCanAffordTx';
 import {sanitizeNumberInput} from '../../utils/number';
 import {amountToUAmount, prettyAmount, uAmountToBigNumberAmount} from '../../utils/amount';
+import {networkFeeText} from '../../utils/network_fee';
 import {formatDuration} from '../../utils/cross_chain';
 import {getChainName} from '../../constants/chain';
 import {MaxInputGroup} from '../max-input-group';
@@ -382,7 +383,7 @@ export const WithdrawForm = () => {
                         <Field.ErrorText>{amountErrorText}</Field.ErrorText>
                         {maxSpendable.isReserving && amountErrorText === '' && (
                             <Field.HelperText>
-                                Max keeps ≈ {prettyAmount(maxSpendable.gasFee.displayAmount)} {maxSpendable.gasFee.ticker} for the network fee.
+                                Max leaves room for the network fee: {networkFeeText({amount: prettyAmount(maxSpendable.gasFee.displayAmount), ticker: maxSpendable.gasFee.ticker})}.
                             </Field.HelperText>
                         )}
                     </Field.Root>
