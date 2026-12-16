@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { registerBzeEncoders } from './signing_client_setup'
-import { buildDaoVoteMsg } from './dao/msgs'
+import { buildDaoVoteMsg, buildSubmitProposalMsg } from './dao/msgs'
 
 // The amino JSON a wallet signs must be exactly what the chain rebuilds from the tx, or an amino
 // signature (Keplr's default, every Ledger account) fails with code 4. These expectations are the
@@ -53,6 +53,18 @@ describe('amino JSON the wallet signs, as the chain rebuilds it', () => {
         expect(aminoMsg(msg.typeUrl, msg.value)).toEqual({
             type: 'bze/x/dao/MsgVote',
             value: { voter: BZE, proposal_id: '7', option: 3 },
+        })
+    })
+
+    it('x/dao MsgSubmitProposal writes each packed message through its own converter', () => {
+        const send = { typeUrl: '/cosmos.bank.v1beta1.MsgSend', value: { fromAddress: BZE, toAddress: BZE, amount: [{ denom: 'ubze', amount: '40' }] } }
+        const msg = buildSubmitProposalMsg({ proposer: BZE, daoId: '1', title: 't', msgs: [send] })
+        expect(aminoMsg(msg.typeUrl, msg.value)).toEqual({
+            type: 'bze/x/dao/MsgSubmitProposal',
+            value: {
+                proposer: BZE, dao_id: '1', title: 't',
+                msgs: [{ type: 'cosmos-sdk/MsgSend', value: { from_address: BZE, to_address: BZE, amount: [{ denom: 'ubze', amount: '40' }] } }],
+            },
         })
     })
 
