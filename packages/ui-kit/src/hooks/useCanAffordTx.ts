@@ -24,7 +24,7 @@ export interface UseCanAffordTxResult extends CanAffordTxResult {
     gasFee: UseGasFeeEstimateResult;
     /**
      * A ready-to-show reason when `canAfford` is false, e.g. "Not enough BZE left for the
-     * network fee (≈ 0.0045 BZE)". Empty when affordable or when nothing is being checked.
+     * network fee (up to 0.0045 BZE)". Empty when affordable or when nothing is being checked.
      */
     message: string;
     /** Balances, pools or assets still loading. */

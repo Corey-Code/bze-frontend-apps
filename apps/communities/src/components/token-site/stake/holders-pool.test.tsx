@@ -290,6 +290,8 @@ describe("StakeDialog", () => {
         const dialog = screen.getByRole("dialog", {name: "Stake PAGE"});
         await user.type(within(dialog).getByLabelText("Amount"), "150.5");
         expect(within(dialog).getByText("Network fee")).toBeInTheDocument();
+        // A gas-table fee is a ceiling.
+        expect(within(dialog).getByText("up to 0.02 BZE")).toBeInTheDocument();
         await user.click(within(dialog).getByRole("button", {name: "Stake"}));
 
         expect(tx).toHaveBeenCalledTimes(1);
@@ -336,7 +338,7 @@ describe("StakeDialog", () => {
     });
 
     it("refuses a stake that leaves nothing for the network fee", async () => {
-        feeMessage = "Not enough PAGE left for the network fee (≈ 0.02 PAGE)";
+        feeMessage = "Not enough PAGE left for the network fee (up to 0.02 PAGE)";
         const user = renderPool();
         await user.click(await screen.findByRole("button", {name: "Stake PAGE"}));
         const dialog = screen.getByRole("dialog");

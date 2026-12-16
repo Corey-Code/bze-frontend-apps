@@ -65,3 +65,10 @@ describe('denom reward panels DAO notice noun', () => {
         expect(probe()).toMatchObject({action: 'exit', noun: 'compounded reward'})
     })
 })
+
+describe('denom reward panels network fee', () => {
+    it('labels the gas-table fee as a ceiling', () => {
+        wrap(<DenomRewardExitPanel item={item}/>)
+        expect(screen.getByText('up to 0.01 BZE')).toBeTruthy()
+    })
+})

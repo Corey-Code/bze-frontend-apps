@@ -284,7 +284,7 @@ describe("GetTab", () => {
     });
 
     it("refuses an amount that leaves nothing for the network fee", async () => {
-        feeMessage = "Not enough BZE left for the network fee (≈ 0.02 BZE)";
+        feeMessage = "Not enough BZE left for the network fee (up to 0.02 BZE)";
         const user = renderTab();
 
         await user.type(amountField(), "10");

@@ -210,6 +210,8 @@ describe("BurnSection", () => {
         });
         const dialog = await openBurnDialog(user);
         await user.type(within(dialog).getByLabelText("Amount to burn"), "2");
+        // A gas-table fee is a ceiling.
+        expect(within(dialog).getByText("up to 0.5 PAGE")).toBeInTheDocument();
         await user.click(within(dialog).getByRole("button", {name: "Burn PAGE"}));
         await user.click(within(dialog).getByRole("button", {name: "Confirm burn"}));
 
@@ -350,7 +352,7 @@ describe("the Burn dialog", () => {
     });
 
     it("refuses an amount that leaves nothing for the network fee", async () => {
-        feeMessage = "Not enough PAGE left for the network fee (≈ 0.5 PAGE)";
+        feeMessage = "Not enough PAGE left for the network fee (up to 0.5 PAGE)";
         const user = renderSection();
         const dialog = await openBurnDialog(user);
 
