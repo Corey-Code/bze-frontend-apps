@@ -5,14 +5,24 @@ import type { ReactNode } from 'react'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { ChakraProvider } from '@chakra-ui/react'
 
-const { state, configsMock } = vi.hoisted(() => ({
+const { state, configsMock, updatePreferredFeeDenomMock, updateEndpointsMock } = vi.hoisted(() => ({
     state: { preferredFeeDenom: 'ubze' as string | undefined, feeTokensLoading: false },
     configsMock: vi.fn(),
+    updatePreferredFeeDenomMock: vi.fn(() => true),
+    updateEndpointsMock: vi.fn(() => true),
 }))
 
 vi.mock('next-themes', () => ({ useTheme: () => ({ resolvedTheme: 'dark', setTheme: vi.fn() }) }))
 vi.mock('../../hooks/useToast', () => ({ useToast: () => ({ toast: { success: vi.fn(), error: vi.fn() } }) }))
 vi.mock('../../hooks/useConnectionType', () => ({ useConnectionType: () => ({ connectionType: 'polling' }) }))
+vi.mock('../../utils/validation', async (importActual) => ({
+    ...(await importActual<typeof import('../../utils/validation')>()),
+    validateEndpoints: async () => ({ isValid: true, rest: { isValid: true }, rpc: { isValid: true } }),
+}))
+// a fee token the user saved that can't pay fees any more (not in the fee token list below)
+vi.mock('../../hooks/useAssets', () => ({
+    useAssetsContext: () => ({ assetsMap: new Map([['factory/a/gone', { denom: 'factory/a/gone', ticker: 'GONE', name: 'Gone', logo: '', type: 'Factory', verified: true }]]), isLoading: false }),
+}))
 vi.mock('../../hooks/useDenomConfigs', () => ({ useDenomConfigs: (d: string[]) => configsMock(d) }))
 vi.mock('../../hooks/useFeeTokens', () => {
     const tok = (denom: string, ticker: string) => ({ denom, ticker, name: ticker })
@@ -29,7 +39,7 @@ vi.mock('../../hooks/useSettings', () => {
     return {
         useSettings: () => {
             const settings = settingsFor(state.preferredFeeDenom)
-            return { settings, isLoaded: true, updateEndpoints: vi.fn(), updatePreferredFeeDenom: vi.fn(), defaultSettings: settings }
+            return { settings, isLoaded: true, updateEndpoints: updateEndpointsMock, updatePreferredFeeDenom: updatePreferredFeeDenomMock, defaultSettings: settings }
         },
     }
 })
@@ -64,6 +74,8 @@ const ALL = {
 
 // jsdom has no ResizeObserver; Chakra parts may need one.
 beforeEach(() => {
+    updatePreferredFeeDenomMock.mockClear()
+    updateEndpointsMock.mockClear()
     vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
 })
 
@@ -140,5 +152,58 @@ describe('SettingsSidebarContent fee token notes', () => {
         await renderDrawer('factory/a/tiny', ALL)
         expect(screen.getByText('Paying fees in TINY costs <0.01% more network fee, which is burned. App fees paid in TINY cost <0.01% more.')).toBeTruthy()
         expect(screen.queryByText(/\+0%|[^.<]0% more/)).toBeNull()
+    })
+})
+
+describe('SettingsSidebarContent saved fee token that cannot pay fees', () => {
+    it('keeps it selected and says BZE pays until it can again, without rewriting it', async () => {
+        await renderDrawer('factory/a/gone', ALL)
+
+        expect(screen.getByTestId('fee-token-picker').getAttribute('aria-label')).toContain('GONE')
+        expect(screen.getByTestId('fee-token-not-usable').textContent).toBe(
+            "GONE can't pay fees right now: its liquidity pool with BZE is too small or the token is halted. Fees are paid in BZE until GONE can pay them again; your choice stays saved.",
+        )
+        fireEvent.click(screen.getByTestId('fee-token-picker'))
+        expect(screen.getByTestId('fee-token-picker-option-factory/a/gone').textContent).toContain('not usable right now')
+        expect(updatePreferredFeeDenomMock).not.toHaveBeenCalled()
+    })
+
+    it('saving the other settings keeps the saved fee token as it is', async () => {
+        await renderDrawer('factory/a/gone', ALL)
+
+        fireEvent.change(screen.getByLabelText('REST Endpoint'), { target: { value: 'https://rest2.example' } })
+        await act(async () => { fireEvent.click(screen.getByText('Save Settings')) })
+
+        expect(updateEndpointsMock).toHaveBeenCalled()
+        expect(updatePreferredFeeDenomMock).toHaveBeenCalledWith('factory/a/gone')
+    })
+
+    it('an explicit pick of a usable token is saved', async () => {
+        await renderDrawer('factory/a/gone', ALL)
+
+        fireEvent.click(screen.getByTestId('fee-token-picker'))
+        fireEvent.click(screen.getByTestId('fee-token-picker-option-factory/a/xfer'))
+        expect(screen.queryByTestId('fee-token-not-usable')).toBeNull()
+        await act(async () => { fireEvent.click(screen.getByText('Save Settings')) })
+
+        expect(updatePreferredFeeDenomMock).toHaveBeenCalledWith('factory/a/xfer')
+    })
+
+    it('shows no warning for a usable saved token or BZE', async () => {
+        await renderDrawer('factory/a/xfer', ALL)
+        expect(screen.queryByTestId('fee-token-not-usable')).toBeNull()
+        cleanup()
+        await renderDrawer('ubze', ALL)
+        expect(screen.queryByTestId('fee-token-not-usable')).toBeNull()
+    })
+
+    it('shows no warning while the fee tokens (or the min liquidity param) are still loading', async () => {
+        state.feeTokensLoading = true
+        try {
+            await renderDrawer('factory/a/gone', ALL)
+            expect(screen.queryByTestId('fee-token-not-usable')).toBeNull()
+        } finally {
+            state.feeTokensLoading = false
+        }
     })
 })

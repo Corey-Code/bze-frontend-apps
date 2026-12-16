@@ -10,7 +10,13 @@ import type {GovParams} from "@bze/bze-ui-kit";
 // The page with its reads injected; the wallet, the assets and the tx hook are
 // mocked (they need their providers). The builders, the gate, the review and
 // the signing registry stay real.
-const {useChainMock, txMock, wallet} = vi.hoisted(() => ({useChainMock: vi.fn(), txMock: vi.fn(), wallet: {ubze: "1000000" as string | undefined}}));
+const {useChainMock, txMock, wallet, fee} = vi.hoisted(() => ({
+    useChainMock: vi.fn(),
+    txMock: vi.fn(),
+    wallet: {ubze: "1000000" as string | undefined},
+    // the saved fee token (Settings) and the one transactions really pay in (useTxFeeDenom)
+    fee: {saved: "ubze", paid: "ubze"},
+}));
 
 vi.mock("@interchain-kit/react", () => ({
     useChain: () => useChainMock(),
@@ -25,7 +31,8 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => {
         useAssets: () => ({assets, getAsset: (d: string) => assets.find((a) => a.denom === d)}),
         useBZETx: () => ({tx: txMock, progressTrack: ""}),
         useGasPrice: () => 0.01,
-        useSettings: () => ({feeDenom: "ubze"}),
+        useSettings: () => ({feeDenom: fee.saved}),
+        useTxFeeDenom: () => ({denom: fee.paid, nativeDenom: "ubze", isNative: fee.paid === "ubze", isLoading: false}),
         // undefined: no balance came back at all (an empty wallet, or a failed read)
         useBalances: () => ({
             balances: wallet.ubze === undefined ? [] : [{denom: "ubze", amount: actual.toBigNumber(wallet.ubze)}],
@@ -88,6 +95,8 @@ const form = (id: string) => screen.getByTestId(`guardian-form-${id}`);
 beforeEach(() => {
     txMock.mockReset();
     wallet.ubze = "1000000";
+    fee.saved = "ubze";
+    fee.paid = "ubze";
 });
 
 describe("GuardianPage gate", () => {
@@ -314,6 +323,30 @@ describe("GuardianPage review and signing", () => {
 
         expect(within(f).getByTestId("guardian-review-low-balance")).toHaveTextContent("The fee needs at least about 0.004 BZE");
         expect(within(f).getByRole("button", {name: "Simulate and sign"})).toBeEnabled();
+    });
+
+    it("warns about BZE when the saved fee token can't pay fees right now", async () => {
+        wallet.ubze = "0";
+        fee.saved = "ibc/USDC";
+        fee.paid = "ubze";
+        const user = await renderForGuardian();
+        const f = form("pause-automation");
+
+        await user.click(within(f).getByRole("button", {name: "Review the pause"}));
+
+        expect(within(f).getByTestId("guardian-review-low-balance")).toHaveTextContent("The fee needs at least about 0.004 BZE");
+    });
+
+    it("does not warn about BZE when the saved fee token pays the fee", async () => {
+        wallet.ubze = "0";
+        fee.saved = "ibc/USDC";
+        fee.paid = "ibc/USDC";
+        const user = await renderForGuardian();
+        const f = form("pause-automation");
+
+        await user.click(within(f).getByRole("button", {name: "Review the pause"}));
+
+        expect(within(f).queryByTestId("guardian-review-low-balance")).not.toBeInTheDocument();
     });
 
     it("does not claim a zero balance when no balance came back at all", async () => {

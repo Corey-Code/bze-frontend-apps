@@ -17,7 +17,7 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => ({
     }),
     useAssetsValue: () => ({denomUsdValue: () => new BigNumber(0)}),
     useSDKTx: () => ({tx: vi.fn(), progressTrack: ""}),
-    useSettings: () => ({feeDenom: "ubze"}),
+    useTxFeeDenom: () => ({denom: "ubze", nativeDenom: "ubze", isNative: true, isLoading: false}),
     useBalance: (denom: string) => ({balance: {denom, amount: new BigNumber(1000)}, isLoading: false, hasAmount: () => true}),
 }));
 vi.mock("@/lib/dao-chain", () => ({liveProposalDeps: {}}));

@@ -49,3 +49,10 @@ export const feeTokenExplanation = (ticker: string, info?: DenomConfigInfo): str
 /** "includes +50% HONEY surcharge" for the fee estimate line. '' when the token has no gas surcharge. */
 export const feeSurchargeNote = (ticker: string, info?: DenomConfigInfo): string =>
     hasSurcharge(info) ? `includes ${formatSurchargePercent(info.gasSurcharge)} ${ticker} surcharge` : "";
+
+/** Muted note on the saved fee token while it cannot pay fees: it stays saved, BZE pays meanwhile. */
+export const FEE_TOKEN_NOT_USABLE_NOTE = "not usable right now";
+
+/** Why the saved fee token is not used right now, and what happens meanwhile. */
+export const feeTokenNotUsableExplanation = (ticker: string): string =>
+    `${ticker} can't pay fees right now: its liquidity pool with BZE is too small or the token is halted. Fees are paid in BZE until ${ticker} can pay them again; your choice stays saved.`;

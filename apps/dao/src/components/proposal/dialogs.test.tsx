@@ -11,7 +11,7 @@ const txMock = vi.hoisted(() => vi.fn());
 vi.mock("@bze/bze-ui-kit", async (importActual) => ({
     ...(await importActual<typeof import("@bze/bze-ui-kit")>()),
     useSDKTx: () => ({tx: txMock, progressTrack: ""}),
-    useSettings: () => ({feeDenom: "ubze"}),
+    useTxFeeDenom: () => ({denom: "ubze", nativeDenom: "ubze", isNative: true, isLoading: false}),
     useBalance: (denom: string) => ({balance: {denom, amount: new BigNumber(1000)}, isLoading: false, hasAmount: () => true}),
 }));
 

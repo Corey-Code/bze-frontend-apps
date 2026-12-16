@@ -6,13 +6,16 @@ import BigNumber from "bignumber.js";
 import type {DaoBallot, DaoParams} from "@bze/bze-ui-kit";
 
 const txMock = vi.hoisted(() => vi.fn());
-const balance = vi.hoisted(() => ({amount: undefined as unknown, loading: false}));
+const balance = vi.hoisted(() => ({amount: undefined as unknown, loading: false, byDenom: {} as Record<string, unknown>}));
+// the saved fee token (Settings) and the one transactions really pay in (useTxFeeDenom)
+const fee = vi.hoisted(() => ({saved: "ubze", paid: "ubze"}));
 
 vi.mock("@bze/bze-ui-kit", async (importActual) => ({
     ...(await importActual<typeof import("@bze/bze-ui-kit")>()),
     useSDKTx: () => ({tx: txMock, progressTrack: ""}),
-    useSettings: () => ({feeDenom: "ubze"}),
-    useBalance: (denom: string) => ({balance: {denom, amount: balance.amount}, isLoading: balance.loading, hasAmount: () => true}),
+    useSettings: () => ({feeDenom: fee.saved}),
+    useTxFeeDenom: () => ({denom: fee.paid, nativeDenom: "ubze", isNative: fee.paid === "ubze", isLoading: false}),
+    useBalance: (denom: string) => ({balance: {denom, amount: balance.byDenom[denom] ?? balance.amount}, isLoading: balance.loading, hasAmount: () => true}),
 }));
 
 import {useProposalActions, type ProposalActionsInput} from "./actions-slot";
@@ -78,6 +81,9 @@ beforeEach(() => {
     txMock.mockReset();
     balance.amount = new BigNumber(1000);
     balance.loading = false;
+    balance.byDenom = {};
+    fee.saved = "ubze";
+    fee.paid = "ubze";
 });
 
 describe("the proposal's actions", () => {
@@ -305,6 +311,23 @@ describe("the proposal's actions", () => {
         renderActions(voting);
         expect(screen.getAllByTestId("actions-blocked").at(-1)).toHaveTextContent("You need a little BZE to pay the network fee.");
         expect(screen.getByTestId("vote-open")).toBeDisabled();
+    });
+
+    it("a saved fee token that can't pay fees right now does not count: without BZE the settle is blocked", () => {
+        fee.saved = "uusdc";
+        fee.paid = "ubze";
+        balance.byDenom = {ubze: new BigNumber(0), uusdc: new BigNumber(5000)};
+        renderActions(ended);
+        expect(screen.getByTestId("settle-button")).toBeDisabled();
+        expect(screen.getByTestId("settle-blocked")).toHaveTextContent("no balance to pay the network fee");
+    });
+
+    it("a saved fee token that pays fees counts as gas even without BZE", () => {
+        fee.saved = "uusdc";
+        fee.paid = "uusdc";
+        balance.byDenom = {ubze: new BigNumber(0), uusdc: new BigNumber(5000)};
+        renderActions(ended);
+        expect(screen.getByTestId("settle-button")).toBeEnabled();
     });
 
     it("no wallet: Your vote asks to connect (the header's Connect), the settle is disabled with the reason", async () => {
