@@ -46,7 +46,7 @@ minimumReleaseAgeExclude:
   - '@chain-registry/types@2.0.281'
   - '@chain-registry/utils@2.0.281'
   - chain-registry@2.0.281
-  - '@bze/bzejs@4.0.1'
+  - '@bze/bzejs@4.0.2'
   - '@bze/beepocket-connector@0.1.0'
   - '@interchain-kit/react@0.11.1'
   - '@interchain-kit/store@0.10.1'
