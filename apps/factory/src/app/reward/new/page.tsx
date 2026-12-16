@@ -61,10 +61,16 @@ const STEP_KEYS = [...FORM_STEPS, 'review'] as const
 
 const TX_KIND = 'create-staking-reward'
 
-/** The `?lock=` a link hands over (the DAO pages pass the chain's minimum), else no lock. */
+/**
+ * The `?lock=` a link hands over (the DAO pages pass the chain's minimum), else no lock. The value
+ * is kept as handed over, even when it is no valid lock: the field then shows why, instead of
+ * silently starting at 0.
+ */
 function initialLock(query: string | null): string {
     const value = query?.trim() ?? ''
-    return /^\d+$/.test(value) && Number(value) <= MAX_LOCK_DAYS ? String(Number(value)) : '0'
+    if (!value) return '0'
+    // "007" → "7"; a digit string too long for a safe integer stays as typed (never "1e+23").
+    return /^\d+$/.test(value) && Number.isSafeInteger(Number(value)) ? String(Number(value)) : value
 }
 
 /**
@@ -100,6 +106,7 @@ function FieldWithError({
     onChange,
     placeholder,
     inputMode = 'decimal',
+    showErrorAtOnce = false,
 }: {
     label: string;
     helper?: string;
@@ -108,8 +115,10 @@ function FieldWithError({
     onChange: (value: string) => void;
     placeholder?: string;
     inputMode?: 'decimal' | 'numeric';
+    /** Show the error before the first blur: for a value a link prefilled, not one the user is typing. */
+    showErrorAtOnce?: boolean;
 }) {
-    const [touched, setTouched] = useState(false)
+    const [touched, setTouched] = useState(showErrorAtOnce)
 
     return (
         <Field.Root invalid={touched && error !== ''}>
@@ -146,6 +155,7 @@ function RewardNewContent() {
     const [duration, setDuration] = useState('')
     // The DAO pages' link prefills the chain's minimum lock; the user can still change it.
     const [lock, setLock] = useState(() => initialLock(getQueryParam('lock')))
+    const lockFromLink = Boolean(getQueryParam('lock')?.trim())
     const [minStake, setMinStake] = useState('')
     const [answered, setAnswered] = useState<FormStep[]>(() => (getQueryParam('staking') ? ['stake'] : []))
     const [done, setDone] = useState<{ input: SimpleRewardDoneInput; hash: string } | undefined>(undefined)
@@ -360,6 +370,7 @@ function RewardNewContent() {
                         value={lock}
                         onChange={setLock}
                         inputMode="numeric"
+                        showErrorAtOnce={lockFromLink}
                     />
                     <LockNote lockDays={lockError === '' ? Number(lock.trim()) : undefined} minLock={minLock} />
                     <FieldWithError

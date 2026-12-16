@@ -325,11 +325,62 @@ describe("Create a simple reward (/reward/new)", { timeout: 20_000 }, () => {
             expect(step("Rules")).toHaveTextContent("2-day lock · no minimum");
         });
 
-        it("ignores a ?lock= that is no valid lock", async () => {
+        it("keeps a ?lock= that is no number and shows why, without a blur", async () => {
             queryParams.current = new URLSearchParams({ staking: "utok", lock: "abc" });
             renderPage();
             await answerBudget("1", "10", "ubze");
+            expect(within(step("Rules")).getByLabelText(/Unstaking lock/)).toHaveValue("abc");
+            expect(within(step("Rules")).getByText("Enter a whole number of days.")).toBeVisible();
+            expect(button(step("Rules"), "Review reward")).toBeDisabled();
+        });
+
+        it("keeps a ?lock= above the chain's 3,650-day maximum instead of starting at 0, and shows the error", async () => {
+            queryParams.current = new URLSearchParams({ staking: "utok", lock: "3651" });
+            renderPage();
+            await answerBudget("1", "10", "ubze");
+            expect(within(step("Rules")).getByLabelText(/Unstaking lock/)).toHaveValue("3651");
+            expect(within(step("Rules")).getByText("Min 0 · Max 3650 days.", { exact: true })).toBeVisible();
+            expect(button(step("Rules"), "Review reward")).toBeDisabled();
+        });
+
+        it("starts at no lock, without an error, when the link hands over no lock", async () => {
+            queryParams.current = new URLSearchParams({ staking: "utok", lock: " " });
+            renderPage();
+            await answerBudget("1", "10", "ubze");
             expect(within(step("Rules")).getByLabelText(/Unstaking lock/)).toHaveValue("0");
+            expect(within(step("Rules")).queryByText("Min 0 · Max 3650 days.", { exact: true })).not.toBeInTheDocument();
+        });
+
+        it("accepts a ?lock= of exactly 3,650 days and keeps 3,651 as an error", async () => {
+            queryParams.current = new URLSearchParams({ staking: "utok", lock: "3650" });
+            const first = renderPage();
+            await answerBudget("1", "10", "ubze");
+            expect(within(step("Rules")).getByLabelText(/Unstaking lock/)).toHaveValue("3650");
+            expect(within(step("Rules")).queryByText("Min 0 · Max 3650 days.", { exact: true })).not.toBeInTheDocument();
+            expect(button(step("Rules"), "Review reward")).toBeEnabled();
+            first.unmount();
+
+            queryParams.current = new URLSearchParams({ staking: "utok", lock: "3651" });
+            renderPage();
+            await answerBudget("1", "10", "ubze");
+            expect(within(step("Rules")).getByLabelText(/Unstaking lock/)).toHaveValue("3651");
+            expect(within(step("Rules")).getByText("Min 0 · Max 3650 days.", { exact: true })).toBeVisible();
+            expect(button(step("Rules"), "Review reward")).toBeDisabled();
+        });
+
+        it("normalises a ?lock= with leading zeros", async () => {
+            queryParams.current = new URLSearchParams({ staking: "utok", lock: "007" });
+            renderPage();
+            await answerBudget("1", "10", "ubze");
+            expect(within(step("Rules")).getByLabelText(/Unstaking lock/)).toHaveValue("7");
+        });
+
+        it("keeps a ?lock= too long for a number as handed over", async () => {
+            queryParams.current = new URLSearchParams({ staking: "utok", lock: "100000000000000000000000" });
+            renderPage();
+            await answerBudget("1", "10", "ubze");
+            expect(within(step("Rules")).getByLabelText(/Unstaking lock/)).toHaveValue("100000000000000000000000");
+            expect(within(step("Rules")).getByText("Min 0 · Max 3650 days.", { exact: true })).toBeVisible();
         });
 
         it("warns, without blocking, that a lock under the chain's minimum can't vote in a DAO", async () => {
