@@ -68,7 +68,7 @@ export const getIbcTransferTimeout = (): BigNumber => {
  * `timeout_height` for MsgTransfer (`amino.dont_omitempty = true` in ibc-go v8
  * and v10), but the bzejs 3.1.0 amino converter omits it on a timestamp-only
  * transfer — the sign bytes never match and the chain rejects the tx with
- * code 4, on every chain, deposits and withdrawals alike. bzejs 4.0.2 fixes
+ * code 4, on every chain, deposits and withdrawals alike. bzejs 4.1.0 fixes
  * the converter; amino comes back once an amino-signed withdrawal from a
  * Ledger account succeeds on testnet. Ledger cannot sign direct, so this is a
  * temporary workaround.

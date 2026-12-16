@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { registerBzeEncoders } from './signing_client_setup'
+import { GenericAuthorization } from '@bze/bzejs/cosmos/authz/v1beta1/authz'
+import { encodeMsgValue, registerBzeEncoders } from './signing_client_setup'
 import { buildDaoVoteMsg, buildSubmitProposalMsg } from './dao/msgs'
 
 // The amino JSON a wallet signs must be exactly what the chain rebuilds from the tx, or an amino
@@ -32,6 +33,9 @@ const aminoMsg = (typeUrl: string, value: unknown) => {
 
 const BZE = 'bze1v9skzctpv9skzctpv9skzctpv9skzctprx5np2'
 const OSMO = 'osmo1qyqszqgpqyqszqgpqyqszqgpqyqszqgp7d4u9w'
+
+const SEND = '/cosmos.bank.v1beta1.MsgSend'
+const packedSend = () => ({ typeUrl: SEND, value: encodeMsgValue(SEND, { fromAddress: BZE, toAddress: BZE, amount: [{ denom: 'ubze', amount: '40' }] }) })
 
 describe('amino JSON the wallet signs, as the chain rebuilds it', () => {
     it('IBC MsgTransfer with only a timeout timestamp still writes an empty timeout_height', () => {
@@ -84,6 +88,11 @@ describe('amino JSON the wallet signs, as the chain rebuilds it', () => {
         ['/ibc.applications.transfer.v1.MsgTransfer', { sourcePort: 'transfer', sourceChannel: 'channel-0', token: { denom: 'ubze', amount: '1' }, sender: BZE, receiver: OSMO, timeoutHeight: { revisionNumber: BigInt(1), revisionHeight: BigInt(5) }, timeoutTimestamp: BigInt(0), memo: 'm' }],
         ['/bze.guardian.v1.MsgTightenRateLimit', { signer: BZE, denom: 'ubze', channelId: 'channel-0', maxPercentSend: '5', maxPercentRecv: '0' }],
         ['/bze.tokenfactory.MsgSetDenomConfig', { creator: BZE, denom: 'ubze', communityPool: '', transferFee: '0.01', gasSurcharge: '0' }],
+        // nested messages and interface values, packed as plain {typeUrl, value}
+        ['/bze.dao.MsgAdminExecute', { admin: BZE, daoId: BigInt(3), msgs: [packedSend()] }],
+        ['/bze.dao.MsgSubmitProposal', { proposer: BZE, daoId: BigInt(1), title: 't', summary: 's', msgs: [packedSend(), packedSend()], expedited: true }],
+        ['/cosmos.authz.v1beta1.MsgExec', { grantee: BZE, msgs: [packedSend()] }],
+        ['/cosmos.authz.v1beta1.MsgGrant', { granter: BZE, grantee: OSMO, grant: { authorization: { typeUrl: GenericAuthorization.typeUrl, value: GenericAuthorization.encode({ msg: '/cosmos.bank.v1beta1.MsgSend' }).finish() } } }],
     ])('%s reads back from its amino JSON to the same bytes', (typeUrl, value) => {
         const { converter, encoder } = registered()
         const c = converter(typeUrl)

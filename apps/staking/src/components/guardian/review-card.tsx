@@ -21,7 +21,7 @@ import type {DenomResolver} from '@/lib/governance/details';
 
 /**
  * Direct (protobuf) signing on the x/dao path: the amino JSON on this chain drops zero values,
- * and a 0 % rate-limit quota must reach the chain as "0". bzejs 4.0.2 fixes the converters; amino
+ * and a 0 % rate-limit quota must reach the chain as "0". bzejs 4.1.0 fixes the converters; amino
  * comes back once an amino-signed guardian tx from a Ledger account succeeds on testnet. No signing with a fallback fee when
  * the simulation fails, and the page shows the outcome itself.
  */
