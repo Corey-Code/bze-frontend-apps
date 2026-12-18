@@ -42,7 +42,7 @@ describe('message value from and to JSON', () => {
             dao_id: '7',
             msgs: [
                 {'@type': SEND, from_address: 'bze1a', to_address: 'bze1b', amount: [{denom: 'ubze', amount: '5'}]},
-                {'@type': '/bze.dao.MsgUpdateMembers', authority: 'bze1a', dao_id: '4', add: ['bze1b'], remove: []},
+                {'@type': '/bze.dao.MsgUpdateMembers', authority: 'bze1a', dao_id: '4', add: ['bze1b']},
             ],
         })
     })

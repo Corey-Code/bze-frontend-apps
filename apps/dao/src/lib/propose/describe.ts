@@ -6,15 +6,14 @@ import {describeMessage, type MsgAction} from '../proposal-describe';
 import type {PinnedConfig} from '../proposal-model';
 import type {ActionContext} from '../actions/types';
 
-const RATIOS = ['min_quorum', 'threshold', 'expedite_quorum', 'expedite_threshold'];
 const DURATIONS = ['voting_period', 'expedited_period'];
 const POLICIES = ['ALWAYS', 'ONLY_PASSED', 'NEVER'];
 const DESTINATIONS = ['BURN', 'TREASURY'];
 
 /**
- * The JSON of a codec (amino style: ratios as 18-decimal integers, durations in nanoseconds, enums as
- * numbers) in the shape the chain's REST gateway answers with, which is what the describers read:
- * `"400000000000000000"` becomes `"0.400000000000000000"`, `"86400000000000"` `"86400s"`, `2` `"NEVER"`.
+ * The JSON of a codec (amino style: ratios already as 18-decimal strings, durations in nanoseconds, enums
+ * as numbers) in the shape the chain's REST gateway answers with, which is what the describers read:
+ * `"86400000000000"` becomes `"86400s"`, `2` `"NEVER"`.
  * Only a message's `config` is converted (also in the messages an admin execute carries); everything else is left as it is.
  */
 function asRest(json: Record<string, unknown>): Record<string, unknown> {
@@ -25,9 +24,6 @@ function asRest(json: Record<string, unknown>): Record<string, unknown> {
     const config = json.config;
     if (typeof config !== 'object' || config === null || Array.isArray(config)) return json;
     const c: Record<string, unknown> = {...config};
-    for (const key of RATIOS) {
-        if (typeof c[key] === 'string' && /^\d+$/.test(c[key] as string)) c[key] = new BigNumber(c[key] as string).shiftedBy(-18).toFixed(18);
-    }
     for (const key of DURATIONS) {
         if (typeof c[key] === 'string' && /^\d+$/.test(c[key] as string)) c[key] = `${new BigNumber(c[key] as string).dividedToIntegerBy(1e9).toFixed(0)}s`;
     }

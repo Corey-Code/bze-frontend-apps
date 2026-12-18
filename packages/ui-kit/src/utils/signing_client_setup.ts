@@ -105,13 +105,13 @@ const ALL_MSG_TYPES: MsgCodec[] = [
     MsgDistributeStakingRewards,
     // BZE cointrunk
     MsgAddArticle, MsgPayPublisherRespect, MsgAcceptDomain, MsgSavePublisher,
-    // BZE dao (chain v8.3.0). Always signed direct, see daoTxOptions.
+    // BZE dao (chain v8.3.0). How they are signed is daoTxOptions' choice, not this list's.
     daoTx.MsgCreateDao, daoTx.MsgAdminExecute, daoTx.MsgNominateAdmin, daoTx.MsgAcceptAdminNomination,
     daoTx.MsgWithdrawAdminNomination, daoTx.MsgSubmitProposal, daoTx.MsgVote, daoTx.MsgCancelProposal,
     daoTx.MsgSettleProposal, daoTx.MsgCleanupProposal, daoTx.MsgUpdateDaoConfig, daoTx.MsgUpdateMetadata,
     daoTx.MsgUpdateElectorate, daoTx.MsgUpdateMembers,
     // BZE guardian (chain v8.3.0): the guardian's emergency messages and the governance ones that undo them.
-    // Always signed direct: MsgTightenRateLimit's 0 % quotas must reach the chain as "0".
+    // Their amino converters write MsgTightenRateLimit's 0 % quotas as "0", as the chain does; how they are signed is the guardian page's choice.
     guardianTx.MsgTightenRateLimit, guardianTx.MsgBlockDenom, guardianTx.MsgDisableMessages,
     guardianTx.MsgHaltTradingDenoms, guardianTx.MsgHaltChain, guardianTx.MsgPauseAutomation, guardianTx.MsgCloseChannel,
     guardianTx.MsgUnblockDenom, guardianTx.MsgResumeAutomation, guardianTx.MsgReopenChannel, guardianTx.MsgUpdateParams,
@@ -183,7 +183,7 @@ const decodedToJson = (typeUrl: string, bytes: Uint8Array): Record<string, unkno
         const list: unknown = decoded?.[f];
         return Array.isArray(list) && list.length > 0 && list.every((m) => typeof m?.typeUrl === 'string' && m.value instanceof Uint8Array);
     });
-    // the codec's own `toAmino` reads a packed message through a registry that is only filled for the types somebody registered: read them here, with the codecs this file knows
+    // the codec's own `toAmino` writes a packed message in the amino form ({type, value}): read them here instead, with the codecs this file knows, as {'@type', ...fields}
     const json = codec.toAmino(field ? {...decoded, [field]: []} : decoded);
     if (field) {
         json[field] = (decoded[field] as {typeUrl: string; value: Uint8Array}[]).map((m) => ({'@type': m.typeUrl, ...decodedToJson(m.typeUrl, m.value)}));

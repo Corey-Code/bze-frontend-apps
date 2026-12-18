@@ -52,9 +52,10 @@ import {
  * Direct: DAO messages carry nested `Any` messages and configs whose zero-valued
  * enums and bools have no `amino.dont_omitempty`, so the amino JSON the wallet
  * signs can differ from the bytes the chain rebuilds. That is the bug class
- * behind the 2026-09 IBC amino outage (see `ibcTransferTxOptions`). Enable amino
- * for a DAO message type only after an amino-signed tx of that exact type has
- * succeeded on a v8.3.0 chain. Until then Ledger users cannot sign DAO txs.
+ * behind the 2026-09 IBC amino outage (see `ibcTransferTxOptions`). bzejs 4.1.0
+ * fixes the converters; enable amino for a DAO message type only after an
+ * amino-signed tx of that exact type from a Ledger account has succeeded on a
+ * v8.3.0 chain. Until then Ledger users cannot sign DAO txs.
  *
  * Abort on simulation error: a refused DAO tx must never be signed with the
  * fixed fallback fee, it would only burn the fee.
