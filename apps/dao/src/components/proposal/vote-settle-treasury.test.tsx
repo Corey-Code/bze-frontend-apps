@@ -105,8 +105,9 @@ describe("the treasury warning and the retry date", () => {
         const treasury = short();
         renderPage(deps(offered, treasury));
         const button = await screen.findByTestId("vote-and-settle-button");
-        expect(treasury).toHaveBeenCalledWith(DAO_ADDRESS);
+        // the read waits for the DAO (its address), which can land after the button: wait for it, never assert at once
         await treasuryApplied(treasury);
+        expect(treasury).toHaveBeenCalledWith(DAO_ADDRESS);
         // no extra note on the voting page, with the short answer applied
         expect(screen.queryByTestId("treasury-short")).toBeNull();
         await userEvent.click(button);
