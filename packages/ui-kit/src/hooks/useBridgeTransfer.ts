@@ -2,6 +2,7 @@
 
 import {useCallback, useMemo} from "react";
 import {useChain} from "@interchain-kit/react";
+import {WalletState} from "@interchain-kit/core";
 import type {RoutePreview} from "../types/cross_chain";
 import type {BridgeableAsset} from "./useBridgeableAssets";
 import type {WithdrawableAsset, WithdrawDestinationChain} from "./useWithdrawableBalances";
@@ -31,6 +32,44 @@ interface UseBridgeTransferReturn {
     isExecuting: boolean;
     progressMessage: string;
 }
+
+type ChainWallet = ReturnType<typeof useChain>['wallet'];
+
+/** How long the wallet gets to answer before the transfer is refused (a locked extension never does). */
+const LIVE_ADDRESS_TIMEOUT_MS = 2_000;
+
+/**
+ * The address the wallet extension reports for this chain right now. The wallet library keeps
+ * each chain's address in localStorage and restores it without asking the extension, so after an
+ * account switch the cached address of a counterparty chain can still be the previous account's.
+ * A transfer must never be addressed from that copy.
+ *
+ * Undefined when the wallet does not answer in time or the read fails. refreshAccount() does not
+ * throw on failure: it marks the chain disconnected, so that state is what tells a failed read.
+ */
+const liveAddress = async (wallet: ChainWallet): Promise<string | undefined> => {
+    if (!wallet) return undefined;
+
+    const read = async (): Promise<string | undefined> => {
+        await wallet.refreshAccount();
+        if (wallet.walletState !== WalletState.Connected) return undefined;
+        return (await wallet.getAccount())?.address;
+    };
+
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<undefined>((resolve) => {
+        timer = setTimeout(() => resolve(undefined), LIVE_ADDRESS_TIMEOUT_MS);
+    });
+
+    try {
+        return await Promise.race([read(), timeout]);
+    } catch (e) {
+        console.error('[useBridgeTransfer] could not read the live address', e);
+        return undefined;
+    } finally {
+        clearTimeout(timer);
+    }
+};
 
 /**
  * Orchestrates an IBC deposit or withdraw. Deposit flows work off a
@@ -86,6 +125,19 @@ export function useBridgeTransfer(input: UseBridgeTransferInput): UseBridgeTrans
             return false;
         }
 
+        // Both ends are read from the wallet at send time, never from the restored state.
+        const [bzeAddress, counterpartyAddress] = await Promise.all([
+            liveAddress(bzeChain.wallet),
+            liveAddress(counterpartyChain.wallet),
+        ]);
+        if (!bzeAddress || !counterpartyAddress) {
+            toast.error(
+                "Transfer failed",
+                "Could not read your address from the wallet. Please reconnect your wallet and try again.",
+            );
+            return false;
+        }
+
         let plan: IbcTransferPlan;
 
         if (input.direction === 'deposit') {
@@ -99,8 +151,8 @@ export function useBridgeTransfer(input: UseBridgeTransferInput): UseBridgeTrans
                 sourceChannel: asset.ibcData.counterparty.channelId,
                 tokenDenom: asset.sourceDenom,
                 decimals: asset.bzeAsset.decimals,
-                sourceAddress: counterpartyChain.address,
-                destAddress: bzeChain.address,
+                sourceAddress: counterpartyAddress,
+                destAddress: bzeAddress,
                 amount: input.amount,
             };
         } else {
@@ -119,14 +171,14 @@ export function useBridgeTransfer(input: UseBridgeTransferInput): UseBridgeTrans
                 sourceChannel: input.destination.bzeSideChannelId,
                 tokenDenom: input.asset.balance.denom,
                 decimals: input.asset.balance.decimals,
-                sourceAddress: bzeChain.address,
-                destAddress: counterpartyChain.address,
+                sourceAddress: bzeAddress,
+                destAddress: counterpartyAddress,
                 amount: input.amount,
             };
         }
 
         return ibcTransfer.executeIbcTransfer(plan);
-    }, [input, bzeChain.address, counterpartyChain.address, ibcTransfer, toast]);
+    }, [input, bzeChain.address, bzeChain.wallet, counterpartyChain.address, counterpartyChain.wallet, ibcTransfer, toast]);
 
     // routePreview is accepted for signature parity with the upcoming Skip
     // phase — today every transfer is pure IBC, so we don't branch on it.
