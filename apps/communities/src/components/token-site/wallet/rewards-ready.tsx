@@ -4,6 +4,8 @@ import React, {useState} from "react";
 import {chakra, Flex} from "@chakra-ui/react";
 import {
     type Asset,
+    type TxKind,
+    type TxKindSpec,
     type TxSpec,
     uAmountToBigNumberAmount,
     useAssets,
@@ -30,10 +32,9 @@ const sourcesLabel = (positions: TokenWalletPositions) => {
 
 /** The gas spec of the messages `claimAllMessages` sends; undefined when there is nothing to claim. */
 const claimAllSpec = (claimHoldersPool: boolean, programs: number): TxSpec | undefined => {
-    const spec: TxSpec = [
-        ...(claimHoldersPool ? ["claim-denom-rewards" as const] : []),
-        ...(programs > 0 ? [{kind: "claim-staking-reward" as const, count: programs}] : []),
-    ];
+    const spec: Array<TxKind | TxKindSpec> = [];
+    if (claimHoldersPool) spec.push("claim-denom-rewards");
+    if (programs > 0) spec.push({kind: "claim-staking-reward", count: programs});
 
     return spec.length > 0 ? spec : undefined;
 };
