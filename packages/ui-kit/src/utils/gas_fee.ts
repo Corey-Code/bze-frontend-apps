@@ -5,7 +5,8 @@ import {calculatePoolOppositeAmount} from "./liquidity_pool";
 import {FeeCoin} from "../types/fees";
 import {MsgSend} from "@bze/bzejs/cosmos/bank/v1beta1/tx";
 import {MsgDelegate, MsgUndelegate, MsgBeginRedelegate} from "@bze/bzejs/cosmos/staking/v1beta1/tx";
-import {MsgWithdrawDelegatorReward} from "@bze/bzejs/cosmos/distribution/v1beta1/tx";
+import {MsgWithdrawDelegatorReward, MsgSetWithdrawAddress} from "@bze/bzejs/cosmos/distribution/v1beta1/tx";
+import {MsgVote} from "@bze/bzejs/cosmos/gov/v1/tx";
 import {MsgTransfer} from "@bze/bzejs/ibc/applications/transfer/v1/tx";
 import {
     MsgCreateOrder, MsgFillOrders, MsgCancelOrder, MsgMultiSwap, MsgAddLiquidity, MsgRemoveLiquidity,
@@ -285,7 +286,8 @@ export const FALLBACK_DEFAULT_GAS = 2_000_000;
  * The messages `useTx` can still price when the fee simulation fails: the most common ones only.
  * The simulation is the source of truth and is not supposed to fail; this only keeps those
  * transactions working while it does. The gas comes from {@link GAS_ESTIMATES} through the kind;
- * any other message sends the whole transaction with {@link FALLBACK_DEFAULT_GAS}.
+ * any other message sends the whole transaction with {@link FALLBACK_DEFAULT_GAS}. Multi-send stays
+ * out on purpose: its gas grows with the number of destinations, so it gets the flat default.
  */
 const FALLBACK_TX_KINDS: Record<string, TxKind> = {
     [MsgSend.typeUrl]: 'send',
@@ -300,6 +302,8 @@ const FALLBACK_TX_KINDS: Record<string, TxKind> = {
     [MsgUndelegate.typeUrl]: 'undelegate',
     [MsgBeginRedelegate.typeUrl]: 'redelegate',
     [MsgWithdrawDelegatorReward.typeUrl]: 'withdraw-delegator-reward',
+    [MsgSetWithdrawAddress.typeUrl]: 'set-withdraw-address',
+    [MsgVote.typeUrl]: 'vote',
     [MsgJoinStaking.typeUrl]: 'join-staking',
     [MsgExitStaking.typeUrl]: 'exit-staking',
     [MsgClaimStakingRewards.typeUrl]: 'claim-staking-reward',

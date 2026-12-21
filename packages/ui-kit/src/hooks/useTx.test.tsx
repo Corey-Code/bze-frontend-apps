@@ -553,6 +553,10 @@ describe('useTx simulateFee', () => {
         const EXIT_STAKING = { typeUrl: '/bze.rewards.MsgExitStaking', value: {} }
         const CANCEL_ORDER = { typeUrl: '/bze.tradebin.MsgCancelOrder', value: {} }
         const WITHDRAW_REWARD = { typeUrl: '/cosmos.distribution.v1beta1.MsgWithdrawDelegatorReward', value: {} }
+        const SET_WITHDRAW_ADDRESS = { typeUrl: '/cosmos.distribution.v1beta1.MsgSetWithdrawAddress', value: {} }
+        const VOTE = { typeUrl: '/cosmos.gov.v1.MsgVote', value: {} }
+        // left out of the table on purpose: its gas grows with the destinations
+        const MULTI_SEND = { typeUrl: '/cosmos.bank.v1beta1.MsgMultiSend', value: { inputs: [{}], outputs: [{}, {}, {}] } }
         // a real message the fallback table leaves out
         const FUND_BURNER = { typeUrl: '/bze.burner.MsgFundBurner', value: {} }
         const fill = (entries: number) => ({ typeUrl: '/bze.tradebin.MsgFillOrders', value: { orders: Array.from({ length: entries }, () => ({})) } })
@@ -602,6 +606,28 @@ describe('useTx simulateFee', () => {
 
             expect(fee.gas).toBe('2000000')
             expect(fee.amount).toEqual([{ denom: 'ubze', amount: '20000' }]) // 2,000,000 × 0.01
+        })
+
+        it('prices a set-withdraw-address from the measured gas table', async () => {
+            const fee = await feeFor([SET_WITHDRAW_ADDRESS])
+
+            const expected = computeNativeGasFee(GAS_ESTIMATES['set-withdraw-address'].base, CHAIN_GAS_PRICE, getGasMultiplier())
+            expect(fee.gas).toBe(expected.gas.toFixed(0))
+            expect(fee.amount).toEqual([{ denom: 'ubze', amount: expected.amount.toFixed(0) }])
+        })
+
+        it('prices a governance vote from the measured gas table', async () => {
+            const fee = await feeFor([VOTE])
+
+            const expected = computeNativeGasFee(GAS_ESTIMATES.vote.base, CHAIN_GAS_PRICE, getGasMultiplier())
+            expect(fee.gas).toBe(expected.gas.toFixed(0))
+            expect(fee.amount).toEqual([{ denom: 'ubze', amount: expected.amount.toFixed(0) }])
+        })
+
+        it('sends the flat 2,000,000 gas for a multi-send, whatever its destinations', async () => {
+            const fee = await feeFor([MULTI_SEND])
+
+            expect(fee.gas).toBe('2000000')
         })
 
         it('sends 2,000,000 gas for the whole tx when one of its messages is missing from the table', async () => {
