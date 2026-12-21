@@ -3,6 +3,14 @@ import {LiquidityPoolSDKType} from "@bze/bzejs/bze/tradebin/store";
 import {toBigNumber} from "./amount";
 import {calculatePoolOppositeAmount} from "./liquidity_pool";
 import {FeeCoin} from "../types/fees";
+import {MsgSend} from "@bze/bzejs/cosmos/bank/v1beta1/tx";
+import {MsgDelegate, MsgUndelegate, MsgBeginRedelegate} from "@bze/bzejs/cosmos/staking/v1beta1/tx";
+import {MsgWithdrawDelegatorReward} from "@bze/bzejs/cosmos/distribution/v1beta1/tx";
+import {MsgTransfer} from "@bze/bzejs/ibc/applications/transfer/v1/tx";
+import {
+    MsgCreateOrder, MsgFillOrders, MsgCancelOrder, MsgMultiSwap, MsgAddLiquidity, MsgRemoveLiquidity,
+} from "@bze/bzejs/bze/tradebin/tx";
+import {MsgJoinStaking, MsgExitStaking, MsgClaimStakingRewards} from "@bze/bzejs/bze/rewards/tx";
 
 /**
  * Pre-submit gas fee engine.
@@ -264,6 +272,90 @@ export function estimateGasUsed(spec: TxSpec, options?: EstimateGasUsedOptions):
         const swaps = options?.foreignFee && profile.feeSwaps ? profile.feeSwaps * FEE_SWAP_GAS : 0;
         return total.plus(profile.base + extra + swaps);
     }, toBigNumber(0));
+}
+
+/**
+ * Gas limit of a transaction whose fee simulation failed and that holds a message missing from
+ * {@link FALLBACK_TX_KINDS}. Sent as is, without the gas multiplier. Covers the heaviest messages
+ * the apps send (exit-staking and exit-denom-reward use about 1.2M).
+ */
+export const FALLBACK_DEFAULT_GAS = 2_000_000;
+
+/**
+ * The messages `useTx` can still price when the fee simulation fails: the most common ones only.
+ * The simulation is the source of truth and is not supposed to fail; this only keeps those
+ * transactions working while it does. The gas comes from {@link GAS_ESTIMATES} through the kind;
+ * any other message sends the whole transaction with {@link FALLBACK_DEFAULT_GAS}.
+ */
+const FALLBACK_TX_KINDS: Record<string, TxKind> = {
+    [MsgSend.typeUrl]: 'send',
+    [MsgTransfer.typeUrl]: 'ibc-transfer',
+    [MsgCreateOrder.typeUrl]: 'create-order',
+    [MsgFillOrders.typeUrl]: 'fill-orders',
+    [MsgCancelOrder.typeUrl]: 'cancel-order',
+    [MsgMultiSwap.typeUrl]: 'swap',
+    [MsgAddLiquidity.typeUrl]: 'add-liquidity',
+    [MsgRemoveLiquidity.typeUrl]: 'remove-liquidity',
+    [MsgDelegate.typeUrl]: 'delegate',
+    [MsgUndelegate.typeUrl]: 'undelegate',
+    [MsgBeginRedelegate.typeUrl]: 'redelegate',
+    [MsgWithdrawDelegatorReward.typeUrl]: 'withdraw-delegator-reward',
+    [MsgJoinStaking.typeUrl]: 'join-staking',
+    [MsgExitStaking.typeUrl]: 'exit-staking',
+    [MsgClaimStakingRewards.typeUrl]: 'claim-staking-reward',
+};
+
+/** Kinds whose `perItem` is one more message of the same kind (one validator, one reward id per message). */
+const PER_MESSAGE_KINDS: ReadonlySet<TxKind> = new Set<TxKind>(['withdraw-delegator-reward', 'claim-staking-reward']);
+
+/** The item count a message carries in its value: entries of a fill, pools of a swap route. */
+function itemsInMessage(kind: TxKind, value: unknown): number {
+    const field = kind === 'fill-orders' ? 'orders' : kind === 'swap' ? 'routes' : undefined;
+    if (!field || !value || typeof value !== 'object') {
+        return 1;
+    }
+    const items = (value as Record<string, unknown>)[field];
+    return Array.isArray(items) && items.length > 0 ? items.length : 1;
+}
+
+/** The part of a message {@link fallbackTxSpec} reads (`EncodeObject`). */
+export interface FallbackTxMessage {
+    typeUrl: string;
+    value?: unknown;
+}
+
+/**
+ * What `useTx` prices a transaction as when its fee simulation fails: one {@link TxKindSpec} per
+ * message (a fill counts its entries, a swap its route hops), with every claim of the same kind
+ * grouped into one spec counting the messages, as the forms estimate them. Undefined when the list
+ * is empty or any message is missing from the fallback table: the transaction then gets
+ * {@link FALLBACK_DEFAULT_GAS}.
+ */
+export function fallbackTxSpec(messages: ReadonlyArray<FallbackTxMessage>): TxKindSpec[] | undefined {
+    if (messages.length === 0) {
+        return undefined;
+    }
+    const specs: TxKindSpec[] = [];
+    const grouped = new Map<TxKind, TxKindSpec>();
+    for (const {typeUrl, value} of messages) {
+        const kind = Object.prototype.hasOwnProperty.call(FALLBACK_TX_KINDS, typeUrl) ? FALLBACK_TX_KINDS[typeUrl] : undefined;
+        if (!kind) {
+            return undefined;
+        }
+        if (PER_MESSAGE_KINDS.has(kind)) {
+            const group = grouped.get(kind);
+            if (group) {
+                group.count = (group.count ?? 1) + 1;
+                continue;
+            }
+            const spec: TxKindSpec = {kind, count: 1};
+            grouped.set(kind, spec);
+            specs.push(spec);
+            continue;
+        }
+        specs.push({kind, count: itemsInMessage(kind, value)});
+    }
+    return specs;
 }
 
 /**
