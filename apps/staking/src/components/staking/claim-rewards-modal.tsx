@@ -29,6 +29,7 @@ import {ValidatorAvatar} from './validator-avatar';
 import {ProgressLine, StakingDialog} from '@/components/ui/staking/dialog';
 import {claimedRewardsFromTx, claimedRewardsText} from '@/lib/claimed-rewards';
 import {showTxSuccess} from '@/lib/tx-toast';
+import {isClaimableReward} from '@/lib/claimable-rewards';
 
 export interface ValidatorRewardEntry {
     validatorAddress: string;
@@ -58,7 +59,7 @@ export function ClaimRewardsModal({isOpen, onClose, rewardEntries, onSuccess}: C
 
     // Filter to entries with actual claimable rewards
     const claimableEntries = useMemo(() =>
-        rewardEntries.filter(e => uAmountToBigNumberAmount(e.rewards, decimals).gt(0.0001)),
+        rewardEntries.filter(e => isClaimableReward(uAmountToBigNumberAmount(e.rewards, decimals))),
         [rewardEntries, decimals]
     );
 

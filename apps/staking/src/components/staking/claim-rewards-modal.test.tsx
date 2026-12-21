@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { ReactNode } from "react";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ChakraProvider, defaultSystem } from "@chakra-ui/react";
 import { WalletState } from "@interchain-kit/core";
@@ -102,5 +102,33 @@ describe("ClaimRewardsModal", () => {
 
         expect(clickableSuccessMock).toHaveBeenCalledTimes(1);
         expect(clickableSuccessMock).toHaveBeenCalledWith("Rewards claimed", expect.any(Function), "View on Explorer", undefined);
+    });
+
+    // BFE-314: Claim All shows as soon as one validator passes the threshold, so the dialog
+    // must list exactly the validators that pass it on their own.
+    it("lists only the validators whose own reward is above 0.0001 BZE", () => {
+        render(
+            <ClaimRewardsModal
+                isOpen
+                onClose={vi.fn()}
+                onSuccess={vi.fn()}
+                rewardEntries={[
+                    { validatorAddress: "bzevaloper1alice", moniker: "Alice Node", rewards: new BigNumber("200") },
+                    { validatorAddress: "bzevaloper1bob", moniker: "Bob Node", rewards: new BigNumber("50") },
+                    { validatorAddress: "bzevaloper1carol", moniker: "Carol Node", rewards: new BigNumber("50") },
+                ]}
+            />,
+            {
+                wrapper: ({ children }: { children: ReactNode }) => (
+                    <ChakraProvider value={defaultSystem}>{children}</ChakraProvider>
+                ),
+            },
+        );
+
+        const list = within(screen.getByRole("group", { name: "Validators" }));
+        expect(list.getByText("Alice Node")).toBeTruthy();
+        expect(list.queryByText("Bob Node")).toBeNull();
+        expect(list.queryByText("Carol Node")).toBeNull();
+        expect(screen.getByRole("button", { name: "Claim (1)" })).toBeTruthy();
     });
 });

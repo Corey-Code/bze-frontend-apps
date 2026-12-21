@@ -23,6 +23,7 @@ import {UndelegateModal} from './undelegate-modal';
 import {RedelegateModal} from './redelegate-modal';
 import {ClaimRewardsModal, ValidatorRewardEntry} from './claim-rewards-modal';
 import {WithdrawAddressModal} from './withdraw-address-modal';
+import {isClaimableReward} from '@/lib/claimable-rewards';
 import {ValidatorAvatar} from './validator-avatar';
 import type {ValidatorSDKType} from '@bze/bzejs/cosmos/staking/v1beta1/staking';
 import {BondStatus, bondStatusFromJSON} from '@bze/bzejs/cosmos/staking/v1beta1/staking';
@@ -91,7 +92,9 @@ export function MyValidators({myValidators, allValidators, onActionComplete, log
 
     const totalRewards = myValidators.reduce((sum, v) => sum.plus(v.rewards), new BigNumber(0));
     const totalRewardsHuman = uAmountToBigNumberAmount(totalRewards, decimals);
-    const hasClaimableRewards = totalRewardsHuman.gt(0.0001);
+    // Claim All opens the claim dialog, which lists only validators whose own reward is claimable:
+    // many small rewards can add up past the threshold and still leave nothing to claim.
+    const hasClaimableRewards = myValidators.some(v => isClaimableReward(uAmountToBigNumberAmount(v.rewards, decimals)));
 
     return (
         <Flex as="section" direction="column" gap={{base: '12px', md: '16px'}}>
@@ -178,7 +181,7 @@ export function MyValidators({myValidators, allValidators, onActionComplete, log
                                         ~{formatUsdAmount(delegatedUsd)}
                                     </chakra.span>
                                 )}
-                                {rewardsHuman.gt(0.0001) && (
+                                {isClaimableReward(rewardsHuman) && (
                                     <InfoRow label="Rewards">
                                         <chakra.strong fontSize="14px" color="hg.accent">
                                             +{prettyAmount(rewardsHuman)} {nativeAsset?.ticker}
