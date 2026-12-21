@@ -21,7 +21,12 @@ import {useFeeTokens} from "./useFeeTokens";
 import {coins} from "../utils/coins";
 import {registerBzeEncoders} from "../utils/signing_client_setup";
 import {getDenomConfig} from "../query/denom_config";
-import {addSurchargeSplitGas, computeForeignGasFee, computeNativeGasFee, resolveGasPrice} from "../utils/gas_fee";
+import {
+    addSurchargeSplitGas, computeForeignGasFee, computeNativeGasFee, estimateGasUsed, fallbackTxSpec, FALLBACK_DEFAULT_GAS,
+    resolveGasPrice,
+} from "../utils/gas_fee";
+import type {LiquidityPoolSDKType} from "@bze/bzejs/bze/tradebin/store";
+import type BigNumber from "bignumber.js";
 import {buildSimulationTxBytes, refusalAwareRpc, simulationFeeCoins, simulationReason} from "../utils/simulation";
 import {getDisabledMessages, pausedAmong} from "../query/circuit";
 import {signModeFor, walletNameOf} from "../utils/wallet_sign_mode";
@@ -89,9 +94,10 @@ export interface TxOptions {
     letWalletSetFee?: boolean;
     /**
      * Stop before the wallet opens when the fee simulation fails, instead of signing with the
-     * default fee (500k gas). Set it for transactions whose simulation error means the chain
-     * would reject the messages, or whose gas exceeds the default (many messages): signing
-     * anyway would only burn the fee. The simulation's reason is shown (or sent to
+     * fallback fee (the measured gas of the most common messages, 2,000,000 gas for any other
+     * transaction; see `fallbackTxSpec`). Set it for transactions whose simulation error means the
+     * chain would reject the messages, or whose gas may exceed the fallback (many messages):
+     * signing anyway would only burn the fee. The simulation's reason is shown (or sent to
      * `onFailure` with stage `prepare`).
      */
     abortOnSimulationError?: boolean;
@@ -119,9 +125,73 @@ const SIMULATION_ERROR = 'simulation-aborted';
 const simulationError = (message: string): Error => Object.assign(new Error(message), {name: SIMULATION_ERROR});
 const isSimulationError = (e: unknown): e is Error => (e as {name?: unknown} | null)?.name === SIMULATION_ERROR;
 
-const defaultFee = {
-    amount: coins(20000, getChainNativeAssetDenom()),
-    gas: "500000"
+/** The denom a transaction pays its fee in, as `useTx` picks it from the settings. */
+interface FeeToken {
+    nativeDenom: string;
+    feeDenom: string;
+    /**
+     * The fee token's pool with the native denom when the fee is paid in that token: it is not the
+     * native denom, still has enough liquidity and has a pool. Undefined for a native fee.
+     */
+    feePool?: LiquidityPoolSDKType;
+}
+
+/** The gas a fee is priced on: what the transaction uses in each denom, and the margin added on top. */
+interface GasToPrice {
+    /** Gas used when the fee is paid in the native denom. */
+    nativeGasUsed: BigNumber.Value;
+    /** Gas used when the fee is paid in the fee token (module fee swaps included). */
+    tokenGasUsed: BigNumber.Value;
+    gasMultiplier: number;
+    /**
+     * Add SURCHARGE_SPLIT_GAS for a fee token with a gas surcharge. False for a flat gas limit,
+     * which is sent as is.
+     */
+    surchargeSplitGas: boolean;
+}
+
+/**
+ * Gas used → the fee a transaction is sent with. One function for the simulated gas and for the
+ * fallback gas, so both pay in the same token with the same math: the fee token when it can be used,
+ * the native denom otherwise.
+ */
+const feeForGas = async ({nativeDenom, feeDenom, feePool}: FeeToken, gas: GasToPrice, gasPrice: number): Promise<StdFee> => {
+    // A factory token may carry a gas surcharge (v8.3.0 DenomConfig) the chain multiplies its gas
+    // price by. Read once, only when the fee is paid in that token, and used for both the gas
+    // limit and the fee below. Never read for the native denom.
+    const gasSurcharge = feePool ? (await getDenomConfig(feeDenom)).gasSurcharge : undefined;
+
+    // Gas limit = ceil(gasUsed × margin), then fee = ceil(gas × price): the ante handler requires
+    // fee >= ceil(gasLimit × minGasPrice) and rejects anything a micro-unit short.
+    const nativeGasFee = computeNativeGasFee(gas.nativeGasUsed, gasPrice, gas.gasMultiplier);
+    const nativeFee = {
+        amount: coins(nativeGasFee.amount.toFixed(0), nativeDenom),
+        gas: nativeGasFee.gas.toFixed(0)
+    }
+
+    // The user pays in the native denom, or the selected token can't be used (no longer enough
+    // liquidity, no pool with the native denom).
+    if (!feePool) {
+        return nativeFee;
+    }
+
+    // The simulation already ran with this token, so one margin serves it too. A token with a gas
+    // surcharge gets SURCHARGE_SPLIT_GAS before the margin: the 1-unit simulation fee is never split,
+    // so the simulation misses that work (see addSurchargeSplitGas). The fee is priced at the pool's
+    // spot ratio with the slippage buffer (default 10%) to absorb pool drift between simulation and
+    // inclusion. See computeForeignGasFee.
+    const tokenGasUsed = gas.surchargeSplitGas ? addSurchargeSplitGas(gas.tokenGasUsed, gasSurcharge) : gas.tokenGasUsed;
+    const tokenGas = computeNativeGasFee(tokenGasUsed, gasPrice, gas.gasMultiplier).gas;
+    const foreignGasFee = computeForeignGasFee(tokenGas, gasPrice, getForeignFeeSlippage(), feePool, nativeDenom, gasSurcharge);
+    if (!foreignGasFee) {
+        // the pool can't price the fee: native fee, without the token's extra gas
+        return nativeFee;
+    }
+
+    return {
+        amount: coins(foreignGasFee.amount.toFixed(0), feeDenom),
+        gas: foreignGasFee.gas.toFixed(0)
+    };
 }
 
 export const useSDKTx = (chainName?: string) => {
@@ -223,6 +293,16 @@ const useTx = (chainName: string) => {
         return isSigningClientReady
     }, [isSigningClientReady, signingClientError]);
 
+    // The fee is paid in the selected token only when it is not the native denom, still has enough
+    // liquidity and has a pool with the native denom; otherwise it falls back to the native fee.
+    const feeToken = useCallback((): FeeToken => {
+        const nativeDenom = getChainNativeAssetDenom();
+        const feePool = feeDenom !== nativeDenom && isValidFeeDenom(feeDenom)
+            ? getDenomsPool(feeDenom, nativeDenom)
+            : undefined;
+        return {nativeDenom, feeDenom, feePool};
+    }, [feeDenom, getDenomsPool, isValidFeeDenom]);
+
     const simulateFee = useCallback(async (messages: EncodeObject[], memo: string | undefined): Promise<StdFee> => {
         const nativeDenom = getChainNativeAssetDenom();
 
@@ -249,12 +329,8 @@ const useTx = (chainName: string) => {
         // Simulate with the fee denom the tx will pay in (simulationFeeCoins explains why): the measured
         // gas then already includes what that token costs, so one margin serves every fee token. The
         // signer's own simulateByTxBody always sends an empty fee, so the simulate query is called directly.
-        // The fee is paid in the selected token only when it is not the native denom, still has enough
-        // liquidity and has a pool with the native denom; otherwise it falls back to the native fee.
-        const feePool = feeDenom !== nativeDenom && isValidFeeDenom(feeDenom)
-            ? getDenomsPool(feeDenom, nativeDenom)
-            : undefined;
-        const simulationDenom = feePool ? feeDenom : nativeDenom;
+        const token = feeToken();
+        const simulationDenom = token.feePool ? token.feeDenom : nativeDenom;
         const txBytes = buildSimulationTxBytes(txBody, [signerInfo], simulationFeeCoins(simulationDenom, nativeDenom));
         const {gasInfo} = await getSimulate(refusalAwareRpc(signer.config.queryClient), SimulateRequest.fromPartial({txBytes}));
         const gasEstimated = Number(gasInfo?.gasUsed ?? BigInt(0));
@@ -262,42 +338,50 @@ const useTx = (chainName: string) => {
             throw new Error("Gas simulation returned 0");
         }
 
-        // A factory token may carry a gas surcharge (v8.3.0 DenomConfig) the chain multiplies its gas
-        // price by. Read once, only when the fee is paid in that token, and used for both the gas
-        // limit and the fee below. Never read for the native denom.
-        const gasSurcharge = feePool ? (await getDenomConfig(feeDenom)).gasSurcharge : undefined;
+        return feeForGas(token, {
+            nativeGasUsed: gasEstimated,
+            tokenGasUsed: gasEstimated,
+            gasMultiplier: getGasMultiplier(),
+            surchargeSplitGas: true,
+        }, gasPrice);
+    }, [signingClient, address, feeToken]);
 
-        // Gas limit = ceil(gasUsed × margin), then fee = ceil(gas × price): the ante handler requires
-        // fee >= ceil(gasLimit × minGasPrice) and rejects anything a micro-unit short.
-        const nativeGasFee = computeNativeGasFee(gasEstimated, gasPrice, getGasMultiplier());
-        const nativeFee = {
-            amount: coins(nativeGasFee.amount.toFixed(0), nativeDenom),
-            gas: nativeGasFee.gas.toFixed(0)
+    /**
+     * The fee sent when the simulation fails. The simulation is not supposed to fail; this only keeps
+     * the most common transactions working while it does: their measured gas (GAS_ESTIMATES, with the
+     * same margin as a simulation), FALLBACK_DEFAULT_GAS for any other transaction. Paid like a
+     * simulated fee (feeForGas). Never throws: the node may be what failed the simulation, so when
+     * pricing the fee fails too, the env gas price and the native denom are used for the same gas.
+     */
+    const fallbackFee = useCallback(async (messages: EncodeObject[]): Promise<StdFee> => {
+        const spec = fallbackTxSpec(messages);
+        const gas: GasToPrice = spec
+            ? {
+                nativeGasUsed: estimateGasUsed(spec),
+                tokenGasUsed: estimateGasUsed(spec, {foreignFee: true}),
+                gasMultiplier: getGasMultiplier(),
+                surchargeSplitGas: true,
+            }
+            : {
+                nativeGasUsed: FALLBACK_DEFAULT_GAS,
+                tokenGasUsed: FALLBACK_DEFAULT_GAS,
+                gasMultiplier: 1,
+                surchargeSplitGas: false,
+            };
+        try {
+            const token = feeToken();
+            const txFeeParams = await getTxFeeCollectorParams();
+            const gasPrice = resolveGasPrice(txFeeParams?.validatorMinGasFee, token.nativeDenom, getGasPrice());
+            return await feeForGas(token, gas, gasPrice);
+        } catch (e) {
+            console.error("could not price the fallback fee, paying it in the native denom at the env gas price: ", e);
+            const nativeGasFee = computeNativeGasFee(gas.nativeGasUsed, getGasPrice(), gas.gasMultiplier);
+            return {
+                amount: coins(nativeGasFee.amount.toFixed(0), getChainNativeAssetDenom()),
+                gas: nativeGasFee.gas.toFixed(0),
+            };
         }
-
-        // The user pays in the native denom, or the selected token can't be used (no longer enough
-        // liquidity, no pool with the native denom).
-        if (!feePool) {
-            return nativeFee;
-        }
-
-        // The simulation already ran with this token, so one margin serves it too. A token with a gas
-        // surcharge gets SURCHARGE_SPLIT_GAS before the margin: the 1-unit simulation fee is never split,
-        // so the simulation misses that work (see addSurchargeSplitGas). The fee is priced at the pool's
-        // spot ratio with the slippage buffer (default 10%) to absorb pool drift between simulation and
-        // inclusion. See computeForeignGasFee.
-        const tokenGas = computeNativeGasFee(addSurchargeSplitGas(gasEstimated, gasSurcharge), gasPrice, getGasMultiplier()).gas;
-        const foreignGasFee = computeForeignGasFee(tokenGas, gasPrice, getForeignFeeSlippage(), feePool, nativeDenom, gasSurcharge);
-        if (!foreignGasFee) {
-            // the pool can't price the fee: native fee, without the token's extra gas
-            return nativeFee;
-        }
-
-        return {
-            amount: coins(foreignGasFee.amount.toFixed(0), feeDenom),
-            gas: foreignGasFee.gas.toFixed(0)
-        };
-    }, [signingClient, address, feeDenom, getDenomsPool, isValidFeeDenom]);
+    }, [feeToken]);
 
     const getFee = useCallback(async (messages: EncodeObject[], options?: TxOptions|undefined): Promise<StdFee> => {
         try {
@@ -311,10 +395,10 @@ const useTx = (chainName: string) => {
             if (options?.abortOnSimulationError) {
                 throw simulationError((e as any)?.message ?? String(e));
             }
-            console.error("could not get fee, using default fee: ", e);
-            return defaultFee;
+            console.error("fee simulation failed, using the fallback fee: ", e);
+            return fallbackFee(messages);
         }
-    }, [simulateFee]);
+    }, [simulateFee, fallbackFee]);
 
     const tx = useCallback(async (msgs: EncodeObject[], options?: TxOptions|undefined): Promise<boolean> => {
         const showToasts = options?.toasts !== false;

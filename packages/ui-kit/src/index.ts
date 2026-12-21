@@ -109,11 +109,11 @@ export {
 } from './utils/fee_conversion';
 export type { FeeEstimate, FeeEstimateInput, FeeEstimateReason, FeePaymentMethod, FeeReserves } from './utils/fee_conversion';
 export {
-    GAS_ESTIMATES, FEE_SWAP_GAS, SURCHARGE_SPLIT_GAS, addSurchargeSplitGas, estimateGasUsed, estimateGasFee, resolveGasPrice, computeNativeGasFee, computeForeignGasFee,
+    GAS_ESTIMATES, FEE_SWAP_GAS, SURCHARGE_SPLIT_GAS, addSurchargeSplitGas, estimateGasUsed, estimateGasFee, fallbackTxSpec, FALLBACK_DEFAULT_GAS, resolveGasPrice, computeNativeGasFee, computeForeignGasFee,
     maxSpendableAmount, canAffordTx
 } from './utils/gas_fee';
 export type {
-    TxKind, TxKindSpec, TxSpec, GasProfile, EstimateGasUsedOptions, GasFeeEstimateInput, GasFeeEstimate, GasFeeCoin, NativeGasFee, ForeignGasFee,
+    TxKind, TxKindSpec, TxSpec, GasProfile, FallbackTxMessage, EstimateGasUsedOptions, GasFeeEstimateInput, GasFeeEstimate, GasFeeCoin, NativeGasFee, ForeignGasFee,
     SpendCoin, CanAffordTxInput, CanAffordTxResult, TxShortfall
 } from './utils/gas_fee';
 export {
