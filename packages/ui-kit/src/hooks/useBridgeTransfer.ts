@@ -2,6 +2,7 @@
 
 import {useCallback, useMemo} from "react";
 import {useChain} from "@interchain-kit/react";
+import {WalletState} from "@interchain-kit/core";
 import type {RoutePreview} from "../types/cross_chain";
 import type {BridgeableAsset} from "./useBridgeableAssets";
 import type {WithdrawableAsset, WithdrawDestinationChain} from "./useWithdrawableBalances";
@@ -34,20 +35,39 @@ interface UseBridgeTransferReturn {
 
 type ChainWallet = ReturnType<typeof useChain>['wallet'];
 
+/** How long the wallet gets to answer before the transfer is refused (a locked extension never does). */
+const LIVE_ADDRESS_TIMEOUT_MS = 2_000;
+
 /**
  * The address the wallet extension reports for this chain right now. The wallet library keeps
  * each chain's address in localStorage and restores it without asking the extension, so after an
  * account switch the cached address of a counterparty chain can still be the previous account's.
  * A transfer must never be addressed from that copy.
+ *
+ * Undefined when the wallet does not answer in time or the read fails. refreshAccount() does not
+ * throw on failure: it marks the chain disconnected, so that state is what tells a failed read.
  */
 const liveAddress = async (wallet: ChainWallet): Promise<string | undefined> => {
     if (!wallet) return undefined;
-    try {
+
+    const read = async (): Promise<string | undefined> => {
         await wallet.refreshAccount();
+        if (wallet.walletState !== WalletState.Connected) return undefined;
         return (await wallet.getAccount())?.address;
+    };
+
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<undefined>((resolve) => {
+        timer = setTimeout(() => resolve(undefined), LIVE_ADDRESS_TIMEOUT_MS);
+    });
+
+    try {
+        return await Promise.race([read(), timeout]);
     } catch (e) {
         console.error('[useBridgeTransfer] could not read the live address', e);
         return undefined;
+    } finally {
+        clearTimeout(timer);
     }
 };
 

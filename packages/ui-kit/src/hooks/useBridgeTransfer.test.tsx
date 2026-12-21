@@ -3,10 +3,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
 
 // Each chain has the address the wallet library restored from localStorage (`cached`) and the
-// address the extension reports now (`live`). refreshAccount() moves the live one into the cache,
-// as the library does.
+// address the extension reports now (`live`). The wallet behaves as the library's does:
+// refreshAccount() moves the live address into the cache and never throws, a failed read marks
+// the chain disconnected and clears the cache, and getAccount() answers from the cache or asks
+// the extension again.
 const { chains, executeIbcTransfer, toastMock } = vi.hoisted(() => ({
-    chains: {} as Record<string, { cached?: string; live?: string; refreshFails?: boolean }>,
+    chains: {} as Record<string, { cached?: string; live?: string; refreshFails?: boolean; hangs?: boolean; disconnected?: boolean }>,
     executeIbcTransfer: vi.fn(),
     toastMock: { error: vi.fn() },
 }))
@@ -17,11 +19,22 @@ vi.mock('@interchain-kit/react', () => ({
         return {
             address: chain.cached,
             wallet: {
+                get walletState() {
+                    return chain.disconnected ? 'Disconnected' : 'Connected'
+                },
                 refreshAccount: async () => {
-                    if (chain.refreshFails) throw new Error('wallet locked')
+                    if (chain.hangs) return new Promise<void>(() => {})
+                    if (chain.refreshFails) {
+                        chain.disconnected = true
+                        chain.cached = undefined
+                        return
+                    }
                     chain.cached = chain.live
                 },
-                getAccount: async () => (chain.cached ? { address: chain.cached } : undefined),
+                getAccount: async () => {
+                    if (!chain.cached) chain.cached = chain.live
+                    return chain.cached ? { address: chain.cached } : undefined
+                },
             },
         }
     },
@@ -106,13 +119,34 @@ describe('useBridgeTransfer', () => {
         })
     })
 
-    it('sends nothing when the wallet cannot report the destination address', async () => {
-        chains.atomone = { cached: 'atone1previous', refreshFails: true }
+    it('sends nothing when reading the destination address fails, even if a second read would answer', async () => {
+        chains.atomone = { cached: 'atone1previous', live: 'atone1current', refreshFails: true }
 
         expect(await run(WITHDRAW)).toBe(false)
 
         expect(executeIbcTransfer).not.toHaveBeenCalled()
         expect(toastMock.error).toHaveBeenCalledWith('Transfer failed', expect.stringContaining('reconnect'))
+    })
+
+    it('sends nothing when the wallet does not answer', async () => {
+        vi.useFakeTimers()
+        try {
+            chains.atomone = { cached: 'atone1previous', live: 'atone1current', hangs: true }
+            const { result } = renderHook(() => useBridgeTransfer(WITHDRAW))
+
+            let ok: boolean | undefined
+            await act(async () => {
+                const pending = result.current.executeTransfer().then((r) => { ok = r })
+                await vi.advanceTimersByTimeAsync(2_000)
+                await pending
+            })
+
+            expect(ok).toBe(false)
+            expect(executeIbcTransfer).not.toHaveBeenCalled()
+            expect(toastMock.error).toHaveBeenCalledWith('Transfer failed', expect.stringContaining('reconnect'))
+        } finally {
+            vi.useRealTimers()
+        }
     })
 
     it('asks for a wallet connection when the destination chain is not connected', async () => {
