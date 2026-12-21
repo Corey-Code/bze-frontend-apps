@@ -2,7 +2,19 @@
 
 import React, {useState} from "react";
 import {chakra, Flex} from "@chakra-ui/react";
-import {type Asset, uAmountToBigNumberAmount, useAssets, useAssetsContext, useBZETx, usePausedMessages, PausedActionNotice} from "@bze/bze-ui-kit";
+import {
+    type Asset,
+    type TxKind,
+    type TxKindSpec,
+    type TxSpec,
+    uAmountToBigNumberAmount,
+    useAssets,
+    useAssetsContext,
+    useBZETx,
+    useCanAffordTx,
+    usePausedMessages,
+    PausedActionNotice,
+} from "@bze/bze-ui-kit";
 
 import {claimAllMessages, type TokenWalletPositions, walletAmount} from "@/lib/token-site/wallet";
 
@@ -16,6 +28,15 @@ const sourcesLabel = (positions: TokenWalletPositions) => {
     ];
 
     return parts.join(" + ");
+};
+
+/** The gas spec of the messages `claimAllMessages` sends; undefined when there is nothing to claim. */
+const claimAllSpec = (claimHoldersPool: boolean, programs: number): TxSpec | undefined => {
+    const spec: Array<TxKind | TxKindSpec> = [];
+    if (claimHoldersPool) spec.push("claim-denom-rewards");
+    if (programs > 0) spec.push({kind: "claim-staking-reward", count: programs});
+
+    return spec.length > 0 ? spec : undefined;
 };
 
 interface RewardsReadyProps {
@@ -38,7 +59,13 @@ export function RewardsReady({asset, address, positions, onClaimed}: RewardsRead
 
     const msgs = claimAllMessages(address, asset.denom, positions);
     const {isPaused} = usePausedMessages([...new Set(msgs.map((msg) => msg.typeUrl))]);
+    // Claims only cost gas: no spend, no module fee. The hook keys its estimate on the spec's
+    // content, so a fresh array each render does not re-estimate.
+    const afford = useCanAffordTx({spec: claimAllSpec(positions.claimHoldersPool, positions.claimProgramIds.length)});
     if (msgs.length === 0) return null;
+
+    // While balances or the gas estimate load the button is only disabled, never "can't afford".
+    const feeProblem = !afford.isLoading && !afford.canAfford ? afford.message : "";
 
     const claim = async () => {
         setIsSubmitting(true);
@@ -65,10 +92,13 @@ export function RewardsReady({asset, address, positions, onClaimed}: RewardsRead
                         {coins}
                     </chakra.span>
                 </Flex>
-                <TsButton variant="primary" onClick={claim} disabled={isSubmitting || isPaused}>
+                <TsButton variant="primary" onClick={claim} disabled={isSubmitting || isPaused || afford.isLoading || !afford.canAfford}>
                     {isSubmitting ? (progressTrack || "Waiting for signature…") : "Claim all"}
                 </TsButton>
             </Flex>
+            {feeProblem && (
+                <chakra.p role="alert" data-testid="wallet-rewards-fee" mt="8px" color={ts.danger} fontSize="13px">{feeProblem}</chakra.p>
+            )}
             {isPaused && <PausedActionNotice />}
         </TsCard>
     );
