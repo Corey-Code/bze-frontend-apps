@@ -91,7 +91,7 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => {
 });
 
 import DaoNewPage from "./page";
-import { saveDaoDraft } from "@/lib/dao-draft";
+import { loadDaoDraft, saveDaoDraft } from "@/lib/dao-draft";
 
 const wrapper = ({ children }: { children: ReactNode }) => <ChakraProvider value={defaultSystem}>{children}</ChakraProvider>;
 const renderPage = () => {
@@ -534,7 +534,7 @@ describe("/dao/new draft", () => {
         expect(screen.getByText(/Its voters are the members you listed/)).toBeInTheDocument();
         expect(screen.getByRole("link", { name: "Open the DAO" })).toHaveAttribute("href", "https://dao.example/dao/9");
         expect(screen.queryByRole("radiogroup", { name: "Who votes" })).not.toBeInTheDocument();
-        expect(window.localStorage.length).toBe(0);
+        expect(loadDaoDraft()).toBeUndefined();
         cleanup();
 
         renderPage();
@@ -554,7 +554,7 @@ describe("/dao/new draft", () => {
         expect(screen.getByText(/Its voters are the people who stake HONEY/)).toBeInTheDocument();
         expect(screen.queryByRole("radiogroup", { name: "Who votes" })).not.toBeInTheDocument();
         expect(screen.queryByTestId("create-dao-flow")).not.toBeInTheDocument();
-        expect(window.localStorage.length).toBe(0);
+        expect(loadDaoDraft()).toBeUndefined();
         cleanup();
 
         renderPage();
@@ -570,7 +570,7 @@ describe("/dao/new draft", () => {
         expect(screen.getByText("The DAO was created")).toBeInTheDocument();
         expect(screen.getByTestId("create-dao-flow")).toBeInTheDocument();
         expect(screen.queryByText("Draft saved in this browser")).not.toBeInTheDocument();
-        expect(window.localStorage.length).toBe(0);
+        expect(loadDaoDraft()).toBeUndefined();
     });
 
     it("a ?type= link still wins over a restored draft, and the draft's kind comes back on plain /dao/new", () => {
