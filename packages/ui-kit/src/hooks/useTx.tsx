@@ -120,7 +120,7 @@ export enum TxStatus {
     Broadcasting = 'Transaction Pending',
 }
 
-/** The fee simulation failed and the caller asked not to sign with the default fee. */
+/** The fee simulation failed and the caller asked not to sign with the fallback fee. */
 const SIMULATION_ERROR = 'simulation-aborted';
 const simulationError = (message: string): Error => Object.assign(new Error(message), {name: SIMULATION_ERROR});
 const isSimulationError = (e: unknown): e is Error => (e as {name?: unknown} | null)?.name === SIMULATION_ERROR;
@@ -139,9 +139,9 @@ interface FeeToken {
 /** The gas a fee is priced on: what the transaction uses in each denom, and the margin added on top. */
 interface GasToPrice {
     /** Gas used when the fee is paid in the native denom. */
-    nativeGasUsed: BigNumber.Value;
+    nativeGasUsed: BigNumber | number;
     /** Gas used when the fee is paid in the fee token (module fee swaps included). */
-    tokenGasUsed: BigNumber.Value;
+    tokenGasUsed: BigNumber | number;
     gasMultiplier: number;
     /**
      * Add SURCHARGE_SPLIT_GAS for a fee token with a gas surcharge. False for a flat gas limit,
