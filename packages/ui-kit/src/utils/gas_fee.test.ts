@@ -604,6 +604,8 @@ describe('fallbackTxSpec', () => {
             ['/cosmos.staking.v1beta1.MsgUndelegate', 'undelegate'],
             ['/cosmos.staking.v1beta1.MsgBeginRedelegate', 'redelegate'],
             ['/cosmos.distribution.v1beta1.MsgWithdrawDelegatorReward', 'withdraw-delegator-reward'],
+            ['/cosmos.distribution.v1beta1.MsgSetWithdrawAddress', 'set-withdraw-address'],
+            ['/cosmos.gov.v1.MsgVote', 'vote'],
             ['/bze.rewards.MsgJoinStaking', 'join-staking'],
             ['/bze.rewards.MsgExitStaking', 'exit-staking'],
             ['/bze.rewards.MsgClaimStakingRewards', 'claim-staking-reward'],
@@ -618,6 +620,10 @@ describe('fallbackTxSpec', () => {
         expect(fallbackTxSpec([msg('/bze.burner.MsgFundBurner')])).toBeUndefined()
         expect(fallbackTxSpec([msg('/cosmos.bank.v1beta1.MsgSend'), msg('/bze.rewards.MsgExitDenomReward')])).toBeUndefined()
         expect(fallbackTxSpec([msg('toString')])).toBeUndefined()
+    })
+
+    it('leaves multi-send out: its gas depends on the number of destinations', () => {
+        expect(fallbackTxSpec([msg('/cosmos.bank.v1beta1.MsgMultiSend', { inputs: [{}], outputs: [{}, {}, {}] })])).toBeUndefined()
     })
 
     it('counts the entries of a fill and the hops of a swap', () => {
