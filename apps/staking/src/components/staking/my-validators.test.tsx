@@ -36,15 +36,29 @@ const ITEM = {
     rewards: new BigNumber(0),
 } as unknown as ValidatorWithDelegation;
 
-function renderList() {
+function renderList(items: ValidatorWithDelegation[] = [ITEM]) {
     return render(
-        <MyValidators myValidators={[ITEM]} allValidators={[VALIDATOR]} onActionComplete={vi.fn()} logos={{}} />,
+        <MyValidators
+            myValidators={items}
+            allValidators={items.map(item => item.validator)}
+            onActionComplete={vi.fn()}
+            logos={{}}
+        />,
         {
             wrapper: ({ children }: { children: ReactNode }) => (
                 <ChakraProvider value={defaultSystem}>{children}</ChakraProvider>
             ),
         },
     );
+}
+
+// A bonded validator holding `rewards` uamount of pending rewards (6 decimals: 50 = 0.00005 BZE).
+function itemWithRewards(name: string, rewards: string): ValidatorWithDelegation {
+    return {
+        validator: { ...VALIDATOR, operator_address: `bzevaloper1${name}`, description: { moniker: name } },
+        delegation: { balance: { denom: "ubze", amount: "5000000" } },
+        rewards: new BigNumber(rewards),
+    } as unknown as ValidatorWithDelegation;
 }
 
 // The CSS rules that target one of the element's classes, responsive @media rules included.
@@ -77,5 +91,19 @@ describe("MyValidators", () => {
             // the icons stay
             expect(button.querySelector("svg")).not.toBeNull();
         }
+    });
+
+    // BFE-314: the claim dialog lists only validators whose own reward is above 0.0001 BZE, so
+    // small rewards spread over validators must not show a button that opens an empty dialog.
+    it("hides Claim All when no single validator's reward is above 0.0001 BZE, even if their sum is", () => {
+        renderList([itemWithRewards("alice", "50"), itemWithRewards("bob", "50"), itemWithRewards("carol", "50")]);
+
+        expect(screen.queryByRole("button", { name: /Claim All/ })).toBeNull();
+    });
+
+    it("shows Claim All when at least one validator's reward is above 0.0001 BZE", () => {
+        renderList([itemWithRewards("alice", "200"), itemWithRewards("bob", "50"), itemWithRewards("carol", "50")]);
+
+        expect(screen.getByRole("button", { name: /Claim All/ })).toBeTruthy();
     });
 });
