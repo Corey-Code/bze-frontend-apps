@@ -32,6 +32,25 @@ interface UseBridgeTransferReturn {
     progressMessage: string;
 }
 
+type ChainWallet = ReturnType<typeof useChain>['wallet'];
+
+/**
+ * The address the wallet extension reports for this chain right now. The wallet library keeps
+ * each chain's address in localStorage and restores it without asking the extension, so after an
+ * account switch the cached address of a counterparty chain can still be the previous account's.
+ * A transfer must never be addressed from that copy.
+ */
+const liveAddress = async (wallet: ChainWallet): Promise<string | undefined> => {
+    if (!wallet) return undefined;
+    try {
+        await wallet.refreshAccount();
+        return (await wallet.getAccount())?.address;
+    } catch (e) {
+        console.error('[useBridgeTransfer] could not read the live address', e);
+        return undefined;
+    }
+};
+
 /**
  * Orchestrates an IBC deposit or withdraw. Deposit flows work off a
  * `BridgeableAsset` (discovered asset on BZE with a fixed counterparty);
@@ -86,6 +105,19 @@ export function useBridgeTransfer(input: UseBridgeTransferInput): UseBridgeTrans
             return false;
         }
 
+        // Both ends are read from the wallet at send time, never from the restored state.
+        const [bzeAddress, counterpartyAddress] = await Promise.all([
+            liveAddress(bzeChain.wallet),
+            liveAddress(counterpartyChain.wallet),
+        ]);
+        if (!bzeAddress || !counterpartyAddress) {
+            toast.error(
+                "Transfer failed",
+                "Could not read your address from the wallet. Please reconnect your wallet and try again.",
+            );
+            return false;
+        }
+
         let plan: IbcTransferPlan;
 
         if (input.direction === 'deposit') {
@@ -99,8 +131,8 @@ export function useBridgeTransfer(input: UseBridgeTransferInput): UseBridgeTrans
                 sourceChannel: asset.ibcData.counterparty.channelId,
                 tokenDenom: asset.sourceDenom,
                 decimals: asset.bzeAsset.decimals,
-                sourceAddress: counterpartyChain.address,
-                destAddress: bzeChain.address,
+                sourceAddress: counterpartyAddress,
+                destAddress: bzeAddress,
                 amount: input.amount,
             };
         } else {
@@ -119,14 +151,14 @@ export function useBridgeTransfer(input: UseBridgeTransferInput): UseBridgeTrans
                 sourceChannel: input.destination.bzeSideChannelId,
                 tokenDenom: input.asset.balance.denom,
                 decimals: input.asset.balance.decimals,
-                sourceAddress: bzeChain.address,
-                destAddress: counterpartyChain.address,
+                sourceAddress: bzeAddress,
+                destAddress: counterpartyAddress,
                 amount: input.amount,
             };
         }
 
         return ibcTransfer.executeIbcTransfer(plan);
-    }, [input, bzeChain.address, counterpartyChain.address, ibcTransfer, toast]);
+    }, [input, bzeChain.address, bzeChain.wallet, counterpartyChain.address, counterpartyChain.wallet, ibcTransfer, toast]);
 
     // routePreview is accepted for signature parity with the upcoming Skip
     // phase — today every transfer is pure IBC, so we don't branch on it.
