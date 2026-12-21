@@ -82,12 +82,16 @@ function DaoNewContent() {
     const typeParam = getQueryParam('type') ?? ''
     const linkKey = `${denomParam ?? ''}|${typeParam}`
     const linkVoters = readDaoVoters({ get: getQueryParam })
-    const [choice, setChoice] = useState<{ link: string; voters: DaoVoters } | undefined>(undefined)
     // A saved draft brings its own answer back (not before one was given).
     const [savedDraft, setSavedDraft] = useState<CreateDaoDraft | undefined>(loadDaoDraft)
     const draftVoters: DaoVoters | undefined = savedDraft && savedDraft.typeChosen !== false
         ? (savedDraft.type === 'DAO_TYPE_STAKE' ? 'stakers' : 'members')
         : undefined
+    // When the link names no voters, the draft found on load counts as a choice made on this link: the DAO
+    // being created clears the draft, and the kind (so the Done screen) must not go with it.
+    const [choice, setChoice] = useState<{ link: string; voters: DaoVoters } | undefined>(
+        () => !linkVoters && draftVoters ? { link: linkKey, voters: draftVoters } : undefined,
+    )
     const voters = choice && choice.link === linkKey ? choice.voters : linkVoters ?? draftVoters
 
     // The token is the link's (`?denom=`); a pick in the picker overrides it until the link changes.

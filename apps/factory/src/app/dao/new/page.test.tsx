@@ -69,13 +69,23 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => {
         useAssets: () => ({ assets, isLoading: false, nativeAsset: assets[3], getAsset: (d: string) => assets.find(a => a.denom === d) }),
         useAssetsContext: () => ({ usdPricesMap: new Map() }),
         getDaoApp: () => ({ href: "https://dao.example" }),
-        CreateDaoFlow: (props: { onCreated: (c: { id: string; address: string; txHash: string }) => void; onPanel?: (p: unknown) => void }) => {
+        CreateDaoFlow: (props: { onCreated: (c: { id: string; address: string; txHash: string }) => void; onDraftChange?: (d: undefined) => void; onPanel?: (p: unknown) => void }) => {
             // a new id on every mount, so a test sees whether the flow was remounted
             const [mount] = useState(() => ++h.mounts.current);
+            const [unread, setUnread] = useState(false);
             const { onPanel } = props;
             useEffect(() => { if (h.panel.current) onPanel?.(h.panel.current); }, [onPanel]);
             h.flowProps.push(props as unknown as Record<string, unknown>);
-            return <div data-testid="create-dao-flow" data-mount={mount}><button onClick={() => props.onCreated({ id: "9", address: "bze1newdao", txHash: "ABCD" })}>finish the flow</button></div>;
+            // like the real flow: the DAO exists, so the draft is spent first; then the created DAO, when its id was read
+            const finish = () => { props.onDraftChange?.(undefined); props.onCreated({ id: "9", address: "bze1newdao", txHash: "ABCD" }); };
+            const finishUnread = () => { props.onDraftChange?.(undefined); setUnread(true); };
+            return (
+                <div data-testid="create-dao-flow" data-mount={mount}>
+                    <button onClick={finish}>finish the flow</button>
+                    <button onClick={finishUnread}>finish, id unknown</button>
+                    {unread && <p>The DAO was created</p>}
+                </div>
+            );
         },
     };
 });
@@ -513,6 +523,73 @@ describe("/dao/new draft", () => {
         renderPage();
         expect(screen.getByRole("radiogroup", { name: "Who votes" })).toBeInTheDocument();
         expect(screen.queryByTestId("create-dao-flow")).not.toBeInTheDocument();
+    });
+
+    it("finishing a member-list draft restored on plain /dao/new shows the member-list Done, and a reload starts empty", async () => {
+        saveDaoDraft(draft() as never);
+        renderPage();
+        expect(screen.getByTestId("create-dao-flow")).toBeInTheDocument();
+        await userEvent.click(screen.getByRole("button", { name: "finish the flow" }));
+        expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Your DAO is live.");
+        expect(screen.getByText(/Its voters are the members you listed/)).toBeInTheDocument();
+        expect(screen.getByRole("link", { name: "Open the DAO" })).toHaveAttribute("href", "https://dao.example/dao/9");
+        expect(screen.queryByRole("radiogroup", { name: "Who votes" })).not.toBeInTheDocument();
+        expect(window.localStorage.length).toBe(0);
+        cleanup();
+
+        renderPage();
+        expect(screen.getByRole("radiogroup", { name: "Who votes" })).toBeInTheDocument();
+        expect(screen.queryByTestId("create-dao-flow")).not.toBeInTheDocument();
+        expect(screen.queryByText("Draft saved in this browser")).not.toBeInTheDocument();
+    });
+
+    it("finishing a stakers draft restored on plain /dao/new shows the token's Done, and a reload starts empty", async () => {
+        saveDaoDraft(draft({ type: "DAO_TYPE_STAKE", membersText: "" }) as never);
+        renderPage();
+        expect(screen.getByText("A DAO voted by the people who stake a token.")).toBeInTheDocument();
+        await userEvent.click(screen.getByRole("radio", { name: /HONEY/ }));
+        expect(lastFlow().draft).toMatchObject({ type: "DAO_TYPE_STAKE", name: "Hive Council" });
+        await userEvent.click(screen.getByRole("button", { name: "finish the flow" }));
+        expect(screen.getByRole("link", { name: "Open the DAO" })).toHaveAttribute("href", "https://dao.example/dao/9");
+        expect(screen.getByText(/Its voters are the people who stake HONEY/)).toBeInTheDocument();
+        expect(screen.queryByRole("radiogroup", { name: "Who votes" })).not.toBeInTheDocument();
+        expect(screen.queryByTestId("create-dao-flow")).not.toBeInTheDocument();
+        expect(window.localStorage.length).toBe(0);
+        cleanup();
+
+        renderPage();
+        expect(screen.getByRole("radiogroup", { name: "Who votes" })).toBeInTheDocument();
+        expect(screen.queryByTestId("staked-token-picker")).not.toBeInTheDocument();
+        expect(screen.queryByTestId("create-dao-flow")).not.toBeInTheDocument();
+    });
+
+    it("a DAO created from a restored draft whose id could not be read keeps the flow's 'DAO was created' notice", async () => {
+        saveDaoDraft(draft() as never);
+        renderPage();
+        await userEvent.click(screen.getByRole("button", { name: "finish, id unknown" }));
+        expect(screen.getByText("The DAO was created")).toBeInTheDocument();
+        expect(screen.getByTestId("create-dao-flow")).toBeInTheDocument();
+        expect(screen.queryByText("Draft saved in this browser")).not.toBeInTheDocument();
+        expect(window.localStorage.length).toBe(0);
+    });
+
+    it("a ?type= link still wins over a restored draft, and the draft's kind comes back on plain /dao/new", () => {
+        saveDaoDraft(draft() as never);
+        h.query.current = new URLSearchParams({ type: "stakers" });
+        const view = renderPage();
+        expect(screen.getByTestId("staked-token-picker")).toBeInTheDocument();
+        expect(screen.queryByTestId("create-dao-flow")).not.toBeInTheDocument();
+        h.query.current = new URLSearchParams();
+        view.rerender(<DaoNewPage />);
+        expect(lastFlow().preset).toEqual({ type: "DAO_TYPE_STATIC_LIST" });
+    });
+
+    it("a Type click still overrides a restored draft", async () => {
+        saveDaoDraft(draft() as never);
+        renderPage();
+        await userEvent.click(screen.getByRole("button", { name: "Edit Type" }));
+        await chooseVoters(/Stakers/);
+        expect(screen.getByTestId("staked-token-picker")).toBeInTheDocument();
     });
 
     it("Edit Type then picking again remounts the flow from the latest saved draft", async () => {
