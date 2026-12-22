@@ -203,10 +203,13 @@ describe("the SubDAOs", () => {
     it("the rows show without waiting for Scan, and the counts fill in when it answers", async () => {
         let answer: (list: ScanDaoList) => void = () => undefined;
         const subs = [subDao(1), subDao(2)];
-        renderBox({deps: subDeps(subs, () => 2, () => new Promise<ScanDaoList>((resolve) => { answer = resolve; }))});
+        const deps = subDeps(subs, () => 2, () => new Promise<ScanDaoList>((resolve) => { answer = resolve; }));
+        renderBox({deps});
         const section = await screen.findByTestId("subdaos");
         expect(within(section).getAllByTestId("subdao-row")).toHaveLength(2);
         expect(within(section).queryByTestId("subdao-open")).toBeNull();
+        // Scan is asked after the chain answers: resolve it only once it holds the request
+        await vi.waitFor(() => expect(deps.scan.listDaos).toHaveBeenCalled());
         answer({items: subs.map((d) => scanItem(d, 2)), next_cursor: null, supported: true, total: null});
         expect(await within(section).findAllByTestId("subdao-open")).toHaveLength(2);
     });
