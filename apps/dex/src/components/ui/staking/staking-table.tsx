@@ -148,6 +148,18 @@ const CoinAmount = ({coin, color, strong = true}: { coin: DenomRewardCoin; color
     );
 };
 
+/** How many prize assets the Earn cell names before counting the rest as "+ N tokens". */
+export const EARN_ASSETS_SHOWN = 3;
+
+/**
+ * The Earn cell keeps `earn`'s order (biggest daily payout first) and names the first
+ * {@link EARN_ASSETS_SHOWN} assets. Anything past that is a leftover count.
+ */
+export function splitEarnAssets(earn: readonly string[]): { shown: string[]; remaining: number } {
+    const shown = earn.slice(0, EARN_ASSETS_SHOWN);
+    return {shown, remaining: earn.length - shown.length};
+}
+
 /** The first coin, and "+ N tokens" for the others. */
 const CoinStack = ({coins, more = 'tokens', strong = true}: { coins?: DenomRewardCoin[]; more?: 'tokens' | 'more'; strong?: boolean }) => {
     if (!coins || coins.length === 0) return <chakra.span color="hg.text.faint">—</chakra.span>;
@@ -159,17 +171,24 @@ const CoinStack = ({coins, more = 'tokens', strong = true}: { coins?: DenomRewar
     );
 };
 
-const EarnCell = ({row}: { row: StakingRow }) => {
+const EarnAsset = ({denom}: { denom: string }) => {
     const {ticker} = useCoinText();
-    if (row.earn.length === 0) return <chakra.span color="hg.text.faint">{row.status === 'airdrops' ? 'Airdrops' : '—'}</chakra.span>;
     return (
-        <>
-            <Flex align="center" gap="6px" minW="0">
-                <RewardLogo denom={row.earn[0]} size="5"/>
-                <chakra.span fontSize="13px" fontWeight="600" truncate>{ticker(row.earn[0])}</chakra.span>
-            </Flex>
-            {row.earn.length > 1 && <Sub>+ {row.earn.length - 1} token{row.earn.length === 2 ? '' : 's'}</Sub>}
-        </>
+        <Flex align="center" gap="6px" minW="0" maxW="full" data-testid="earn-asset">
+            <RewardLogo denom={denom} size="5"/>
+            <chakra.span fontSize="13px" fontWeight="600" truncate>{ticker(denom)}</chakra.span>
+        </Flex>
+    );
+};
+
+const EarnCell = ({row}: { row: StakingRow }) => {
+    if (row.earn.length === 0) return <chakra.span color="hg.text.faint">{row.status === 'airdrops' ? 'Airdrops' : '—'}</chakra.span>;
+    const {shown, remaining} = splitEarnAssets(row.earn);
+    return (
+        <Flex direction="column" gap="4px" minW="0" maxW="full">
+            {shown.map(denom => <EarnAsset key={denom} denom={denom}/>)}
+            {remaining > 0 && <Sub>+ {remaining} token{remaining === 1 ? '' : 's'}</Sub>}
+        </Flex>
     );
 };
 
