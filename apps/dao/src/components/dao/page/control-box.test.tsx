@@ -260,7 +260,10 @@ describe("the governance rules", () => {
         const rules = screen.getByTestId("rules-list");
         expect(within(screen.getByTestId("control-panel")).getByTestId("rules-list")).toBe(rules);
         expect(within(rules).getByTestId("rule-quorum")).toHaveTextContent("40% of members must vote");
+        expect(within(rules).getByTestId("rule-quorum-meaning")).toHaveTextContent("turnout");
+        expect(within(rules).getByTestId("rules-group-pass")).toHaveTextContent("To pass");
         expect(within(rules).getByTestId("rule-deposit")).toHaveTextContent("None");
+        expect(within(rules).getByTestId("rule-deposit-meaning")).toHaveTextContent("No deposit is held");
 
         fireEvent.click(toggle);
         expect(screen.queryByTestId("rules-list")).toBeNull();

@@ -301,7 +301,7 @@ export const ControlBox = ({view, wallet, detail, nameOf, subDaoDeps}: ControlBo
             {rules && (
                 <Flex id="governance-rules" direction="column" gap="8px" borderTopWidth="1px" borderColor="hg.divider" pt="14px" data-testid="rules-list">
                     <chakra.span fontSize="12px" lineHeight="1.5" color="hg.text.faint">
-                        Changed only by a passed proposal or the admin. Open proposals keep the rules they started with.
+                        A passed proposal, or the admin, can change these rules. A proposal that is already open keeps the rules it started with.
                     </chakra.span>
                     <RulesRows dao={view.dao} params={view.params} />
                 </Flex>

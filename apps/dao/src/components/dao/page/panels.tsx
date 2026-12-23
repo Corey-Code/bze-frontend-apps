@@ -4,10 +4,10 @@ import {useState} from 'react';
 import {Button, chakra, Dialog, Flex, Portal} from '@chakra-ui/react';
 import type {Dao, DaoCoin, DaoParams} from '@bze/bze-ui-kit';
 import {hgVariant, Notice, TokenLogo, useAssets, useBalances, WalletSendForm} from '@bze/bze-ui-kit';
-import {describeRules} from '@/lib/dao-rules';
+import {describeRules, RULE_GROUPS} from '@/lib/dao-rules';
 import {treasuryView, type TreasuryRow} from '@/lib/dao-treasury';
 import type {Part} from '@/lib/dao-view-loader';
-import {Card, Dl} from './bits';
+import {Card, Eyebrow} from './bits';
 import {Panel} from './panel';
 import {useCoinFormat} from './use-coin-format';
 
@@ -123,11 +123,43 @@ export const TreasuryPanel = ({treasury, sendTo}: {treasury: Part<DaoCoin[]>; se
     );
 };
 
-/** The voting rules in plain words, one row each (the "See governance rules" list of the DAO page). */
+/** The voting rules in plain words, grouped, each with the number and a short explanation. */
 export const RulesRows = ({dao, params}: {dao: Pick<Dao, 'type' | 'config'>; params: Part<DaoParams>}) => {
     const coins = useCoinFormat();
     const rules = describeRules(dao.type, dao.config, params.ok ? params.value : null, coins.format);
-    return <Dl wide rows={rules.rows.map((row) => ({key: row.id, label: row.label, value: row.value, testId: `rule-${row.id}`}))} />;
+    return (
+        <chakra.div display="flex" flexDirection="column" gap="16px">
+            {RULE_GROUPS.map((group) => {
+                const rows = rules.rows.filter((row) => row.group === group.id);
+                if (rows.length === 0) return null;
+                return (
+                    <chakra.div key={group.id} display="flex" flexDirection="column" gap="0" data-testid={`rules-group-${group.id}`}>
+                        <chakra.div pb="6px"><Eyebrow>{group.title}</Eyebrow></chakra.div>
+                        <chakra.dl m="0" display="flex" flexDirection="column">
+                            {rows.map((row, i) => (
+                                <chakra.div
+                                    key={row.id}
+                                    display="grid"
+                                    gridTemplateColumns={{base: 'minmax(0, 1fr)', md: '190px minmax(0, 1fr)'}}
+                                    gap={{base: '2px', md: '16px'}}
+                                    py={{base: '8px', md: '12px'}}
+                                    borderTopWidth={i === 0 ? '0' : '1px'}
+                                    borderColor="hg.divider"
+                                    data-testid={`rule-${row.id}`}
+                                >
+                                    <chakra.dt fontSize={{base: '13px', md: '14px'}} color="fg.muted" minW="0">{row.label}</chakra.dt>
+                                    <chakra.dd m="0" display="flex" flexDirection="column" gap="4px" minW="0">
+                                        <chakra.span fontSize={{base: '13px', md: '14px'}} lineHeight="1.5" color="fg" overflowWrap="anywhere">{row.value}</chakra.span>
+                                        <chakra.span fontSize="12px" lineHeight="1.5" color="hg.text.faint" overflowWrap="anywhere" data-testid={`rule-${row.id}-meaning`}>{row.meaning}</chakra.span>
+                                    </chakra.dd>
+                                </chakra.div>
+                            ))}
+                        </chakra.dl>
+                    </chakra.div>
+                );
+            })}
+        </chakra.div>
+    );
 };
 
 /** The voting rules as a card. */
