@@ -148,18 +148,6 @@ const CoinAmount = ({coin, color, strong = true}: { coin: DenomRewardCoin; color
     );
 };
 
-/** How many prize assets the Earn cell names before counting the rest as "+ N tokens". */
-export const EARN_ASSETS_SHOWN = 3;
-
-/**
- * The Earn cell keeps `earn`'s order (biggest daily payout first) and names the first
- * {@link EARN_ASSETS_SHOWN} assets. Anything past that is a leftover count.
- */
-export function splitEarnAssets(earn: readonly string[]): { shown: string[]; remaining: number } {
-    const shown = earn.slice(0, EARN_ASSETS_SHOWN);
-    return {shown, remaining: earn.length - shown.length};
-}
-
 /** The first coin, and "+ N tokens" for the others. */
 const CoinStack = ({coins, more = 'tokens', strong = true}: { coins?: DenomRewardCoin[]; more?: 'tokens' | 'more'; strong?: boolean }) => {
     if (!coins || coins.length === 0) return <chakra.span color="hg.text.faint">—</chakra.span>;
@@ -183,11 +171,18 @@ const EarnAsset = ({denom}: { denom: string }) => {
 
 const EarnCell = ({row}: { row: StakingRow }) => {
     if (row.earn.length === 0) return <chakra.span color="hg.text.faint">{row.status === 'airdrops' ? 'Airdrops' : '—'}</chakra.span>;
-    const {shown, remaining} = splitEarnAssets(row.earn);
+    const [first, ...rest] = row.earn;
     return (
         <Flex direction="column" gap="4px" minW="0" maxW="full">
-            {shown.map(denom => <EarnAsset key={denom} denom={denom}/>)}
-            {remaining > 0 && <Sub>+ {remaining} token{remaining === 1 ? '' : 's'}</Sub>}
+            <Flex align="center" gap="6px" minW="0" maxW="full">
+                <Box minW="0" flex="1">
+                    <EarnAsset denom={first}/>
+                </Box>
+                {rest.length > 0 && (
+                    <chakra.span fontSize="13px" fontWeight="600" color="hg.text.faint" flex="none" data-testid="earn-more" aria-label="More reward assets">+</chakra.span>
+                )}
+            </Flex>
+            {rest.map(denom => <EarnAsset key={denom} denom={denom}/>)}
         </Flex>
     );
 };

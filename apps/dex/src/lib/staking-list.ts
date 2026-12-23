@@ -62,7 +62,7 @@ export interface StakingRow {
     status: StakingRowStatus;
     /** Percent; undefined when it can't be worked out (an unpriced token, an empty pool). */
     apr?: number;
-    /** Prize denoms, biggest daily payout first. */
+    /** Prize denoms in the order they were first set on the reward. */
     earn: string[];
     /** What the whole pool is paid per day; undefined when unknown. */
     daily?: DenomRewardCoin[];
@@ -219,7 +219,7 @@ function simpleRow(sr: StakingRewardSDKType, addressData: AddressRewardsStaking 
 }
 
 function compoundedRow(item: DenomRewardHolderItem, lk: StakingLookups): StakingRow {
-    const {denomReward, position, dailyPrizes, unlocks} = item;
+    const {denomReward, position, dailyPrizes, earnDenoms, unlocks} = item;
     const denom = denomReward.staking_denom;
     const staked = bn(denomReward.staked_amount);
 
@@ -248,7 +248,7 @@ function compoundedRow(item: DenomRewardHolderItem, lk: StakingLookups): Staking
         };
     }
 
-    const prizeDenoms = (dailyPrizes ?? []).map(p => p.denom);
+    const prizeDenoms = earnDenoms ?? (dailyPrizes ?? []).map(p => p.denom);
     return {
         id: `compounded:${denom}`,
         kind: 'compounded',

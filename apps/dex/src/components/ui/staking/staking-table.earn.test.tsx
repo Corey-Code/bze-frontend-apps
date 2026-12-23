@@ -64,31 +64,22 @@ const renderEarn = (earn: string[]) => {
 afterEach(cleanup);
 
 describe("Explore Earn cell", () => {
-    it("shows one reward asset and no leftover count", () => {
+    it("shows one reward asset alone, with no plus", () => {
         const cell = renderEarn(["ufmc"]);
         expect(cell.getAllByTestId("earn-asset").map((el) => el.textContent)).toEqual(["FMC"]);
+        expect(cell.queryByTestId("earn-more")).not.toBeInTheDocument();
+    });
+
+    it("puts a plus beside the first asset and lists the rest below, in configured order", () => {
+        const cell = renderEarn(["uvdl", "ufmc"]);
+        expect(cell.getAllByTestId("earn-asset").map((el) => el.textContent)).toEqual(["VDL", "FMC"]);
+        expect(cell.getByTestId("earn-more")).toHaveTextContent("+");
         expect(cell.queryByText(/\+ \d+ tokens?/)).not.toBeInTheDocument();
     });
 
-    it("shows two or three reward assets without a leftover count", () => {
-        const two = renderEarn(["ufmc", "uvdl"]);
-        expect(two.getAllByTestId("earn-asset").map((el) => el.textContent)).toEqual(["FMC", "VDL"]);
-        expect(two.queryByText(/\+ \d+ tokens?/)).not.toBeInTheDocument();
-        cleanup();
-
-        const three = renderEarn(["ufmc", "uvdl", "ubze"]);
-        expect(three.getAllByTestId("earn-asset").map((el) => el.textContent)).toEqual(["FMC", "VDL", "BZE"]);
-        expect(three.queryByText(/\+ \d+ tokens?/)).not.toBeInTheDocument();
-    });
-
-    it("shows the first three assets, then +n tokens for the rest", () => {
-        const cell = renderEarn(["ufmc", "uvdl", "ubze", "uatom", "uctl"]);
-        expect(cell.getAllByTestId("earn-asset").map((el) => el.textContent)).toEqual(["FMC", "VDL", "BZE"]);
-        expect(cell.getByText("+ 2 tokens")).toBeInTheDocument();
-    });
-
-    it("uses the singular leftover count when one asset remains", () => {
-        const cell = renderEarn(["ufmc", "uvdl", "ubze", "uatom"]);
-        expect(cell.getByText("+ 1 token")).toBeInTheDocument();
+    it("lists every additional asset below the first", () => {
+        const cell = renderEarn(["uvdl", "ufmc", "ubze", "uatom"]);
+        expect(cell.getAllByTestId("earn-asset").map((el) => el.textContent)).toEqual(["VDL", "FMC", "BZE", "ATOM"]);
+        expect(cell.getByTestId("earn-more")).toHaveTextContent("+");
     });
 });

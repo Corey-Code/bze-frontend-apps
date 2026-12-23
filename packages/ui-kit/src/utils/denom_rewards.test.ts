@@ -11,6 +11,8 @@ import {
     sortDenomRewardItems,
     sumClaimableCoins,
     summarizeDailyPrizes,
+    runningPrizeDenomsInScheduleOrder,
+    configuredRunningPrizeDenoms,
     validateDenomRewardStake,
 } from './denom_rewards'
 
@@ -60,6 +62,42 @@ describe('summarizeDailyPrizes', () => {
 
     it('is empty when nothing runs', () => {
         expect(summarizeDailyPrizes([])).toEqual([])
+    })
+})
+
+describe('runningPrizeDenomsInScheduleOrder', () => {
+    it('keeps the order prizes were first scheduled, not the biggest payout', () => {
+        expect(runningPrizeDenomsInScheduleOrder([
+            { schedule_id: '000000000004', staking_denom: FACTORY, prize_denom: 'ufmc', daily_amount: '4000', duration: 10, payouts: 0 },
+            { schedule_id: '000000000002', staking_denom: FACTORY, prize_denom: 'uvdl', daily_amount: '575', duration: 10, payouts: 1 },
+            { schedule_id: '000000000005', staking_denom: FACTORY, prize_denom: 'uvdl', daily_amount: '10', duration: 10, payouts: 0 },
+            { schedule_id: '000000000001', staking_denom: FACTORY, prize_denom: 'uold', daily_amount: '9', duration: 5, payouts: 5 },
+        ])).toEqual(['uvdl', 'ufmc'])
+    })
+
+    it('is empty when nothing runs', () => {
+        expect(runningPrizeDenomsInScheduleOrder([])).toEqual([])
+    })
+})
+
+describe('configuredRunningPrizeDenoms', () => {
+    const prize = (prize_denom: string) => ({
+        staking_denom: FACTORY, prize_denom, distributed_stake: '0', last_distribution_epoch: '0',
+    })
+    const schedules = [
+        { schedule_id: '000000000004', staking_denom: FACTORY, prize_denom: 'ufmc', daily_amount: '4000', duration: 10, payouts: 0 },
+        { schedule_id: '000000000002', staking_denom: FACTORY, prize_denom: 'uvdl', daily_amount: '575', duration: 10, payouts: 1 },
+    ]
+
+    it('keeps the prize-list order of currently running denoms', () => {
+        expect(configuredRunningPrizeDenoms(
+            [prize('uvdl'), prize('uold'), prize('ufmc')],
+            schedules,
+        )).toEqual(['uvdl', 'ufmc'])
+    })
+
+    it('falls back to schedule order when the prize list is unknown', () => {
+        expect(configuredRunningPrizeDenoms(undefined, schedules)).toEqual(['uvdl', 'ufmc'])
     })
 })
 

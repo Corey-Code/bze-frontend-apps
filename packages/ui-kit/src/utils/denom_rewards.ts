@@ -3,6 +3,7 @@ import {
     DenomReward,
     DenomRewardCoin,
     DenomRewardPosition,
+    DenomRewardPrize,
     DenomRewardSchedule,
     DenomRewardUnlock,
 } from "../types/denom_rewards";
@@ -20,6 +21,11 @@ export interface DenomRewardHolderItem {
      * schedules could not be read (shown as unknown, never as "pays nothing").
      */
     dailyPrizes?: DenomRewardCoin[];
+    /**
+     * Running prize denoms in the order they were first set on the reward.
+     * `undefined` when the schedules could not be read.
+     */
+    earnDenoms?: string[];
     /** The viewer's position with its claimable coins; `undefined` without one. */
     position?: DenomRewardPosition;
     /** Stakes the viewer exited from this DR that are still locked. */
@@ -64,6 +70,51 @@ export function summarizeDailyPrizes(schedules: DenomRewardSchedule[]): DenomRew
     return Array.from(totals.entries())
         .sort(([, a], [, b]) => b.comparedTo(a) ?? 0)
         .map(([denom, amount]) => ({denom, amount: amount.toFixed(0)}));
+}
+
+/**
+ * Running prize denoms in the order they were first scheduled. `schedule_id` is assigned
+ * when a schedule is created, so the lowest id for a denom is when that prize was set.
+ */
+export function runningPrizeDenomsInScheduleOrder(schedules: DenomRewardSchedule[]): string[] {
+    const firstId = new Map<string, string>();
+    for (const s of schedules) {
+        if (s.payouts >= s.duration) continue;
+        if (!new BigNumber(s.daily_amount).gt(0)) continue;
+        const prev = firstId.get(s.prize_denom);
+        if (prev === undefined || s.schedule_id.localeCompare(prev) < 0) {
+            firstId.set(s.prize_denom, s.schedule_id);
+        }
+    }
+
+    return Array.from(firstId.entries())
+        .sort(([, a], [, b]) => a.localeCompare(b))
+        .map(([denom]) => denom);
+}
+
+/**
+ * Running prize denoms in configured order. The prize list keeps every denom ever set, including
+ * after its schedules finish and are deleted, so it is the durable order. Falls back to the
+ * remaining schedules' `schedule_id` order when the prize list could not be read.
+ */
+export function configuredRunningPrizeDenoms(
+    prizes: DenomRewardPrize[] | undefined,
+    schedules: DenomRewardSchedule[],
+): string[] {
+    const running = runningPrizeDenomsInScheduleOrder(schedules);
+    if (!prizes) return running;
+
+    const runningSet = new Set(running);
+    const ordered: string[] = [];
+    for (const prize of prizes) {
+        if (runningSet.has(prize.prize_denom) && !ordered.includes(prize.prize_denom)) {
+            ordered.push(prize.prize_denom);
+        }
+    }
+    for (const denom of running) {
+        if (!ordered.includes(denom)) ordered.push(denom);
+    }
+    return ordered;
 }
 
 /**

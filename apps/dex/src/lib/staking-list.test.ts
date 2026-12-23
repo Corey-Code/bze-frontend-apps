@@ -82,6 +82,21 @@ describe("buildStakingRows", () => {
         expect(byId(rows, "compounded:ubze")).toMatchObject({ name: "BZE", kind: "compounded", status: "paying", earn: ["uvdl"] });
     });
 
+    it("lists compounded prize denoms in the order they were first scheduled", () => {
+        const rows = buildStakingRows({
+            nativeDenom: "ubze",
+            simple: [],
+            compounded: [compounded("uvdl", [{ denom: "ufmc", amount: "4000" }, { denom: "uvdl", amount: "575" }], {
+                earnDenoms: ["uvdl", "ufmc"],
+            })],
+        }, lookups);
+
+        expect(byId(rows, "compounded:uvdl")).toMatchObject({
+            earn: ["uvdl", "ufmc"],
+            daily: [{ denom: "ufmc", amount: "4000" }, { denom: "uvdl", amount: "575" }],
+        });
+    });
+
     it("leaves the APR out when a prize has no price or the pool is empty", () => {
         const rows = buildStakingRows({
             nativeDenom: "ubze",

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatApr, splitEarnAssets } from "./staking-table";
+import { formatApr } from "./staking-table";
 
 describe("formatApr", () => {
     it("shows a dash when the APR is unknown", () => {
@@ -40,28 +40,5 @@ describe("formatApr", () => {
         expect(formatApr(999_999.996)).toBe("≈1M%");
         expect(formatApr(1_000_000)).toBe("≈1M%");
         expect(formatApr(1_200_000)).toBe("≈1.2M%");
-    });
-});
-
-describe("splitEarnAssets", () => {
-    it("names a single prize and leaves nothing over", () => {
-        expect(splitEarnAssets(["ufmc"])).toEqual({shown: ["ufmc"], remaining: 0});
-    });
-
-    it("names two or three prizes in the row's order, with no leftover count", () => {
-        expect(splitEarnAssets(["ufmc", "uvdl"])).toEqual({shown: ["ufmc", "uvdl"], remaining: 0});
-        expect(splitEarnAssets(["ufmc", "uvdl", "ubze"])).toEqual({shown: ["ufmc", "uvdl", "ubze"], remaining: 0});
-    });
-
-    it("keeps the first three prizes and counts the rest", () => {
-        expect(splitEarnAssets(["ufmc", "uvdl", "ubze", "uatom"])).toEqual({
-            shown: ["ufmc", "uvdl", "ubze"],
-            remaining: 1,
-        });
-        expect(splitEarnAssets(["a", "b", "c", "d", "e"])).toEqual({shown: ["a", "b", "c"], remaining: 2});
-    });
-
-    it("does not reorder the prizes", () => {
-        expect(splitEarnAssets(["uvdl", "ufmc", "ubze", "uctl"]).shown).toEqual(["uvdl", "ufmc", "ubze"]);
     });
 });
