@@ -43,8 +43,6 @@ const asAdjective = (duration: string): string => {
     return simple ? `${simple[1]}-${simple[2]}` : duration;
 };
 
-const votersOf = (stake: boolean): string => stake ? 'all voting power' : 'all members';
-
 /**
  * A member list's expedited rule. When the yes bar alone already meets the quorum (quorum ≤ threshold, both
  * over all members), D2's sentence: "settles as soon as more than half of all members vote yes".
@@ -60,17 +58,19 @@ function memberExpedite(length: string, config: DaoConfig): string {
 }
 
 function expediteMeaning(stake: boolean, config: DaoConfig, delayKnown: boolean): string {
-    const voters = votersOf(stake);
     const quorum = new BigNumber(config.expedite_quorum);
     const threshold = new BigNumber(config.expedite_threshold);
     const yesOnly = !stake && quorum.isFinite() && threshold.isFinite() && quorum.lte(threshold);
     const delay = delayKnown
-        ? ' It cannot settle before the earliest time named in the rule.'
+        ? ' It cannot finish before the wait named in the rule.'
         : '';
     if (yesOnly) {
-        return `An expedited proposal uses this shorter vote. It can settle as soon as enough of all members have voted yes.${delay}`;
+        return `A fast proposal uses this shorter vote. It can finish as soon as enough members have voted yes.${delay}`;
     }
-    return `An expedited proposal uses this shorter vote. It can settle before that time ends only when both bars are met. The yes bar is of ${voters}, not of the votes cast, so it is stricter than the normal Yes rule.${delay}`;
+    const whose = stake
+        ? 'everyone\'s voting power, which means the size of every stake added together'
+        : 'all members';
+    return `A fast proposal uses this shorter vote. It can finish before that time is up only if enough votes come in and enough people vote yes. The yes rule is harder here: yes must be more than this share of ${whose}, not just of the yes and no votes.${delay}`;
 }
 
 /** The deposit sentence of D3: what happens to it, by refund policy and where a kept one goes. */
@@ -93,15 +93,17 @@ function depositText(amount: string, config: DaoConfig): string {
 }
 
 function depositMeaning(config: DaoConfig, hasCost: boolean): string {
-    const kept = config.kept_deposit_destination === 'BURN' ? 'burned' : 'sent to the treasury';
-    const separate = hasCost ? ' It is separate from the proposal cost.' : '';
+    const kept = config.kept_deposit_destination === 'BURN'
+        ? 'burned, which means it is destroyed'
+        : 'sent to the treasury, the DAO\'s money pot';
+    const separate = hasCost ? ' This is not the same money as the proposal cost.' : '';
     switch (config.deposit_refund_policy) {
         case 'ALWAYS':
-            return `Held until the proposal ends, then returned to the proposer whatever the result, including a cancel.${separate}`;
+            return `This money is held until the vote is over. Then it goes back to the person who sent the proposal, even if the proposal fails or is cancelled.${separate}`;
         case 'ONLY_PASSED':
-            return `Held until the proposal ends. Returned if it passes, including when its actions fail. If it is rejected or cancelled, it is ${kept}.${separate}`;
+            return `This money is held until the vote is over. It goes back if the proposal passes, even if the things it asked for do not run. If the proposal is rejected or cancelled, it is ${kept}.${separate}`;
         case 'NEVER':
-            return `Held and never returned. When the proposal ends, it is ${kept}.${separate}`;
+            return `This money is held and never given back. When the vote is over, it is ${kept}.${separate}`;
         default: {
             const unknown: never = config.deposit_refund_policy;
             return unknown;
@@ -138,14 +140,16 @@ export function describeRules(
             group: 'pass',
             label: 'How many must vote',
             value: stake ? `${formatRatio(config.min_quorum)} of all voting power must vote` : `${formatRatio(config.min_quorum)} of members must vote`,
-            meaning: `This is the turnout rule. Yes, No, and Abstain all count. If fewer than this share of ${stake ? 'voting power' : 'members'} votes, the proposal fails even when most of the votes cast were yes.`,
+            meaning: stake
+                ? 'Enough votes have to come in, or the proposal does not count. Yes, no, and Abstain votes all count. Abstain means they voted but did not pick yes or no. Voting power means the size of each person\'s stake. If too few votes come in, the proposal fails even if most votes were yes.'
+                : 'Enough members have to vote, or the proposal does not count. Yes, no, and Abstain votes all count. Abstain means they voted but did not pick yes or no. If too few members vote, the proposal fails even if most votes were yes.',
         },
         {
             id: 'threshold',
             group: 'pass',
             label: 'Yes needed to pass',
             value: `More than ${formatRatio(config.threshold)} of yes + no`,
-            meaning: 'Only yes and no votes count here. Abstain raises turnout, but it is not a yes. Exactly this share is not enough, and at least one yes or no vote is required.',
+            meaning: 'Look only at the yes votes and the no votes. More than this share of those must be yes. The same number is not enough. An Abstain vote does not count as yes or no. At least one yes or no vote is needed.',
         },
         {
             id: 'voting-period',
@@ -153,8 +157,8 @@ export function describeRules(
             label: DAO_RULE_NAMES.votingTime,
             value: durationText(config.voting_period),
             meaning: config.allow_expedite
-                ? 'A normal proposal stays open this long. After that, anyone can settle it. It passes only if both bars above are met. An expedited proposal uses the shorter time below.'
-                : 'A proposal stays open this long. After that, anyone can settle it. It passes only if both bars above are met.',
+                ? 'People can vote for this long. When the time is up, anyone can ask for the vote to be finished. It passes only if enough votes came in, and enough of the yes and no votes were yes. A fast proposal uses the shorter time below.'
+                : 'People can vote for this long. When the time is up, anyone can ask for the vote to be finished. It passes only if enough votes came in, and enough of the yes and no votes were yes.',
         },
     ];
 
@@ -164,7 +168,7 @@ export function describeRules(
             group: 'early',
             label: 'Expedited vote',
             value: 'Not allowed',
-            meaning: 'Every proposal uses the full voting time. None can settle early.',
+            meaning: 'Every proposal uses the full voting time. None can finish early.',
         });
     } else {
         const length = asAdjective(durationText(config.expedited_period));
@@ -189,7 +193,7 @@ export function describeRules(
             group: 'submit',
             label: 'Who can propose',
             value: 'Anyone',
-            meaning: 'Anyone can submit a proposal. They do not need to be a voter in this DAO.',
+            meaning: 'Anyone can send in a proposal. They do not have to be a voter here.',
         });
     } else {
         rows.push({
@@ -198,8 +202,8 @@ export function describeRules(
             label: 'Who can propose',
             value: stake ? 'Stakers in the sources below' : 'Members only',
             meaning: stake
-                ? 'Only a wallet staking in the sources listed under Who votes can submit.'
-                : 'Only a wallet on this DAO\'s member list can submit.',
+                ? 'Only someone staking in the rewards listed under Who votes can send in a proposal.'
+                : 'Only a member of this DAO can send in a proposal.',
         });
     }
 
@@ -211,7 +215,7 @@ export function describeRules(
             group: 'submit',
             label: 'Proposal cost',
             value: 'None',
-            meaning: 'Submitting a proposal has no fee.',
+            meaning: 'Sending in a proposal has no fee.',
         });
     } else {
         const destination = costDestination(config);
@@ -221,8 +225,8 @@ export function describeRules(
             label: 'Proposal cost',
             value: `${formatCoin(cost)}, paid on submit ${destination === 'BURN' ? 'and burned' : 'to the treasury'}, never refunded`,
             meaning: destination === 'BURN'
-                ? 'This is a fee, paid when the proposal is submitted. It is burned and never returned, even if the proposal fails.'
-                : 'This is a fee, paid when the proposal is submitted. It goes to the treasury and is never returned, even if the proposal fails.',
+                ? 'This is a fee. You pay it when you send the proposal. It is burned, which means it is destroyed, and you never get it back, even if the proposal fails.'
+                : 'This is a fee. You pay it when you send the proposal. It goes to the treasury, the DAO\'s money pot, and you never get it back, even if the proposal fails.',
         });
     }
 
@@ -234,7 +238,7 @@ export function describeRules(
         value: deposit ? depositText(formatCoin(deposit), config) : 'None',
         meaning: deposit
             ? depositMeaning(config, hasCost)
-            : 'No deposit is held when a proposal is submitted.',
+            : 'You do not put down a deposit to send a proposal.',
     });
 
     return {rows};
