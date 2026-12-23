@@ -11,15 +11,21 @@ const config = (over: Partial<DaoConfig> = {}): DaoConfig => ({
 const PARAMS = {min_expedite_delay: "86400s", max_open_proposals: "10"};
 const fmt = (c: {denom: string; amount: string}) => `${c.amount} ${c.denom}`;
 const value = (rules: ReturnType<typeof describeRules>, id: string) => rules.rows.find((r) => r.id === id)?.value;
+const meaning = (rules: ReturnType<typeof describeRules>, id: string) => rules.rows.find((r) => r.id === id)?.meaning;
 
 describe("describeRules", () => {
     it("turnout, yes and the voting time in the boards' words", () => {
         const rules = describeRules("DAO_TYPE_STAKE", config(), PARAMS, fmt);
-        expect(rules.rows.map((r) => r.label)).toEqual(["Turnout", "Yes", "Voting time", "Expedited", "Who can propose", "Proposal cost", "Deposit"]);
+        expect(rules.rows.map((r) => r.label)).toEqual(["How many must vote", "Yes needed to pass", "Voting time", "Expedited vote", "Who can propose", "Proposal cost", "Deposit"]);
+        expect(rules.rows.map((r) => r.group)).toEqual(["pass", "pass", "pass", "early", "submit", "submit", "submit"]);
         expect(value(rules, "quorum")).toBe("40% of all voting power must vote");
         expect(value(rules, "threshold")).toBe("More than 50% of yes + no");
         expect(value(rules, "voting-period")).toBe("3 days");
         expect(value(rules, "expedited")).toBe("Not allowed");
+        expect(meaning(rules, "quorum")).toMatch(/Enough votes have to come in/);
+        expect(meaning(rules, "quorum")).toMatch(/Voting power means/);
+        expect(meaning(rules, "threshold")).toMatch(/Abstain vote does not count as yes or no/);
+        expect(meaning(rules, "expedited")).toMatch(/None can finish early/);
     });
 
     it("says members for a static list", () => {
@@ -33,6 +39,11 @@ describe("describeRules", () => {
         expect(value(describeRules("DAO_TYPE_STAKE", c, PARAMS, fmt), "expedited")).toBe(
             "Allowed: 2-day vote that settles early when 50% vote and more than 66.7% of all voting power says yes, at the earliest 1 day after submission",
         );
+        expect(meaning(describeRules("DAO_TYPE_STAKE", c, PARAMS, fmt), "expedited")).toMatch(/everyone's voting power/);
+        expect(meaning(describeRules("DAO_TYPE_STAKE", c, PARAMS, fmt), "expedited")).toMatch(/not just of the yes and no votes/);
+        expect(meaning(describeRules("DAO_TYPE_STAKE", c, PARAMS, fmt), "expedited")).toMatch(/wait named in the rule/);
+        expect(meaning(describeRules("DAO_TYPE_STATIC_LIST", c, PARAMS, fmt), "expedited")).toMatch(/enough members have voted yes/);
+        expect(meaning(describeRules("DAO_TYPE_STATIC_LIST", c, PARAMS, fmt), "expedited")).not.toMatch(/wait named in the rule/);
         // quorum ≤ threshold: the yes bar is the whole rule (D2)
         expect(value(describeRules("DAO_TYPE_STATIC_LIST", c, PARAMS, fmt), "expedited")).toBe(
             "Allowed: 2-day vote that settles as soon as more than 66.7% of all members vote yes",
@@ -78,6 +89,19 @@ describe("describeRules", () => {
     ] as const)("deposit with the %s refund policy, kept deposits %s", (policy, kept, text) => {
         const rules = describeRules("DAO_TYPE_STAKE", config({proposal_deposit: {denom: "ubze", amount: "9"}, deposit_refund_policy: policy, kept_deposit_destination: kept}), null, fmt);
         expect(value(rules, "deposit")).toBe(text);
+        expect(meaning(rules, "deposit")).toMatch(/held/);
+    });
+
+    it("tells the proposal cost apart from the deposit", () => {
+        const rules = describeRules("DAO_TYPE_STAKE", config({
+            proposal_cost: {denom: "ubze", amount: "5"},
+            proposal_deposit: {denom: "ubze", amount: "9"},
+            cost_destination: "TREASURY",
+            deposit_refund_policy: "ALWAYS",
+        }), null, fmt);
+        expect(meaning(rules, "cost")).toMatch(/never get it back/);
+        expect(meaning(rules, "deposit")).toMatch(/goes back/);
+        expect(meaning(rules, "deposit")).toMatch(/not the same money as the proposal cost/);
     });
 
     it("free proposals: cost and deposit say None, and there is no warning about it any more", () => {
