@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import BigNumber from 'bignumber.js'
 import { LiquidityPoolSDKType } from '@bze/bzejs/bze/tradebin/store'
 import {
+    FALLBACK_DEFAULT_GAS,
     FEE_SWAP_GAS,
     GAS_ESTIMATES,
     SURCHARGE_SPLIT_GAS,
@@ -12,6 +13,7 @@ import {
     computeNativeGasFee,
     estimateGasFee,
     estimateGasUsed,
+    fallbackTxSpec,
     maxSpendableAmount,
     resolveGasPrice,
 } from './gas_fee'
@@ -581,5 +583,78 @@ describe('canAffordTx', () => {
             expect(result.shortOnFees).toBe(true)
             expect(result.shortfalls[0].missing.toString()).toBe('4500')
         })
+    })
+})
+
+describe('fallbackTxSpec', () => {
+    // Type URLs written out, not taken from bzejs, so a wrong constant in the table shows up here.
+    const msg = (typeUrl: string, value: unknown = {}) => ({ typeUrl, value })
+
+    it('maps the common messages to their kinds', () => {
+        const cases: Array<[string, TxKind]> = [
+            ['/cosmos.bank.v1beta1.MsgSend', 'send'],
+            ['/ibc.applications.transfer.v1.MsgTransfer', 'ibc-transfer'],
+            ['/bze.tradebin.MsgCreateOrder', 'create-order'],
+            ['/bze.tradebin.MsgFillOrders', 'fill-orders'],
+            ['/bze.tradebin.MsgCancelOrder', 'cancel-order'],
+            ['/bze.tradebin.MsgMultiSwap', 'swap'],
+            ['/bze.tradebin.MsgAddLiquidity', 'add-liquidity'],
+            ['/bze.tradebin.MsgRemoveLiquidity', 'remove-liquidity'],
+            ['/cosmos.staking.v1beta1.MsgDelegate', 'delegate'],
+            ['/cosmos.staking.v1beta1.MsgUndelegate', 'undelegate'],
+            ['/cosmos.staking.v1beta1.MsgBeginRedelegate', 'redelegate'],
+            ['/cosmos.distribution.v1beta1.MsgWithdrawDelegatorReward', 'withdraw-delegator-reward'],
+            ['/cosmos.distribution.v1beta1.MsgSetWithdrawAddress', 'set-withdraw-address'],
+            ['/cosmos.gov.v1.MsgVote', 'vote'],
+            ['/bze.rewards.MsgJoinStaking', 'join-staking'],
+            ['/bze.rewards.MsgExitStaking', 'exit-staking'],
+            ['/bze.rewards.MsgClaimStakingRewards', 'claim-staking-reward'],
+        ]
+        cases.forEach(([typeUrl, kind]) => {
+            expect(fallbackTxSpec([msg(typeUrl)])).toEqual([{ kind, count: 1 }])
+        })
+    })
+
+    it('is undefined for an empty list or when any message is missing from the table', () => {
+        expect(fallbackTxSpec([])).toBeUndefined()
+        expect(fallbackTxSpec([msg('/bze.burner.MsgFundBurner')])).toBeUndefined()
+        expect(fallbackTxSpec([msg('/cosmos.bank.v1beta1.MsgSend'), msg('/bze.rewards.MsgExitDenomReward')])).toBeUndefined()
+        expect(fallbackTxSpec([msg('toString')])).toBeUndefined()
+    })
+
+    it('leaves multi-send out: its gas depends on the number of destinations', () => {
+        expect(fallbackTxSpec([msg('/cosmos.bank.v1beta1.MsgMultiSend', { inputs: [{}], outputs: [{}, {}, {}] })])).toBeUndefined()
+    })
+
+    it('counts the entries of a fill and the hops of a swap', () => {
+        expect(fallbackTxSpec([msg('/bze.tradebin.MsgFillOrders', { orders: [{}, {}, {}, {}] })])).toEqual([{ kind: 'fill-orders', count: 4 }])
+        expect(fallbackTxSpec([msg('/bze.tradebin.MsgMultiSwap', { routes: ['1', '2', '3'] })])).toEqual([{ kind: 'swap', count: 3 }])
+    })
+
+    it('counts 1 item when the value has none', () => {
+        expect(fallbackTxSpec([{ typeUrl: '/bze.tradebin.MsgFillOrders' }])).toEqual([{ kind: 'fill-orders', count: 1 }])
+        expect(fallbackTxSpec([msg('/bze.tradebin.MsgMultiSwap', { routes: [] })])).toEqual([{ kind: 'swap', count: 1 }])
+        expect(fallbackTxSpec([msg('/bze.tradebin.MsgMultiSwap', { routes: 'pool' })])).toEqual([{ kind: 'swap', count: 1 }])
+    })
+
+    it('groups reward claims of one kind into one spec counting the messages, and keeps the rest per message', () => {
+        const withdraw = msg('/cosmos.distribution.v1beta1.MsgWithdrawDelegatorReward')
+        const claim = msg('/bze.rewards.MsgClaimStakingRewards')
+        const send = msg('/cosmos.bank.v1beta1.MsgSend')
+
+        expect(fallbackTxSpec([withdraw, claim, withdraw, send, claim, send])).toEqual([
+            { kind: 'withdraw-delegator-reward', count: 2 },
+            { kind: 'claim-staking-reward', count: 2 },
+            { kind: 'send', count: 1 },
+            { kind: 'send', count: 1 },
+        ])
+    })
+
+    it('prices exit-staking above the chain\'s extra 1M gas, and anything else at 2,000,000', () => {
+        const spec = fallbackTxSpec([msg('/bze.rewards.MsgExitStaking')])
+        expect(spec).toBeDefined()
+        expect(estimateGasUsed(spec ?? []).toNumber()).toBeGreaterThanOrEqual(1_200_000)
+        expect(FALLBACK_DEFAULT_GAS).toBe(2_000_000)
+        expect(FALLBACK_DEFAULT_GAS).toBeGreaterThanOrEqual(GAS_ESTIMATES['exit-denom-reward'].base)
     })
 })

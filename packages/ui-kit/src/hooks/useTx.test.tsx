@@ -80,8 +80,9 @@ vi.mock('../constants/chain', async (importOriginal) => ({
 }))
 
 import { useBZETx, useIBCTx, TxStatus } from './useTx'
-import { estimateGasFee, GAS_ESTIMATES } from '../utils/gas_fee'
-import { getForeignFeeSlippage, getGasMultiplier } from '../constants/chain'
+import { computeForeignGasFee, computeNativeGasFee, estimateGasFee, estimateGasUsed, GAS_ESTIMATES } from '../utils/gas_fee'
+import type { TxSpec } from '../utils/gas_fee'
+import { getForeignFeeSlippage, getGasMultiplier, getGasPrice } from '../constants/chain'
 import type { LiquidityPoolSDKType } from '@bze/bzejs/bze/tradebin/store'
 import { AuthInfo, TxBody, TxRaw } from '@bze/bzejs/cosmos/tx/v1beta1/tx'
 
@@ -494,11 +495,13 @@ describe('useTx simulateFee', () => {
             expect(toastMock.dismiss).toHaveBeenCalledWith('toast-id')
         })
 
-        it('still falls back to the default fee without the option', async () => {
+        it('still falls back to the fallback fee without the option', async () => {
             const fee = await sentFee()
 
-            expect(fee.gas).toBe('500000')
-            expect(fee.amount).toEqual([{ denom: expect.any(String), amount: '20000' }])
+            // a send: its measured gas with the simulation's margin, at the chain gas price
+            const expected = computeNativeGasFee(GAS_ESTIMATES.send.base, CHAIN_GAS_PRICE, getGasMultiplier())
+            expect(fee.gas).toBe(expected.gas.toFixed(0))
+            expect(fee.amount).toEqual([{ denom: 'ubze', amount: expected.amount.toFixed(0) }])
         })
     })
 
@@ -536,10 +539,218 @@ describe('useTx simulateFee', () => {
             expect(onFailure.mock.calls[0][0]).toBe(`${'x'.repeat(500)}…`)
         })
 
-        it('still falls back to the default fee without the option', async () => {
+        it('still falls back to the fallback fee without the option', async () => {
             const fee = await sentFee()
 
-            expect(fee.gas).toBe('500000')
+            expect(fee.gas).toBe(computeNativeGasFee(GAS_ESTIMATES.send.base, CHAIN_GAS_PRICE, getGasMultiplier()).gas.toFixed(0))
+        })
+    })
+
+    // The simulation is not supposed to fail; when it does, the most common messages are priced from
+    // the measured gas table and anything else gets a flat 2,000,000 gas, in the settings fee token.
+    describe('fallback fee when the simulation fails', () => {
+        const SEND = { typeUrl: '/cosmos.bank.v1beta1.MsgSend', value: {} }
+        const EXIT_STAKING = { typeUrl: '/bze.rewards.MsgExitStaking', value: {} }
+        const CANCEL_ORDER = { typeUrl: '/bze.tradebin.MsgCancelOrder', value: {} }
+        const WITHDRAW_REWARD = { typeUrl: '/cosmos.distribution.v1beta1.MsgWithdrawDelegatorReward', value: {} }
+        const SET_WITHDRAW_ADDRESS = { typeUrl: '/cosmos.distribution.v1beta1.MsgSetWithdrawAddress', value: {} }
+        const VOTE = { typeUrl: '/cosmos.gov.v1.MsgVote', value: {} }
+        // left out of the table on purpose: its gas grows with the destinations
+        const MULTI_SEND = { typeUrl: '/cosmos.bank.v1beta1.MsgMultiSend', value: { inputs: [{}], outputs: [{}, {}, {}] } }
+        // a real message the fallback table leaves out
+        const FUND_BURNER = { typeUrl: '/bze.burner.MsgFundBurner', value: {} }
+        const fill = (entries: number) => ({ typeUrl: '/bze.tradebin.MsgFillOrders', value: { orders: Array.from({ length: entries }, () => ({})) } })
+        const swap = (hops: number) => ({ typeUrl: '/bze.tradebin.MsgMultiSwap', value: { routes: Array.from({ length: hops }, (_, i) => `pool-${i}`) } })
+
+        const feeFor = async (msgs: { typeUrl: string; value: unknown }[]) => {
+            const { result } = renderHook(() => useBZETx())
+            await act(async () => { await result.current.tx(msgs, { toasts: false }) })
+            expect(signAndBroadcastMock).toHaveBeenCalledTimes(1)
+            return signAndBroadcastMock.mock.calls[0][2] as { amount: { denom: string; amount: string }[]; gas: string }
+        }
+        // The native fee the table gives a spec, with the simulation's margin.
+        const nativeFor = (spec: TxSpec, gasPrice = CHAIN_GAS_PRICE) => computeNativeGasFee(estimateGasUsed(spec), gasPrice, getGasMultiplier())
+        // The pre-submit estimate runs the same table and fee math, so it is the fee the fallback must send.
+        const estimateFor = (spec: TxSpec, txFeeDenom: string) => estimateGasFee({
+            spec,
+            nativeDenom: 'ubze',
+            txFeeDenom,
+            gasPrice: CHAIN_GAS_PRICE,
+            gasMultiplier: getGasMultiplier(),
+            foreignFeeSlippage: getForeignFeeSlippage(),
+            pool: txFeeDenom === 'ubze' ? undefined : pool as LiquidityPoolSDKType,
+            minNativeLiquidity: 0,
+        })
+
+        beforeEach(() => {
+            simulateMock.mockRejectedValue(new Error('rpc unreachable'))
+        })
+
+        it('prices a send from the measured gas table', async () => {
+            const fee = await feeFor([SEND])
+
+            const expected = nativeFor('send')
+            expect(fee.gas).toBe(expected.gas.toFixed(0))
+            expect(fee.amount).toEqual([{ denom: 'ubze', amount: expected.amount.toFixed(0) }])
+        })
+
+        it('gives exit-staking enough gas for the chain\'s 1M extra', async () => {
+            const fee = await feeFor([EXIT_STAKING])
+
+            expect(Number(fee.gas)).toBeGreaterThanOrEqual(1_200_000)
+            expect(fee.gas).toBe(nativeFor('exit-staking').gas.toFixed(0))
+        })
+
+        it('sends 2,000,000 gas, without a margin, for a message missing from the table', async () => {
+            const fee = await feeFor([FUND_BURNER])
+
+            expect(fee.gas).toBe('2000000')
+            expect(fee.amount).toEqual([{ denom: 'ubze', amount: '20000' }]) // 2,000,000 × 0.01
+        })
+
+        it('prices a set-withdraw-address from the measured gas table', async () => {
+            const fee = await feeFor([SET_WITHDRAW_ADDRESS])
+
+            const expected = computeNativeGasFee(GAS_ESTIMATES['set-withdraw-address'].base, CHAIN_GAS_PRICE, getGasMultiplier())
+            expect(fee.gas).toBe(expected.gas.toFixed(0))
+            expect(fee.amount).toEqual([{ denom: 'ubze', amount: expected.amount.toFixed(0) }])
+        })
+
+        it('prices a governance vote from the measured gas table', async () => {
+            const fee = await feeFor([VOTE])
+
+            const expected = computeNativeGasFee(GAS_ESTIMATES.vote.base, CHAIN_GAS_PRICE, getGasMultiplier())
+            expect(fee.gas).toBe(expected.gas.toFixed(0))
+            expect(fee.amount).toEqual([{ denom: 'ubze', amount: expected.amount.toFixed(0) }])
+        })
+
+        it('sends the flat 2,000,000 gas for a multi-send, whatever its destinations', async () => {
+            const fee = await feeFor([MULTI_SEND])
+
+            expect(fee.gas).toBe('2000000')
+        })
+
+        it('sends 2,000,000 gas for the whole tx when one of its messages is missing from the table', async () => {
+            const fee = await feeFor([SEND, FUND_BURNER])
+
+            expect(fee.gas).toBe('2000000')
+        })
+
+        it('sums the messages of a multi-message tx', async () => {
+            const fee = await feeFor([SEND, CANCEL_ORDER])
+
+            const expected = computeNativeGasFee(GAS_ESTIMATES.send.base + GAS_ESTIMATES['cancel-order'].base, CHAIN_GAS_PRICE, getGasMultiplier())
+            expect(fee.gas).toBe(expected.gas.toFixed(0))
+        })
+
+        it('counts the entries of a fill', async () => {
+            const fee = await feeFor([fill(5)])
+
+            const profile = GAS_ESTIMATES['fill-orders']
+            const expected = computeNativeGasFee(profile.base + 4 * (profile.perItem ?? 0), CHAIN_GAS_PRICE, getGasMultiplier())
+            expect(fee.gas).toBe(expected.gas.toFixed(0))
+            expect(Number(fee.gas)).toBeGreaterThan(Number(nativeFor('fill-orders').gas))
+        })
+
+        it('counts the hops of a swap route', async () => {
+            const fee = await feeFor([swap(2)])
+
+            expect(fee.gas).toBe(nativeFor({ kind: 'swap', count: 2 }).gas.toFixed(0))
+        })
+
+        it('counts reward claims as the forms do: one spec, one item per message', async () => {
+            const fee = await feeFor([WITHDRAW_REWARD, WITHDRAW_REWARD, WITHDRAW_REWARD])
+
+            expect(fee.gas).toBe(nativeFor({ kind: 'withdraw-delegator-reward', count: 3 }).gas.toFixed(0))
+        })
+
+        it('pays in the settings fee token when it is valid', async () => {
+            settings.feeDenom = 'uusdc'
+            getDenomsPoolMock.mockReturnValue(pool)
+
+            const fee = await feeFor([SEND])
+
+            const estimate = estimateFor('send', 'uusdc')
+            expect(estimate.isNative).toBe(false)
+            expect(fee.gas).toBe(estimate.gas.toFixed(0))
+            expect(fee.amount).toEqual([{ denom: 'uusdc', amount: estimate.amount.toFixed(0) }])
+        })
+
+        it('adds the module fee swap gas for a swap paid in the fee token', async () => {
+            settings.feeDenom = 'uusdc'
+            getDenomsPoolMock.mockReturnValue(pool)
+
+            const fee = await feeFor([swap(1)])
+
+            const estimate = estimateFor({ kind: 'swap', count: 1 }, 'uusdc')
+            expect(fee.gas).toBe(estimate.gas.toFixed(0))
+            expect(fee.amount).toEqual([{ denom: 'uusdc', amount: estimate.amount.toFixed(0) }])
+            expect(Number(fee.gas)).toBeGreaterThan(Number(nativeFor({ kind: 'swap', count: 1 }).gas))
+        })
+
+        it('prices the flat 2,000,000 gas in the fee token too', async () => {
+            settings.feeDenom = 'uusdc'
+            getDenomsPoolMock.mockReturnValue(pool)
+
+            const fee = await feeFor([FUND_BURNER])
+
+            const expected = computeForeignGasFee(new BigNumber(2_000_000), CHAIN_GAS_PRICE, getForeignFeeSlippage(), pool as LiquidityPoolSDKType, 'ubze')
+            expect(fee.gas).toBe('2000000')
+            expect(fee.amount).toEqual([{ denom: 'uusdc', amount: expected?.amount.toFixed(0) }])
+        })
+
+        it('pays in the native denom when the fee token lost its liquidity', async () => {
+            settings.feeDenom = 'uusdc'
+            getDenomsPoolMock.mockReturnValue(pool)
+            isValidFeeDenomMock.mockReturnValue(false)
+
+            const fee = await feeFor([SEND])
+
+            expect(fee.amount).toEqual([{ denom: 'ubze', amount: nativeFor('send').amount.toFixed(0) }])
+        })
+
+        it('pays in the native denom when the fee token has no pool', async () => {
+            settings.feeDenom = 'uusdc'
+
+            const fee = await feeFor([SEND])
+
+            expect(fee.gas).toBe(nativeFor('send').gas.toFixed(0))
+            expect(fee.amount).toEqual([{ denom: 'ubze', amount: nativeFor('send').amount.toFixed(0) }])
+        })
+
+        it('still sends a fee at the env gas price in the native denom when the params query throws', async () => {
+            settings.feeDenom = 'uusdc'
+            getDenomsPoolMock.mockReturnValue(pool)
+            txFeeParamsMock.mockRejectedValue(new Error('rest unreachable'))
+
+            const fee = await feeFor([SEND])
+
+            const expected = nativeFor('send', getGasPrice())
+            expect(fee.gas).toBe(expected.gas.toFixed(0))
+            expect(fee.amount).toEqual([{ denom: 'ubze', amount: expected.amount.toFixed(0) }])
+        })
+
+        it('still sends a fee at the env gas price in the native denom when the denom config read throws', async () => {
+            settings.feeDenom = 'uusdc'
+            getDenomsPoolMock.mockReturnValue(pool)
+            denomConfigMock.mockRejectedValue(new Error('rest unreachable'))
+
+            const fee = await feeFor([FUND_BURNER])
+
+            expect(fee.gas).toBe('2000000')
+            expect(fee.amount).toEqual([{ denom: 'ubze', amount: computeNativeGasFee(2_000_000, getGasPrice(), 1).amount.toFixed(0) }])
+        })
+
+        it('still aborts with abortOnSimulationError, without pricing a fallback', async () => {
+            const onFailure = vi.fn()
+            const { result } = renderHook(() => useBZETx())
+
+            let ok = true
+            await act(async () => { ok = await result.current.tx([EXIT_STAKING], { abortOnSimulationError: true, onFailure }) })
+
+            expect(ok).toBe(false)
+            expect(signAndBroadcastMock).not.toHaveBeenCalled()
+            expect(onFailure).toHaveBeenCalledWith(expect.any(String), { stage: 'prepare', rawLog: 'rpc unreachable' })
         })
     })
 

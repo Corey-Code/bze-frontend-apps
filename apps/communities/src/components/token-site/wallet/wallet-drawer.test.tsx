@@ -25,6 +25,9 @@ let programs: StakingRewardSDKType[] = [];
 let programStakes = new Map<string, { address: string; reward_id: string; amount: string; joined_at: string }>();
 let maxSpendable = new BigNumber(0);
 let feeMessage = "";
+let feeLoading = false;
+// Every spec the drawer's components asked `useCanAffordTx` about, in render order.
+let affordSpecs: unknown[] = [];
 let hasPrice = true;
 let pools: { base: string; quote: string }[] = [];
 
@@ -63,10 +66,13 @@ vi.mock("@bze/bze-ui-kit", async (importOriginal) => ({
     useMaxSpendable: (denom: string) => ({
         amount: maxSpendable, balance: balances[denom] ?? new BigNumber(0), inputValue: maxSpendable.dividedBy(1e6).toFixed(), isLoading: false,
     }),
-    useCanAffordTx: () => ({
-        canAfford: feeMessage === "", message: feeMessage, isLoading: false,
-        gasFee: {displayAmount: new BigNumber("0.5"), ticker: "PAGE"},
-    }),
+    useCanAffordTx: (input: { spec?: unknown }) => {
+        affordSpecs.push(input.spec);
+        return {
+            canAfford: feeMessage === "", message: feeMessage, isLoading: feeLoading,
+            gasFee: {displayAmount: new BigNumber("0.5"), ticker: "PAGE"},
+        };
+    },
     useLiquidityPools: () => ({pools, isLoading: false}),
     useGasFeeEstimate: () => ({estimate: {denom: "ubze", amount: new BigNumber("20000")}, displayAmount: new BigNumber("0.02"), ticker: "BZE", isLoading: false}),
     useTokenDenomReward: () => ({item: holdersPool, prizeDenoms: [], isLoading: false, hasError: false, reload: reloadHoldersPool}),
@@ -156,6 +162,8 @@ beforeEach(() => {
     programStakes = new Map();
     maxSpendable = new BigNumber("12479500000");
     feeMessage = "";
+    feeLoading = false;
+    affordSpecs = [];
     hasPrice = true;
     pools = [];
     tx.mockResolvedValue(true);
@@ -263,6 +271,72 @@ describe("WalletDrawer", () => {
             await waitFor(() => expect(reloadPrograms).toHaveBeenCalled());
             expect(reloadHoldersPool).toHaveBeenCalled();
             expect(updateBalances).toHaveBeenCalled();
+        });
+
+        describe("network fee", () => {
+            /** A holders pool reward plus pending rewards in `ids.length` programs. */
+            const pendingEverywhere = (ids: string[]) => {
+                holdersPool = pool("5000000000", [{denom: T, amount: "34200000"}]);
+                programs = ids.map((id) => program(id, "uusdc"));
+                programStakes = new Map(ids.map((id) => [id, {address: ME, reward_id: id, amount: "80000", joined_at: "0"}]));
+            };
+            const claimSpecs = () => affordSpecs.filter((spec) => JSON.stringify(spec ?? null).includes("claim-"));
+
+            it("checks the fee of the messages it sends: the pool claim plus one per program", async () => {
+                pendingEverywhere(["1", "2", "3"]);
+                await renderDrawer();
+
+                expect(claimSpecs().at(-1)).toEqual(["claim-denom-rewards", {kind: "claim-staking-reward", count: 3}]);
+            });
+
+            it("checks only the program claims when the holders pool has nothing pending", async () => {
+                pendingEverywhere(["1", "2"]);
+                holdersPool = pool("5000000000", [{denom: "ubze", amount: "0"}]);
+                await renderDrawer();
+
+                expect(claimSpecs().at(-1)).toEqual([{kind: "claim-staking-reward", count: 2}]);
+            });
+
+            it("disables Claim all and says why when the wallet cannot pay the fee", async () => {
+                feeMessage = "Not enough PAGE left for the network fee (up to 0.5 PAGE)";
+                pendingEverywhere(["1"]);
+                const {drawer} = await renderDrawer();
+                const rewards = within(drawer).getByRole("region", {name: "Rewards ready"});
+
+                const button = within(rewards).getByRole("button", {name: "Claim all"});
+                expect(button).toBeDisabled();
+                expect(within(rewards).getByRole("alert")).toHaveTextContent("Not enough PAGE left for the network fee (up to 0.5 PAGE)");
+                expect(tx).not.toHaveBeenCalled();
+            });
+
+            it("only disables Claim all, with no message, while the check loads", async () => {
+                feeLoading = true;
+                feeMessage = "Not enough PAGE left for the network fee (up to 0.5 PAGE)";
+                pendingEverywhere(["1"]);
+                const {drawer} = await renderDrawer();
+                const rewards = within(drawer).getByRole("region", {name: "Rewards ready"});
+
+                const button = within(rewards).getByRole("button", {name: "Claim all"});
+                expect(button).toBeDisabled();
+                expect(within(rewards).queryByRole("alert")).not.toBeInTheDocument();
+                expect(tx).not.toHaveBeenCalled();
+            });
+
+            it("enables Claim all and sends the claims when the fee is affordable", async () => {
+                pendingEverywhere(["1", "2"]);
+                const {user, drawer} = await renderDrawer();
+                const rewards = within(drawer).getByRole("region", {name: "Rewards ready"});
+
+                expect(within(rewards).queryByRole("alert")).not.toBeInTheDocument();
+                await user.click(within(rewards).getByRole("button", {name: "Claim all"}));
+
+                expect(tx).toHaveBeenCalledTimes(1);
+                expect(tx.mock.calls[0][0].map((msg: { typeUrl: string }) => msg.typeUrl)).toEqual([
+                    "/bze.rewards.MsgClaimDenomRewards",
+                    "/bze.rewards.MsgClaimStakingRewards",
+                    "/bze.rewards.MsgClaimStakingRewards",
+                ]);
+            });
         });
     });
 
