@@ -93,8 +93,25 @@ describe("buildStakingRows", () => {
 
         expect(byId(rows, "compounded:uvdl")).toMatchObject({
             earn: ["uvdl", "ufmc"],
-            daily: [{ denom: "ufmc", amount: "4000" }, { denom: "uvdl", amount: "575" }],
+            daily: [{ denom: "uvdl", amount: "575" }, { denom: "ufmc", amount: "4000" }],
         });
+    });
+
+    it("estimates a compounded position's daily income in configured prize order", () => {
+        const item = compounded("uvdl", [{ denom: "ufmc", amount: "4000" }, { denom: "uvdl", amount: "575" }], {
+            earnDenoms: ["uvdl", "ufmc"],
+            position: {
+                participant: { amount: "500000000" },
+                pending: [],
+            } as unknown as DenomRewardHolderItem["position"],
+        });
+        const row = byId(buildStakingRows({ nativeDenom: "ubze", simple: [], compounded: [item] }, lookups), "compounded:uvdl");
+
+        expect(row.daily).toEqual([{ denom: "uvdl", amount: "575" }, { denom: "ufmc", amount: "4000" }]);
+        expect(row.position?.daily).toEqual([
+            { denom: "uvdl", amount: "287" },
+            { denom: "ufmc", amount: "2000" },
+        ]);
     });
 
     it("leaves the APR out when a prize has no price or the pool is empty", () => {

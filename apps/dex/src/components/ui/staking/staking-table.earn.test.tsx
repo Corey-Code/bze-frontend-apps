@@ -12,17 +12,18 @@ vi.mock("@bze/bze-ui-kit", async (importActual) => ({
     ...await importActual<typeof import("@bze/bze-ui-kit")>(),
     useAssets: () => ({ denomTicker: (d: string) => TICKERS[d] ?? d, denomDecimals: () => 6 }),
     useAsset: (d: string) => ({ asset: { denom: d, ticker: TICKERS[d] ?? d, decimals: 6, logo: "" } }),
+    useAssetsValue: () => ({ denomUsdValue: () => new BigNumber(0) }),
     useLiquidityPools: () => ({ getPoolByLpDenom: () => undefined }),
     useEpochs: () => ({ hourEpochInfo: undefined }),
 }));
 
-import { ExploreTable } from "./staking-table";
+import { ExploreTable, PositionsCard } from "./staking-table";
 
 const wrapper = ({ children }: { children: ReactNode }) => (
     <ChakraProvider value={createHiveGlowSystem("dex")}>{children}</ChakraProvider>
 );
 
-function row(earn: string[]): StakingRow {
+function row(earn: string[], over: Partial<StakingRow> = {}): StakingRow {
     return {
         id: "compounded:ufmc",
         kind: "compounded",
@@ -44,11 +45,12 @@ function row(earn: string[]): StakingRow {
                 unlocks: [],
             },
         } as StakingRow["source"],
+        ...over,
     };
 }
 
-const pageOf = (earn: string[]) => ({
-    items: [row(earn)],
+const pageOf = (earn: string[], over: Partial<StakingRow> = {}) => ({
+    items: [row(earn, over)],
     page: 1,
     pageCount: 1,
     from: 1,
@@ -81,5 +83,84 @@ describe("Explore Earn cell", () => {
         const cell = renderEarn(["uvdl", "ufmc", "ubze", "uatom"]);
         expect(cell.getAllByTestId("earn-asset").map((el) => el.textContent)).toEqual(["VDL", "FMC", "BZE", "ATOM"]);
         expect(cell.getByTestId("earn-more")).toHaveTextContent("+");
+    });
+
+    it("shows the Daily column in the same configured prize order", () => {
+        render(<ExploreTable page={pageOf(["uvdl", "ufmc"], {
+            daily: [{ denom: "uvdl", amount: "575000000" }, { denom: "ufmc", amount: "4000000000" }],
+        })} isLoading={false} onStake={vi.fn()} onPage={vi.fn()} />, { wrapper });
+        const cell = within(screen.getByTestId("explore-row"));
+        expect(cell.getByText("Daily").parentElement?.textContent).toBe("Daily575VDL+ 1 more");
+    });
+});
+
+describe("Your positions daily estimate", () => {
+    const positionRow = (over: Partial<StakingRow>): StakingRow => row(over.earn ?? ["uvdl"], {
+        id: "compounded:uvdl",
+        name: "VDL",
+        stakingDenom: "uvdl",
+        position: {
+            stake: "1000000",
+            sharePct: 1,
+            daily: [],
+            pending: [],
+            claimable: false,
+            unlocks: [],
+        },
+        ...over,
+    });
+
+    it("leads with the first configured prize amount, then counts the rest", () => {
+        render(
+            <PositionsCard
+                rows={[positionRow({
+                    earn: ["uvdl", "ufmc"],
+                    daily: [{ denom: "uvdl", amount: "575000000" }, { denom: "ufmc", amount: "4000000000" }],
+                    position: {
+                        stake: "1000000",
+                        sharePct: 1,
+                        daily: [{ denom: "uvdl", amount: "716414000" }, { denom: "ufmc", amount: "2000000000" }],
+                        pending: [],
+                        claimable: false,
+                        unlocks: [],
+                    },
+                })]}
+                nativeDenom="ubze"
+                isLoading={false}
+                onManage={vi.fn()}
+                onClaim={vi.fn()}
+            />,
+            { wrapper },
+        );
+        const cell = within(screen.getByTestId("position-row"));
+        expect(cell.getByText("≈ 716.414 VDL / day + 1 more")).toBeInTheDocument();
+        expect(cell.queryByText(/FMC \/ day/)).not.toBeInTheDocument();
+    });
+
+    it("shows a one-reward position as that single asset", () => {
+        render(
+            <PositionsCard
+                rows={[positionRow({
+                    earn: ["ufmc"],
+                    daily: [{ denom: "ufmc", amount: "3000000000" }],
+                    position: {
+                        stake: "1000000",
+                        sharePct: 1,
+                        daily: [{ denom: "ufmc", amount: "2500000" }],
+                        pending: [],
+                        claimable: false,
+                        unlocks: [],
+                    },
+                })]}
+                nativeDenom="ubze"
+                isLoading={false}
+                onManage={vi.fn()}
+                onClaim={vi.fn()}
+            />,
+            { wrapper },
+        );
+        const cell = within(screen.getByTestId("position-row"));
+        expect(cell.getByText("≈ 2.5 FMC / day")).toBeInTheDocument();
+        expect(cell.queryByText(/\+ \d+ more/)).not.toBeInTheDocument();
     });
 });
