@@ -271,7 +271,7 @@ export type {
     DenomRewardCoin, DenomRewardPosition, DenomRewardUnlock
 } from './types/denom_rewards';
 export {
-    parsePendingUnlockIndex, summarizeDailyPrizes, estimateDailyShare, validateDenomRewardStake,
+    parsePendingUnlockIndex, summarizeDailyPrizes, runningPrizeDenomsInScheduleOrder, configuredRunningPrizeDenoms, estimateDailyShare, validateDenomRewardStake,
     claimableCoins, sumClaimableCoins, denomRewardUnlockDate, formatUnlockCountdown, sortDenomRewardItems,
     denomRewardActionBlockers
 } from './utils/denom_rewards';

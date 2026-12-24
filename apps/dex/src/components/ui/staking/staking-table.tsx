@@ -159,17 +159,31 @@ const CoinStack = ({coins, more = 'tokens', strong = true}: { coins?: DenomRewar
     );
 };
 
-const EarnCell = ({row}: { row: StakingRow }) => {
+const EarnAsset = ({denom}: { denom: string }) => {
     const {ticker} = useCoinText();
-    if (row.earn.length === 0) return <chakra.span color="hg.text.faint">{row.status === 'airdrops' ? 'Airdrops' : '—'}</chakra.span>;
     return (
-        <>
-            <Flex align="center" gap="6px" minW="0">
-                <RewardLogo denom={row.earn[0]} size="5"/>
-                <chakra.span fontSize="13px" fontWeight="600" truncate>{ticker(row.earn[0])}</chakra.span>
+        <Flex align="center" gap="6px" minW="0" maxW="full" data-testid="earn-asset">
+            <RewardLogo denom={denom} size="5"/>
+            <chakra.span fontSize="13px" fontWeight="600" truncate>{ticker(denom)}</chakra.span>
+        </Flex>
+    );
+};
+
+const EarnCell = ({row}: { row: StakingRow }) => {
+    if (row.earn.length === 0) return <chakra.span color="hg.text.faint">{row.status === 'airdrops' ? 'Airdrops' : '—'}</chakra.span>;
+    const [first, ...rest] = row.earn;
+    return (
+        <Flex direction="column" gap="4px" minW="0" maxW="full">
+            <Flex align="center" gap="6px" minW="0" maxW="full">
+                <Box minW="0" flex="1">
+                    <EarnAsset denom={first}/>
+                </Box>
+                {rest.length > 0 && (
+                    <chakra.span fontSize="13px" fontWeight="600" color="hg.text.faint" flex="none" data-testid="earn-more" aria-label="More reward assets">+</chakra.span>
+                )}
             </Flex>
-            {row.earn.length > 1 && <Sub>+ {row.earn.length - 1} token{row.earn.length === 2 ? '' : 's'}</Sub>}
-        </>
+            {rest.map(denom => <EarnAsset key={denom} denom={denom}/>)}
+        </Flex>
     );
 };
 

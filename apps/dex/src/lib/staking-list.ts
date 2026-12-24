@@ -34,7 +34,7 @@ export interface StakingRowPosition {
     stake: string;
     /** Share of the pool, in percent. */
     sharePct: number;
-    /** What the viewer earns per day at the current pool size (estimate). */
+    /** What the viewer earns per day at the current pool size (estimate), in configured prize order. */
     daily: DenomRewardCoin[];
     /** What a claim would pay now. */
     pending: DenomRewardCoin[];
@@ -62,9 +62,9 @@ export interface StakingRow {
     status: StakingRowStatus;
     /** Percent; undefined when it can't be worked out (an unpriced token, an empty pool). */
     apr?: number;
-    /** Prize denoms, biggest daily payout first. */
+    /** Prize denoms in the order they were first set on the reward. */
     earn: string[];
-    /** What the whole pool is paid per day; undefined when unknown. */
+    /** What the whole pool is paid per day, in configured prize order; undefined when unknown. */
     daily?: DenomRewardCoin[];
     totalStaked: string;
     totalStakedUsd: BigNumber;
@@ -118,6 +118,22 @@ const aprOf = (daily: BigNumber, staked: BigNumber): number | undefined => {
 };
 
 const DAY_SECONDS = 86_400;
+
+/** Prize coins in configured order, keeping each denom's amount. Unknown extra denoms stay at the end. */
+function coinsInEarnOrder(coins: readonly DenomRewardCoin[], earn: readonly string[]): DenomRewardCoin[] {
+    const byDenom = new Map(coins.map(c => [c.denom, c]));
+    const ordered: DenomRewardCoin[] = [];
+    for (const denom of earn) {
+        const coin = byDenom.get(denom);
+        if (!coin) continue;
+        ordered.push(coin);
+        byDenom.delete(denom);
+    }
+    for (const coin of coins) {
+        if (byDenom.has(coin.denom)) ordered.push(coin);
+    }
+    return ordered;
+}
 
 /** A lock in days in the shared duration text ("21 days", "1 hour", "10 min"); undefined for no lock. */
 export const formatLockPeriod = (days: number): string | undefined => {
@@ -219,7 +235,7 @@ function simpleRow(sr: StakingRewardSDKType, addressData: AddressRewardsStaking 
 }
 
 function compoundedRow(item: DenomRewardHolderItem, lk: StakingLookups): StakingRow {
-    const {denomReward, position, dailyPrizes, unlocks} = item;
+    const {denomReward, position, dailyPrizes, earnDenoms, unlocks} = item;
     const denom = denomReward.staking_denom;
     const staked = bn(denomReward.staked_amount);
 
@@ -232,6 +248,9 @@ function compoundedRow(item: DenomRewardHolderItem, lk: StakingLookups): Staking
         }
     }
 
+    const prizeDenoms = earnDenoms ?? (dailyPrizes ?? []).map(p => p.denom);
+    const daily = dailyPrizes ? coinsInEarnOrder(dailyPrizes, prizeDenoms) : dailyPrizes;
+
     let rowPosition: StakingRowPosition | undefined;
     if (position || unlocks.length > 0) {
         const stake = position?.participant.amount ?? '0';
@@ -239,7 +258,7 @@ function compoundedRow(item: DenomRewardHolderItem, lk: StakingLookups): Staking
         rowPosition = {
             stake: bn(stake).toFixed(0),
             sharePct: sharePct(stake, staked),
-            daily: position ? (dailyPrizes ?? [])
+            daily: position ? (daily ?? [])
                 .map(p => ({denom: p.denom, amount: share(stake, staked, p.amount)}))
                 .filter(c => bn(c.amount).gt(0)) : [],
             pending,
@@ -248,7 +267,6 @@ function compoundedRow(item: DenomRewardHolderItem, lk: StakingLookups): Staking
         };
     }
 
-    const prizeDenoms = (dailyPrizes ?? []).map(p => p.denom);
     return {
         id: `compounded:${denom}`,
         kind: 'compounded',
@@ -259,7 +277,7 @@ function compoundedRow(item: DenomRewardHolderItem, lk: StakingLookups): Staking
         status: dailyPrizes === undefined ? 'unknown' : dailyPrizes.length > 0 ? 'paying' : 'airdrops',
         apr,
         earn: prizeDenoms,
-        daily: dailyPrizes,
+        daily,
         totalStaked: staked.toFixed(0),
         totalStakedUsd: lk.usdValue(denom, staked),
         lockDays: denomReward.lock,

@@ -4,21 +4,24 @@ import {
     getAllDenomRewards,
     getDenomRewardParticipant,
     getDenomRewardParticipations,
+    getDenomRewardPrizes,
     getDenomRewardSchedules,
 } from "../query/denom_rewards";
 import {
     DenomReward,
     DenomRewardParticipant,
     DenomRewardPosition,
+    DenomRewardPrize,
     DenomRewardSchedule,
     DenomRewardUnlock,
 } from "../types/denom_rewards";
-import {DenomRewardHolderItem, sortDenomRewardItems, summarizeDailyPrizes} from "../utils/denom_rewards";
+import {configuredRunningPrizeDenoms, DenomRewardHolderItem, sortDenomRewardItems, summarizeDailyPrizes} from "../utils/denom_rewards";
 
 /** The chain reads the holder view needs — injected so the loader can run against mocks. */
 export interface DenomRewardsQueries {
     getAllDenomRewards: () => Promise<DenomReward[]>;
     getDenomRewardSchedules: (denom: string) => Promise<DenomRewardSchedule[]>;
+    getDenomRewardPrizes: (denom: string) => Promise<DenomRewardPrize[]>;
     getDenomRewardParticipations: (address: string) => Promise<DenomRewardParticipant[]>;
     getDenomRewardParticipant: (address: string, denom: string) => Promise<DenomRewardPosition | undefined>;
     getAddressDenomRewardUnlocks: (address: string) => Promise<DenomRewardUnlock[]>;
@@ -27,6 +30,7 @@ export interface DenomRewardsQueries {
 const chainQueries: DenomRewardsQueries = {
     getAllDenomRewards,
     getDenomRewardSchedules,
+    getDenomRewardPrizes,
     getDenomRewardParticipations,
     getDenomRewardParticipant,
     getAddressDenomRewardUnlocks,
@@ -35,7 +39,8 @@ const chainQueries: DenomRewardsQueries = {
 /**
  * Every DR with what it pays per day and, for `address`, the positions (with the chain's own
  * claimable coins) and locked exits, in holder order. The DR list query failing throws; a failed
- * schedules read leaves that DR's `dailyPrizes` unknown, and a failed position read drops the
+ * schedules read leaves that DR's `dailyPrizes` and `earnDenoms` unknown. A failed prizes read
+ * still orders the running prizes by remaining schedule ids. A failed position read drops the
  * address part (the list stays usable).
  */
 export async function loadDenomRewardsData(
@@ -67,8 +72,18 @@ export async function loadDenomRewardsData(
     const [all, addressData] = await Promise.all([queries.getAllDenomRewards(), loadAddressData()]);
     const items = await Promise.all(all.map(async (denomReward): Promise<DenomRewardHolderItem> => {
         let dailyPrizes: DenomRewardHolderItem['dailyPrizes'];
+        let earnDenoms: DenomRewardHolderItem['earnDenoms'];
         try {
-            dailyPrizes = summarizeDailyPrizes(await queries.getDenomRewardSchedules(denomReward.staking_denom));
+            const stakingDenom = denomReward.staking_denom;
+            const [schedules, prizes] = await Promise.all([
+                queries.getDenomRewardSchedules(stakingDenom),
+                queries.getDenomRewardPrizes(stakingDenom).catch((e: unknown) => {
+                    console.error('failed to load the denom reward prizes of', stakingDenom, e);
+                    return undefined;
+                }),
+            ]);
+            dailyPrizes = summarizeDailyPrizes(schedules);
+            earnDenoms = configuredRunningPrizeDenoms(prizes, schedules);
         } catch (e) {
             console.error('failed to load the denom reward schedules of', denomReward.staking_denom, e);
         }
@@ -76,6 +91,7 @@ export async function loadDenomRewardsData(
         return {
             denomReward,
             dailyPrizes,
+            earnDenoms,
             position: addressData.positions.get(denomReward.staking_denom),
             unlocks: addressData.unlocks.filter(u => u.staking_denom === denomReward.staking_denom),
         };
